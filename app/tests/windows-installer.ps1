@@ -55,7 +55,9 @@ function Uninstall-TestApp {
 try {
   $env:DGVC_TEST_HOME = Join-Path $TestRoot 'Dữ liệu nâng cấp'
   Install-TestApp $PreviousInstaller
-  Run-Test (Join-Path $PSScriptRoot 'electron.smoke.js')
+  # bản gốc 1.3.2 khởi tạo bằng giao diện cũ (chưa có lựa chọn tài khoản đăng nhập)
+  $env:DGVC_SMOKE_LEGACY = '1'
+  try { Run-Test (Join-Path $PSScriptRoot 'electron.smoke.js') } finally { Remove-Item Env:DGVC_SMOKE_LEGACY -ErrorAction SilentlyContinue }
   Install-TestApp $Installer
   # Cổng cấp phép HAK v4 trên chính DGVC.exe đã cài (bản nghiệm thu có khóa thử): chưa kích hoạt → chỉ màn kích hoạt; duyệt đúng → mở; từ chối máy/app/yêu cầu khác, hết hạn, sửa file
   Run-Test (Join-Path $PSScriptRoot 'licensing.electron.js')
