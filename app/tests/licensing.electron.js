@@ -28,6 +28,10 @@ const pickFile = (app, file) => app.evaluate(({ dialog }, f) => { dialog.showOpe
 const writeFile = (name, bytes) => { const f = path.join(tmp, `${++n}-${name}`); fs.writeFileSync(f, bytes); return f; };
 const exitCode = (app) => new Promise((res) => app.process().once('exit', (c) => res(c)));
 const log = (m) => console.log(`✔ ${m}`);
+// Đóng app có giới hạn thời gian: nếu app không thoát thì kết thúc cứng, để test luôn kết thúc (không treo CI)
+const closeApp = (app) => Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(() => { try { app.process().kill('SIGKILL'); } catch { /* đã thoát */ } r(); }, 15000))]);
+// Đồng hồ canh toàn bộ kịch bản: quá 8 phút coi là treo
+const watchdog = setTimeout(() => { console.error('LICENSING ELECTRON FAIL — quá 8 phút, nghi treo'); process.exit(1); }, 8 * 60 * 1000); watchdog.unref();
 
 async function activation(app) {
   const w = await app.firstWindow(); w.setDefaultTimeout(15000);
@@ -88,26 +92,26 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   const mw = await mainWindow(app); assert.ok(mw, 'sau khi duyệt phải mở cửa sổ làm việc');
   await mw.waitForFunction(() => typeof window.dgvc === 'object');
   assert.ok(fs.existsSync(path.join(dir, 'license.haklic')));
-  await app.close();
+  await closeApp(app);
   log('kích hoạt đúng → mở app, giấy phép được lưu');
 
   app = await launch(home, env);
   const again = await mainWindow(app); assert.ok(again, 'mở lại phải vào thẳng app'); assert.equal(app.windows().some((x) => x.url().includes('activation')), false);
-  await app.close(); log('mở lại sau khởi động → vào thẳng app, không kích hoạt lại');
+  await closeApp(app); log('mở lại sau khởi động → vào thẳng app, không kích hoạt lại');
 
   // 6. Giấy phép bị hỏng / hết hạn khi mở → khóa lại và đòi kích hoạt
   const lic = path.join(dir, 'license.haklic'); const keep = fs.readFileSync(lic);
   const broken = Buffer.from(keep); broken[broken.length >> 1] ^= 1; fs.writeFileSync(lic, broken);
   app = await launch(home, env); w = await activation(app); assert.equal(await mainWindow(app, 800), null);
   await status(w, /Cần kích hoạt lại|Không đọc được|không hợp lệ|chữ ký/).catch(() => {});
-  await app.close(); fs.writeFileSync(lic, keep);
+  await closeApp(app); fs.writeFileSync(lic, keep);
   log('giấy phép đã lưu bị sửa → khóa lại');
 
   const expired = licensedEnv({ issuer, expiresInSec: 2 });
   await new Promise((r) => setTimeout(r, 3500));
   app = await launch(sandbox(), expired.env); w = await activation(app);
   assert.match(await w.textContent('#reason'), /hết hạn/); assert.equal(await mainWindow(app, 800), null);
-  await app.close(); log('giấy phép hết hạn → hiện màn kích hoạt kèm lý do');
+  await closeApp(app); log('giấy phép hết hạn → hiện màn kích hoạt kèm lý do');
 
   // 9. Quên mật khẩu quản trị → khôi phục bằng giấy phép HAK (màn đăng nhập thật): tài khoản + dữ liệu giữ nguyên
   {
@@ -132,7 +136,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await lw.fill('[aria-label="Mật khẩu mới"]', 'MatKhauMoi2026'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'MatKhauMoi2026'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
     await lw.getByRole('heading', { name: 'Tổng quan' }).waitFor();
     assert.deepEqual(fs.readFileSync(path.join(lenv.dir, 'license.haklic')), before, 'giấy phép đang dùng không bị ghi đè');
-    await app.close();
+    await closeApp(app);
     const after = new AppContext({ configFile: path.join(rhome, 'userData', 'dgvc-config.json') }); after.open();
     assert.deepEqual(after.store.all('USERS').map((u) => [u.username, u.role]), [[OWNER.username, 'ADMIN']]);
     assert.equal(after.store.all('AUDIT_LOG').filter((a) => a.action === 'AUTH_RESET_BY_LICENSE').length, 1);
@@ -155,13 +159,14 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   // 7. Đang chạy mà hết hạn → lệnh API bị chặn
   const short = licensedEnv({ issuer, expiresInSec: 3 });
   app = await launch(sandbox(), short.env); const live = await mainWindow(app); assert.ok(live);
-  await app.evaluate(({ dialog, app: a }) => { dialog.showErrorBox = () => {}; a.quit = () => {}; });   // hộp thoại lỗi / thoát app không được chặn test
+  await app.evaluate(({ dialog, app: a }) => { dialog.showErrorBox = () => {}; globalThis.__quit = a.quit; a.quit = () => {}; });   // hộp thoại lỗi / thoát app không được chặn test
   const okNow = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.notEqual(okNow.error && okNow.error.code, 'LICENSE_REQUIRED');
   await new Promise((r) => setTimeout(r, 4000));
   const denied = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.equal(denied.ok, false); assert.equal(denied.error.code, 'LICENSE_REQUIRED');
-  await app.close().catch(() => {}); log('hết hạn giữa phiên → API bị chặn');
+  await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });   // trả lại quit thật trước khi đóng
+  await closeApp(app); log('hết hạn giữa phiên → API bị chặn');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('LICENSING ELECTRON OK');
