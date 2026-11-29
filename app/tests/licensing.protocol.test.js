@@ -31,7 +31,7 @@ test('khóa công khai HAK nhúng đúng và khớp SHA-256 đối chiếu', () 
 
 test('mã app và tên hiển thị khớp cấu hình đóng gói', () => {
   const pkg = require('../package.json');
-  assert.equal(PRODUCT, 'com.hakgroup.vccost');
+  assert.equal(PRODUCT, 'com.hakgroup.dgvc');
   assert.match(PRODUCT, /^com\.hakgroup\.[a-z0-9-]+$/);
   assert.notEqual(PRODUCT, 'com.hakgroup.baocaongay');
   assert.equal(DISPLAY_NAME, pkg.build.nsis.uninstallDisplayName);

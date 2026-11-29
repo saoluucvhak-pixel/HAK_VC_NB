@@ -48,7 +48,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   assert.equal(await w.evaluate(() => typeof window.hakLicense.begin), 'function');
   const req1 = await request(w);
   const req = JSON.parse(Buffer.from(req1.slice(5), 'base64url').toString('utf8'));
-  assert.equal(req.product, 'com.hakgroup.vccost'); assert.equal(req.machine, currentMachine());
+  assert.equal(req.product, 'com.hakgroup.dgvc'); assert.equal(req.machine, currentMachine());
   assert.match(await w.textContent('#machine'), new RegExp(currentMachine()));
   assert.equal(await mainWindow(app, 1500), null, 'chưa kích hoạt thì không được có cửa sổ làm việc');
   assert.ok(!fs.existsSync(path.join(home, 'userData', 'dgvc-config.json')), 'chưa mở/ghi dữ liệu trước khi kích hoạt');
@@ -122,7 +122,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await lw.waitForFunction(() => document.querySelector('[aria-label="Mã yêu cầu"]').value.startsWith('HAK4.'));
     const rreq = await lw.inputValue('[aria-label="Mã yêu cầu"]');
     const parsed = JSON.parse(Buffer.from(rreq.slice(5), 'base64url').toString('utf8'));
-    assert.equal(parsed.product, 'com.hakgroup.vccost'); assert.equal(parsed.machine, currentMachine());
+    assert.equal(parsed.product, 'com.hakgroup.dgvc'); assert.equal(parsed.machine, currentMachine());
     const rstatus = async (re) => lw.waitForFunction((src) => new RegExp(src).test(document.querySelector('[role=status]').textContent), re.source);
     await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, P.newSession(currentMachine()).wire)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/chữ ký hợp lệ/);
     await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, rreq)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/Mã hợp lệ/);
