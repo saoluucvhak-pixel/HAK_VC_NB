@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { _electron: electron } = require('playwright-core');
 const { AppContext } = require('../main/app/AppContext');
+const { licensedEnv } = require('./licensing-electron-lib');
 
 const home = process.env.DGVC_TEST_HOME;
 assert.ok(home && process.env.DGVC_EXECUTABLE, 'Cần kho thử và đường dẫn chương trình đã cài');
@@ -26,7 +27,7 @@ const snapshot = (store) => {
   ctx.close();
 
   const app = await electron.launch({ executablePath: process.env.DGVC_EXECUTABLE, args: ['--no-sandbox'],
-    env: { ...process.env, DGVC_USER_DATA: path.join(home, 'userData'), DGVC_DOCUMENTS: path.join(home, 'Documents') } });
+    env: { ...process.env, ...licensedEnv().env, DGVC_USER_DATA: path.join(home, 'userData'), DGVC_DOCUMENTS: path.join(home, 'Documents') } });
   try {
     const window = await app.firstWindow();
     window.setDefaultTimeout(30000);

@@ -93,6 +93,8 @@ LangString MUI_UNTEXT_FINISH_INFO_TITLE ${LANG_VIETNAMESE} "Hoàn tất Gỡ cà
 LangString MUI_UNTEXT_FINISH_INFO_TEXT ${LANG_VIETNAMESE} "$(^NameDA) đã được gỡ khỏi máy tính của bạn.$\r$\n$\r$\nNhấn Hoàn tất để đóng cửa sổ."
 
 Var AcceptanceMode
+Var Upgrade
+Var DirExisted
 
 Function .onInit
   StrCpy $AcceptanceMode 0
@@ -110,12 +112,39 @@ FunctionEnd
 
 Section "Cài đặt" SecMain
   SetOutPath "$INSTDIR"
+  StrCpy $Upgrade 0
+  StrCpy $DirExisted 0
+  IfFileExists "$INSTDIR\*.*" 0 +2
+    StrCpy $DirExisted 1
+  IfFileExists "$INSTDIR\DGVC.exe" 0 +2
+    StrCpy $Upgrade 1
   RMDir /r "$INSTDIR\resources"
   File /r "${SRC}\*.*"
   File "/oname=dgvc.ico" "..\build\icon.ico"
   WriteUninstaller "$INSTDIR\Go-cai-dat.exe"
   StrCmp $AcceptanceMode 1 acceptance_install
   Delete "$INSTDIR\.dgvc-acceptance"
+  ; KÍCH HOẠT HAK v4 ngay trong Setup: chương trình vừa chép tự mở màn kích hoạt (mã yêu cầu mới → mã HAKA4 + file .haksetup) bằng chính bộ xác minh có nhúng khóa công khai HAK.
+  ; Cài lại / cài đè cũng phải duyệt lại. Cài im lặng (/S) bỏ qua bước này; khi đó phần mềm đòi kích hoạt ở lần mở đầu tiên.
+  IfSilent license_done
+  ExecWait '"$INSTDIR\DGVC.exe" --enroll-install' $0
+  StrCmp $0 0 license_done
+    ; Không kích hoạt được: cài mới thì gỡ sạch phần vừa chép; cài đè thì giữ bản đang chạy (vẫn bị chặn ở lần mở nếu chưa kích hoạt).
+    StrCmp $Upgrade 1 license_failed_upgrade
+    ; chỉ xóa cả thư mục khi chính bộ cài đã tạo ra nó; thư mục có sẵn của người dùng chỉ bị gỡ phần chương trình
+    StrCmp $DirExisted 1 license_failed_keepdir
+    RMDir /r "$INSTDIR"
+    Goto license_failed_msg
+  license_failed_keepdir:
+    RMDir /r "$INSTDIR\resources"
+    Delete "$INSTDIR\DGVC.exe"
+    Delete "$INSTDIR\Go-cai-dat.exe"
+  license_failed_msg:
+    MessageBox MB_OK|MB_ICONSTOP "Chưa kích hoạt được nên chưa cài phần mềm. Chạy lại bộ cài và gửi mã yêu cầu cho HAK để được duyệt."
+    Abort
+  license_failed_upgrade:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Chưa kích hoạt trong lúc cài. Phần mềm vẫn được cập nhật nhưng sẽ yêu cầu kích hoạt khi mở."
+  license_done:
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\DGVC.exe" "" "$INSTDIR\dgvc.ico" 0
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Gỡ cài đặt.lnk" "$INSTDIR\Go-cai-dat.exe" "" "$INSTDIR\dgvc.ico" 0

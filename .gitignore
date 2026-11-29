@@ -4,3 +4,6 @@ __pycache__/
 *.exe
 *.exe.part*
 .claude-flow/
+
+# Chính sách kiểm thử cấp phép — chỉ CI nghiệm thu sinh, không bao giờ commit
+app/main/licensing/qa-policy.json

@@ -14,7 +14,7 @@ test('Công ty & đối tác: chia 2 tab và cân đối bố cục', async (t) 
     app = await electron.launch({
       executablePath: require('electron'),
       args: [path.join(__dirname, '..'), '--no-sandbox'],
-      env: { ...process.env, DGVC_USER_DATA: path.join(home, 'userData'), DGVC_DOCUMENTS: path.join(home, 'Documents') }
+      env: { ...process.env, ...require('./licensing-electron-lib').licensedEnv().env, DGVC_USER_DATA: path.join(home, 'userData'), DGVC_DOCUMENTS: path.join(home, 'Documents') }
     });
   } catch (err) {
     t.skip('Môi trường không cho phép khởi chạy Electron trực tiếp: ' + err.message);

@@ -1,0 +1,124 @@
+'use strict';
+/**
+ * Cổng cấp phép HAK v4 của Electron main: kiểm giấy phép đã lưu trước khi mở dữ liệu / cửa sổ làm việc; thiếu hoặc sai thì mở màn kích hoạt.
+ * Khóa riêng X25519 của phiên chỉ nằm trong tiến trình main; giao diện chỉ nhận mã yêu cầu và kết quả đúng/sai.
+ */
+const path = require('node:path');
+const fs = require('node:fs');
+const { LicenseManager } = require('../licensing/manager');
+const { LicenseStore } = require('../licensing/store');
+const { loadOfficialIssuerKey } = require('../licensing/issuerKey');
+const { currentMachine } = require('../licensing/machineId');
+const { MAX_FILE_BYTES } = require('../licensing/protocol');
+const { DISPLAY_NAME } = require('../licensing/product');
+
+/**
+ * Chính sách KIỂM THỬ (khóa thử + lưu không mã hóa + đổi thư mục lưu). Chỉ có hiệu lực khi:
+ *  - bản CHƯA đóng gói có biến DGVC_LICENSE_TEST_KEY (chạy test tự động), hoặc
+ *  - bản đóng gói dành riêng cho nghiệm thu Windows có file main/licensing/qa-policy.json (do CI sinh, bị .gitignore, KHÔNG có trong bản phát hành).
+ * Bản phát hành bỏ qua mọi biến môi trường kiểm thử và luôn dùng khóa HAK chính thức + DPAPI.
+ */
+function qaPolicy(app) {
+  try {
+    const file = path.join(__dirname, '../licensing/qa-policy.json');
+    if (fs.existsSync(file)) { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (typeof j.publicKey === 'string') return { publicKey: j.publicKey }; }
+  } catch { /* file hỏng = coi như không có QA */ }
+  if (!app.isPackaged && process.env.DGVC_LICENSE_TEST_KEY) return { publicKey: process.env.DGVC_LICENSE_TEST_KEY };
+  return null;
+}
+
+/** Bộ bảo vệ dữ liệu: Windows = DPAPI (safeStorage, theo tài khoản Windows). Hệ khác chỉ được dùng khi chạy thử (chưa đóng gói). */
+function makeProtector(app, safeStorage) {
+  if (qaPolicy(app)) return { protect: (b) => Buffer.from(b), unprotect: (b) => Buffer.from(b) };
+  if (safeStorage.isEncryptionAvailable()) return { protect: (b) => safeStorage.encryptString(b.toString('utf8')), unprotect: (b) => Buffer.from(safeStorage.decryptString(b), 'utf8') };
+  if (process.platform === 'win32' || app.isPackaged) throw new Error('Hệ điều hành không cung cấp vùng lưu trữ được bảo vệ cho giấy phép.');
+  return { protect: (b) => Buffer.from(b), unprotect: (b) => Buffer.from(b) };
+}
+
+/** Thư mục lưu giấy phép. Bản đóng gói luôn dùng %LOCALAPPDATA%\HAK\DGVC để Setup và app dùng chung; chỉ chính sách kiểm thử mới đổi hướng được. */
+function licenseDir(app) {
+  if (qaPolicy(app) && process.env.DGVC_LICENSE_DIR) return process.env.DGVC_LICENSE_DIR;
+  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'HAK', 'DGVC');
+  return path.join(app.getPath('userData'), 'license');
+}
+
+/** Khóa người cấp: luôn là khóa HAK chính thức, trừ khi đang ở chính sách kiểm thử (xem qaPolicy). */
+function issuerKey(app) {
+  const qa = qaPolicy(app);
+  return qa ? qa.publicKey : loadOfficialIssuerKey();
+}
+
+function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log = () => {} }) {
+  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), makeProtector(app, safeStorage)), machine: currentMachine });
+  let locked = false;
+
+  /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
+  function activate(reason) {
+    return new Promise((resolve) => {
+      const info = manager.begin();
+      const win = new BrowserWindow({ width: 600, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: `Kích hoạt ${DISPLAY_NAME}`, backgroundColor: '#F5F7FA',
+        icon: path.join(__dirname, `../../build/icon.${process.platform === 'win32' ? 'ico' : 'png'}`),
+        webPreferences: { preload: path.join(__dirname, 'activation-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+      win.removeMenu();
+      let done = false;
+      const own = (e) => e.sender === win.webContents;
+      const handlers = {
+        'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason }; },
+        'license:copy': (e) => { if (!own(e)) return { ok: false }; try { clipboard.writeText(info.request); return { ok: true }; } catch { return { ok: false }; } },
+        'license:confirm': (e, text) => {
+          if (!own(e)) return { ok: false, message: 'Không hợp lệ.' };
+          try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+        },
+        'license:import': async (e) => {
+          if (!own(e)) return { ok: false, message: 'Không hợp lệ.' };
+          const pick = await dialog.showOpenDialog(win, { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
+          if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+          try {
+            const size = fs.statSync(pick.filePaths[0]).size;
+            if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
+            manager.importFile(fs.readFileSync(pick.filePaths[0]));
+            done = true;
+            setTimeout(() => win.close(), 600);
+            return { ok: true };
+          } catch (err) { log('license-import', err.message); return { ok: false, message: err.message }; }
+        }
+      };
+      const closeNow = (e) => { if (own(e)) win.close(); };
+      for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, fn);
+      ipcMain.on('license:close', closeNow);
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', (e) => e.preventDefault());
+      win.once('ready-to-show', () => win.show());
+      win.on('closed', () => {
+        for (const ch of Object.keys(handlers)) ipcMain.removeHandler(ch);
+        ipcMain.removeListener('license:close', closeNow);
+        manager.pending = null; manager.approved = false;
+        resolve(done);
+      });
+      win.loadFile(path.join(__dirname, '../../renderer/activation/index.html'));
+    });
+  }
+
+  return {
+    manager,
+    /** Mỗi lần chạy: kiểm lại giấy phép; không đạt thì bắt kích hoạt. true = được mở app. */
+    async ensure() {
+      const r = manager.check();
+      if (r.ok) return true;
+      log('license-check', r.code, r.message);
+      return activate(r.code === 'LICENSE_MISSING' ? null : r.message);
+    },
+    /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
+    enrollInstall() { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.'); },
+    /** Dùng ở mỗi lệnh API: hết hạn / bị đổi máy giữa chừng thì khóa ngay. */
+    stillValid: () => manager.stillValid(),
+    /** Chặn một lần: báo người dùng rồi thoát. */
+    lockOut(why) {
+      if (locked) return; locked = true;
+      dialog.showErrorBox('Giấy phép không còn hiệu lực', `${why || 'Cần kích hoạt lại.'}\n\nPhần mềm sẽ đóng. Mở lại để kích hoạt; dữ liệu đã lưu không bị ảnh hưởng.`);
+      app.quit();
+    }
+  };
+}
+
+module.exports = { createGate, licenseDir };
