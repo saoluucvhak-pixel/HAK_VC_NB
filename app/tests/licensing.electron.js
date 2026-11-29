@@ -213,7 +213,9 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await closeApp(app);
     const after = new AppContext({ configFile: cfg }); after.open(); const u = after.store.get('DON_VI', 'DH');
     assert.deepEqual([u.address, u.phone, u.factory_name], [changed.DiaChi, changed.SDT, changed.NhaMay]);
-    assert.equal(after.store.all('AUDIT_LOG').filter((a) => a.action === 'LICENSE_COMPANY_SYNC').length, 1); after.close();
+    // lần mở đầu: tên ghi trên chứng từ của dữ liệu cũ được đưa về tên công ty (1); cập nhật từ giấy phép mới: địa chỉ / SĐT / nhà máy (2)
+    const syncs = after.store.all('AUDIT_LOG').filter((a) => a.action === 'LICENSE_COMPANY_SYNC'); assert.equal(syncs.length, 2);
+    assert.match(JSON.stringify(syncs[syncs.length - 1]), /Địa chỉ pháp lý MỚI/); after.close();
     app = await launch(lhome, { DGVC_LICENSE_DIR: lenv.dir, DGVC_LICENSE_TEST_KEY: issuer.publicRaw }); assert.ok(await mainWindow(app), 'giấy phép mới đã lưu: mở lại vào thẳng app'); await closeApp(app);
     log('Sửa thông tin pháp lý: HAK4 → HAKA4 + .haksetup mới (khác công ty bị từ chối; đúng MST thì app lấy thông tin pháp lý mới)');
   }
@@ -227,7 +229,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   assert.equal(await done, 0, 'Setup nhận mã thoát 0 khi kích hoạt xong');
   assert.equal(await mainWindow(app, 300), null, 'chế độ Setup không mở cửa sổ làm việc');
   app = await launch(sandbox(), lic2.env, ['--enroll-install']); done = exitCode(app);
-  w = await activation(app); await w.click('#close');
+  w = await activation(app); await w.click('#close', { noWaitAfter: true, timeout: 5000 }).catch(() => {});   // cửa sổ tự đóng khi bấm: không đợi sau-khi-bấm (tránh chập chờn trên CI)
   assert.equal(await done, 1, 'Setup nhận mã thoát ≠ 0 khi không kích hoạt');
   log('chế độ Setup (--enroll-install): mã thoát 0 khi duyệt xong, 1 khi hủy; luôn yêu cầu mới');
 
