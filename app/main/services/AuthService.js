@@ -225,6 +225,23 @@ class AuthService {
     throw new AppError('AUTH_FAILED', `Mã kích hoạt không đúng hoặc đã hết hạn — nhờ ADMIN cấp lại (còn ${max - n} lần thử)`);
   }
 
+  /**
+   * Quên mật khẩu quản trị → phục hồi BẰNG GIẤY PHÉP HAK (main đã xác minh HAKA4 + .haksetup rồi mới gọi hàm này; ticket do router kiểm).
+   * Chỉ đặt lại MẬT KHẨU của tài khoản ADMIN (ACCOUNT: chủ bản cài; LEGACY: ADMIN được chỉ định); tài khoản, vai trò, dữ liệu giữ nguyên.
+   * Xóa khóa đăng nhập sai + mã kích hoạt cũ, hủy phiên cũ, ghi nhật ký AUTH_RESET_BY_LICENSE rồi đăng nhập luôn bằng mật khẩu mới.
+   */
+  async resetByLicense({ username, newPassword }) {
+    const { mode, username: owner } = loginSettings(this.store);
+    if (mode === 'SINGLE') throw new AppError('FORBIDDEN', 'Chế độ một người không dùng mật khẩu');
+    const name = mode === 'ACCOUNT' ? (owner || '') : usernameKey(username);
+    if (mode === 'ACCOUNT' && username && usernameKey(username) !== owner) throw new AppError('FORBIDDEN', `Chỉ khôi phục được mật khẩu của tài khoản quản trị ${owner}`);
+    const u = this._user(name);
+    if (!u || !u.is_active) throw new AppError('NOT_FOUND', 'Không có tài khoản quản trị này');
+    if (u.role !== 'ADMIN') throw new AppError('FORBIDDEN', 'Chỉ khôi phục mật khẩu tài khoản quản trị (ADMIN)');
+    for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
+    return this._setPassword(u, newPassword, 'AUTH_RESET_BY_LICENSE', mode);
+  }
+
   async changePassword({ token, oldPassword, newPassword }) {
     const s = this.check(token); const u = this._user(s.user.username);
     if (!u || s.mode === 'SINGLE') throw new AppError('FORBIDDEN', 'Bản cài đang dùng chế độ một người');

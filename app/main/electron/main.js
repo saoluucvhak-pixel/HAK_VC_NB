@@ -11,6 +11,7 @@ const { assertSafeOpenPath } = require('../app/openPathPolicy');
 const { Router } = require('../api/router');
 const { electronPdfRenderer } = require('../reports/pdf');
 const { createGate } = require('./licenseGate');
+const { createRecovery } = require('./recovery');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 
 app.commandLine.appendSwitch('lang', 'vi');
@@ -118,7 +119,8 @@ app.whenReady().then(async () => {
   }
   // bản cài cũ (kho JSON) tự nâng cấp sang SQLite một lần, có sao lưu + đối chiếu; lỗi thì vẫn dùng JSON
   try { if (ctx.store) { const u = await ctx.autoUpgradeStorage(); if (u.state !== 'skip') log('storage-upgrade', JSON.stringify(u)); } } catch (e) { log('storage-upgrade', e); }
-  router = new Router(ctx, { host: host(), log });
+  const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log });
+  router = new Router(ctx, { host: { ...host(), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
   ipcMain.handle('api', (_e, action, payload, token) => {
     if (!gate.stillValid()) { setImmediate(() => gate.lockOut('Giấy phép đã hết hạn hoặc không còn khớp với máy này.')); return { ok: false, data: null, error: { code: 'LICENSE_REQUIRED', message: 'Giấy phép không còn hiệu lực.' } }; }
     return router.handle(action, payload, token);

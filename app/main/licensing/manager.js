@@ -48,6 +48,14 @@ class LicenseManager {
     this.approved = true;
   }
 
+  /** Như importFile nhưng KHÔNG lưu và không đụng giấy phép đang dùng (khôi phục mật khẩu): chỉ trả kết quả xác minh rồi hủy phiên chờ (dùng một lần). */
+  verifyFile(bytes) {
+    if (!this.pending || !this.approved) throw new protocol.LicenseError('Kiểm mã phản hồi HAKA4 trước, rồi mới nạp file .haksetup.');
+    const opened = protocol.openSetup(bytes, { issuerKey: this.issuerKey, session: this.pending, machine: this.machine(), now: this._seconds(), product: this.product });
+    this.pending = null; this.approved = false;
+    return { expiresAt: opened.expiresAt };
+  }
+
   /** Bước 2: nạp file .haksetup (chỉ sau bước 1). Lưu rồi kiểm lại từ đĩa; lỗi thì không để lại giấy phép nửa vời. */
   importFile(bytes) {
     if (!this.pending || !this.approved) throw new protocol.LicenseError('Kiểm mã phản hồi HAKA4 trước, rồi mới nạp file .haksetup.');

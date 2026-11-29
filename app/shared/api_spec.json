@@ -6511,6 +6511,49 @@
    ],
    "audit": "CHANGE_LOGIN_MODE",
    "lock": true
+  },
+  {
+   "action": "auth.resetByLicense",
+   "group": "Đăng nhập",
+   "desc": "Quên mật khẩu quản trị: đặt mật khẩu mới cho ADMIN sau khi giấy phép HAK (mã HAKA4 + file .haksetup, đúng máy, còn hạn) đã được xác minh ở tiến trình main và cấp ticket một lần; ghi nhật ký AUTH_RESET_BY_LICENSE, tài khoản và dữ liệu giữ nguyên",
+   "roles": [
+    "(chưa đăng nhập)"
+   ],
+   "scope": "",
+   "input": [
+    [
+     "ticket",
+     "string",
+     true,
+     "ticket một lần (10 phút) do tiến trình main cấp sau khi xác minh giấy phép"
+    ],
+    [
+     "username",
+     "string",
+     false,
+     "LEGACY: tên ADMIN cần khôi phục; ACCOUNT: bỏ qua (chủ bản cài)"
+    ],
+    [
+     "newPassword",
+     "string",
+     true,
+     "≥ 8 ký tự, có chữ và số"
+    ]
+   ],
+   "output": "{token, user}",
+   "errors": [
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "VALIDATION_FAILED"
+   ],
+   "reads": [
+    "USERS"
+   ],
+   "writes": [
+    "USERS"
+   ],
+   "audit": "AUTH_RESET_BY_LICENSE",
+   "lock": true
   }
  ],
  "errors": [

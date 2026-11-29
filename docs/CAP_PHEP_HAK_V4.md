@@ -6,7 +6,7 @@ Repo: `saoluucvhak-pixel/HAK_VC_NB` (app Electron/Windows, bộ cài NSIS `app/i
 
 | Mã app (`product`) | Tên hiển thị |
 |---|---|
-| `com.hakgroup.dgvc` | `DGVC - Đơn giá vận chuyển dăm` |
+| `com.hakgroup.vccost` | `DGVC - Đơn giá vận chuyển dăm` |
 
 Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi giấy phép đã cấp mất hiệu lực). Tên hiển thị lấy từ `build.nsis.uninstallDisplayName`; `build.productName` của electron-builder là `DGVC - Don gia van chuyen dam` (không dấu) nên không dùng để hiển thị. **HAK cần xác nhận tên hiển thị.** App chỉ cần kích hoạt nên tải trọng cấu hình là `{}`: HTML dùng chung **không cần thêm trường công ty / Google Sheets** cho DGVC (các trường đó dành cho Báo cáo ngày). Không sửa gì khác trong HTML dùng chung.
 
@@ -19,6 +19,16 @@ Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi gi
 5. **Setup**: sau khi chép file, bộ cài chạy `DGVC.exe --enroll-install` (luôn tạo yêu cầu mới, kể cả cài đè). Không kích hoạt: cài mới → gỡ phần vừa chép và hủy; cài đè → giữ bản đang chạy (vẫn bị chặn ở lần mở). Cài im lặng `/S` bỏ qua bước này (kích hoạt ở lần mở đầu).
 6. Khóa công khai: `app/main/licensing/HAK-PublicKey.jwk` (bản sao đúng của `HAK_AI_AGENT_CONTROL_CENTER/config/licensing/HAK-PublicKey.jwk`), nạp lúc chạy và **dừng nếu SHA-256 của 32 byte `x` ≠ `d30874bf…07b34a`**.
 7. Mã máy = `SHA-256("hak-device-v1\n" + MachineGuid + "\n" + seri bo mạch/UUID/ổ đĩa 0)[0..16)` — cùng công thức Báo cáo ngày (`main/licensing/machineId.js`).
+
+## Quên mật khẩu quản trị → phục hồi bằng giấy phép
+
+Màn đăng nhập (chế độ tài khoản) có nút **Quên mật khẩu quản trị**:
+
+1. Bấm → tạo yêu cầu `HAK4.` MỚI (thay yêu cầu chờ cũ), hiện mã + nút Sao chép + mã máy.
+2. HAK cấp `HAKA4` + `.haksetup` trên HTML quản trị như hiện nay (cùng mã app `com.hakgroup.vccost`, không sửa HTML).
+3. Tiến trình main kiểm bằng đúng bộ xác minh hiện có (chữ ký HAK, đúng yêu cầu chờ, đúng app + máy, còn hạn) — **không ghi đè** giấy phép đang dùng — rồi cấp ticket một lần (10 phút). `auth.resetByLicense` kiểm ticket, đặt mật khẩu mới (≥ 8 ký tự, chữ + số), xóa khóa đăng nhập sai, hủy phiên cũ, ghi nhật ký `AUTH_RESET_BY_LICENSE`. Tài khoản và dữ liệu giữ nguyên.
+
+ACCOUNT: khôi phục tài khoản chủ bản cài. Dữ liệu cũ (LEGACY): nhập tên tài khoản ADMIN cần khôi phục. Chế độ một người không có mật khẩu nên không dùng. File: `main/electron/recovery.js`, `AuthService.resetByLicense`, route `auth.resetByLicense`, `renderer/views/gate.js`; test `tests/auth.reset-by-license.test.js` và bước 9 của `tests/licensing.electron.js`.
 
 ## File
 

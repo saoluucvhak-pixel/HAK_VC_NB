@@ -48,7 +48,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   assert.equal(await w.evaluate(() => typeof window.hakLicense.begin), 'function');
   const req1 = await request(w);
   const req = JSON.parse(Buffer.from(req1.slice(5), 'base64url').toString('utf8'));
-  assert.equal(req.product, 'com.hakgroup.dgvc'); assert.equal(req.machine, currentMachine());
+  assert.equal(req.product, 'com.hakgroup.vccost'); assert.equal(req.machine, currentMachine());
   assert.match(await w.textContent('#machine'), new RegExp(currentMachine()));
   assert.equal(await mainWindow(app, 1500), null, 'chưa kích hoạt thì không được có cửa sổ làm việc');
   assert.ok(!fs.existsSync(path.join(home, 'userData', 'dgvc-config.json')), 'chưa mở/ghi dữ liệu trước khi kích hoạt');
@@ -108,6 +108,36 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   app = await launch(sandbox(), expired.env); w = await activation(app);
   assert.match(await w.textContent('#reason'), /hết hạn/); assert.equal(await mainWindow(app, 800), null);
   await app.close(); log('giấy phép hết hạn → hiện màn kích hoạt kèm lý do');
+
+  // 9. Quên mật khẩu quản trị → khôi phục bằng giấy phép HAK (màn đăng nhập thật): tài khoản + dữ liệu giữ nguyên
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const rhome = sandbox(); const dataFolder = path.join(rhome, 'data'); const OWNER = { username: 'chu.may', password: 'ChuMay2026' };
+    const ctx = new AppContext({ configFile: path.join(rhome, 'userData', 'dgvc-config.json') });
+    await ctx.init({ mode: 'NEW', dataFolder, unitCode: 'DH', loginMode: 'ACCOUNT', account: OWNER }); ctx.close();
+    const lenv = licensedEnv({ issuer });
+    app = await launch(rhome, lenv.env); const lw = await mainWindow(app); lw.setDefaultTimeout(15000);
+    const before = fs.readFileSync(path.join(lenv.dir, 'license.haklic'));
+    await lw.getByRole('button', { name: 'Quên mật khẩu quản trị' }).click();
+    await lw.waitForFunction(() => document.querySelector('[aria-label="Mã yêu cầu"]').value.startsWith('HAK4.'));
+    const rreq = await lw.inputValue('[aria-label="Mã yêu cầu"]');
+    const parsed = JSON.parse(Buffer.from(rreq.slice(5), 'base64url').toString('utf8'));
+    assert.equal(parsed.product, 'com.hakgroup.vccost'); assert.equal(parsed.machine, currentMachine());
+    const rstatus = async (re) => lw.waitForFunction((src) => new RegExp(src).test(document.querySelector('[role=status]').textContent), re.source);
+    await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, P.newSession(currentMachine()).wire)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/chữ ký hợp lệ/);
+    await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, rreq)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/Mã hợp lệ/);
+    await pickFile(app, writeFile('r-other.haksetup', L.setupFile(issuer, P.newSession(currentMachine()).wire))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await rstatus(/mã yêu cầu khác/);
+    await pickFile(app, writeFile('r-ok.haksetup', L.setupFile(issuer, rreq))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await rstatus(/Giấy phép hợp lệ/);
+    await lw.fill('[aria-label="Mật khẩu mới"]', 'yeu'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'yeu'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click(); await rstatus(/ít nhất 8 ký tự/);
+    await lw.fill('[aria-label="Mật khẩu mới"]', 'MatKhauMoi2026'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'MatKhauMoi2026'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
+    await lw.getByRole('heading', { name: 'Tổng quan' }).waitFor();
+    assert.deepEqual(fs.readFileSync(path.join(lenv.dir, 'license.haklic')), before, 'giấy phép đang dùng không bị ghi đè');
+    await app.close();
+    const after = new AppContext({ configFile: path.join(rhome, 'userData', 'dgvc-config.json') }); after.open();
+    assert.deepEqual(after.store.all('USERS').map((u) => [u.username, u.role]), [[OWNER.username, 'ADMIN']]);
+    assert.equal(after.store.all('AUDIT_LOG').filter((a) => a.action === 'AUTH_RESET_BY_LICENSE').length, 1);
+    after.close(); log('quên mật khẩu quản trị → HAK4/HAKA4/.haksetup → đặt mật khẩu mới, giữ tài khoản + dữ liệu, ghi AUTH_RESET_BY_LICENSE');
+  }
 
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng
   const lic2 = licensedEnv({ issuer });
