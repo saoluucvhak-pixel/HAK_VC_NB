@@ -35,7 +35,7 @@ function readWindows() {
     + "[Console]::OutputEncoding=[Text.Encoding]::UTF8;@($b,$u,$d)|ForEach-Object {[string]$_}";
   let serials = [];
   try {
-    const out = execFileSync(system32('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+    const out = execFileSync(system32('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', timeout: 10000, windowsHide: true });
     serials = out.split(/\r?\n/);
   } catch { /* không đọc được seri: dùng MachineGuid */ }
   return { machine: guid, serial: serials.map(normalize).find(Boolean) || '' };

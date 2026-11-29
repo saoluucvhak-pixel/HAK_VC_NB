@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const { LicenseManager } = require('../licensing/manager');
 const { LicenseStore } = require('../licensing/store');
 const { loadOfficialIssuerKey } = require('../licensing/issuerKey');
+const { parseCompany } = require('../licensing/company');
 const { currentMachine } = require('../licensing/machineId');
 const { MAX_FILE_BYTES } = require('../licensing/protocol');
 const { DISPLAY_NAME } = require('../licensing/product');
@@ -49,11 +50,11 @@ function issuerKey(app) {
 }
 
 function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log = () => {} }) {
-  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), makeProtector(app, safeStorage)), machine: currentMachine });
+  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), makeProtector(app, safeStorage)), machine: currentMachine, parseConfig: parseCompany });
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
-  function activate(reason) {
+  function activate(reason, accept) {
     return new Promise((resolve) => {
       const info = manager.begin();
       const win = new BrowserWindow({ width: 600, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: `Kích hoạt ${DISPLAY_NAME}`, backgroundColor: '#F5F7FA',
@@ -76,7 +77,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
           try {
             const size = fs.statSync(pick.filePaths[0]).size;
             if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
-            manager.importFile(fs.readFileSync(pick.filePaths[0]));
+            manager.importFile(fs.readFileSync(pick.filePaths[0]), { accept });
             done = true;
             setTimeout(() => win.close(), 600);
             return { ok: true };
@@ -109,7 +110,11 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
       return activate(r.code === 'LICENSE_MISSING' ? null : r.message);
     },
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
-    enrollInstall() { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.'); },
+    enrollInstall(accept) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept); },
+    /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
+    reactivate(reason, accept) { return activate(reason, accept); },
+    /** Thông tin công ty (đã kiểm tra) của giấy phép đang dùng, hoặc null. */
+    company: () => manager.company(),
     /** Dùng ở mỗi lệnh API: hết hạn / bị đổi máy giữa chừng thì khóa ngay. */
     stillValid: () => manager.stillValid(),
     /** Chặn một lần: báo người dùng rồi thoát. */

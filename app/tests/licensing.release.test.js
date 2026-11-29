@@ -24,7 +24,9 @@ test('gói ứng dụng chứa mã cấp phép và khóa; không chứa file kh�
 
 test('Setup (NSIS) gọi bước kích hoạt, cài im lặng bỏ qua, cài mới thất bại thì hủy', () => {
   const nsi = read(path.join(root, 'installer/dgvc.nsi'));
-  assert.match(nsi, /ExecWait '"\$INSTDIR\\DGVC\.exe" --enroll-install' \$0/);
+  assert.match(nsi, /ExecWait '"\$INSTDIR\\DGVC\.exe" --enroll-install --mode=\$InstallMode' \$0/);
+  assert.match(nsi, /Page custom ModePageCreate ModePageLeave/);      // trang chọn Cài mới / Cập nhật
+  assert.match(nsi, /StrCpy \$InstallMode "update"/); assert.match(nsi, /StrCpy \$InstallMode "new"/);
   assert.match(nsi, /IfSilent license_done/);
   assert.match(nsi, /StrCmp \$0 0 license_done/);
   assert.match(nsi, /Abort/);

@@ -35,7 +35,13 @@ let launchedApp;
   await w.getByRole('button', { name: 'Tiếp' }).click();
   await w.locator('.unit-pick label', { hasText: 'DH —' }).click();
   await w.getByRole('button', { name: 'Tiếp' }).click(); await w.getByRole('button', { name: 'Tiếp' }).click();
-  await completeAccountSetup(w, 'saoluucvhak@gmail.com');
+  if (process.env.DGVC_SMOKE_LEGACY) {
+    // bản cài CŨ (1.3.2, dùng làm gốc nâng cấp trong nghiệm thu Windows) chưa có lựa chọn "Sử dụng tài khoản đăng nhập": khởi tạo kiểu cũ
+    await w.getByRole('button', { name: 'Khởi tạo bản cài' }).click();
+    await w.getByLabel('Tên đăng nhập').fill('saoluucvhak@gmail.com');
+    await w.getByLabel('Mật khẩu', { exact: true }).fill('HakGroup2026'); await w.getByLabel('Nhập lại mật khẩu').fill('HakGroup2026');
+    await w.getByRole('button', { name: 'Vào phần mềm' }).click();
+  } else await completeAccountSetup(w, 'saoluucvhak@gmail.com');
   await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
   log("await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();");
   // import phiếu cân qua hộp thoại Windows (giả lập)

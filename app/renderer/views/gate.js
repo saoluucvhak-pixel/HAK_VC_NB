@@ -59,8 +59,12 @@
               s.step = 2; draw();
             } }, 'Tiếp')));
         } else if (s.step === 2) {
-          box.append(h('h2', {}, 'Bước 2 — Đơn vị của bản cài này'), h('p', { class: 'muted small' }, 'Bộ cài dùng chung cho mọi nhà máy. Chọn đúng đơn vị đang dùng máy này — không đổi được về sau.'),
-            h('div', { class: 'unit-pick', role: 'radiogroup' }, units.map((u) => h('label', {}, h('input', { type: 'radio', name: 'unit', value: u.unitCode, checked: s.unitCode === u.unitCode, onchange: () => { s.unitCode = u.unitCode; } }),
+          // giấy phép HAK quyết định công ty của bản cài: chỉ đơn vị có mã số thuế trùng giấy phép được chọn; thông tin công ty lấy theo giấy phép
+          const lic = st.licenseCompany; const shown = lic ? units.filter((u) => u.matchesLicense) : units;
+          if (lic && shown.length === 1 && !s.unitCode) s.unitCode = shown[0].unitCode;
+          box.append(h('h2', {}, 'Bước 2 — Đơn vị của bản cài này'), h('p', { class: 'muted small' }, lic ? `Theo giấy phép HAK: ${lic.name} · MST ${lic.taxCode}. Thông tin công ty trong phần mềm lấy theo giấy phép; muốn đổi phải cấp lại giấy phép.` : 'Bộ cài dùng chung cho mọi nhà máy. Chọn đúng đơn vị đang dùng máy này — không đổi được về sau.'),
+            lic && !shown.length ? h('p', { class: 'small', role: 'alert', style: { color: 'var(--bad, #a12020)' } }, `Công ty trong giấy phép (MST ${lic.taxCode}) chưa có trong danh mục đơn vị của bản cài này. Liên hệ HAK để cập nhật danh mục hoặc cấp lại giấy phép.`) : null,
+            h('div', { class: 'unit-pick', role: 'radiogroup' }, shown.map((u) => h('label', {}, h('input', { type: 'radio', name: 'unit', value: u.unitCode, checked: s.unitCode === u.unitCode, onchange: () => { s.unitCode = u.unitCode; } }),
               h('div', {}, h('b', {}, `${u.unitCode} — ${u.unitName}`), h('div', { class: 'small muted' }, u.factoryName || u.address || ''),
                 h('div', { class: 'small' }, u.contracts.length ? u.contracts.map((c) => `${c.contractCode} (${c.role === 'CARRIER' ? 'vận chuyển cho' : 'thuê'} ${c.other})`).join(' · ') : 'Chưa có hợp đồng — thêm sau trong Hợp đồng vận chuyển'))))),
             nav(() => { if (!s.unitCode) { D.toast('Chọn đơn vị', 'err'); return false; } return true; }));

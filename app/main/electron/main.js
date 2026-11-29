@@ -13,6 +13,7 @@ const { electronPdfRenderer } = require('../reports/pdf');
 const { createGate } = require('./licenseGate');
 const { createRecovery } = require('./recovery');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
+const { LicenseError } = require('../licensing/protocol');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -20,6 +21,8 @@ if (process.env.DGVC_USER_DATA) app.setPath('userData', process.env.DGVC_USER_DA
 const documentsDir = () => process.env.DGVC_DOCUMENTS || app.getPath('documents');
 // Setup gọi `DGVC.exe --enroll-install` để xin kích hoạt; chế độ này không mở dữ liệu nên không dùng khóa một bản chạy (và phải trả mã thoát ≠ 0 khi không kích hoạt được).
 const ENROLL_INSTALL = process.argv.includes('--enroll-install');
+// Setup truyền --mode=new (cài mới: công ty theo giấy phép) hoặc --mode=update (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có); thiếu = update (chặt hơn)
+const ENROLL_MODE = ((process.argv.find((a) => a.startsWith('--mode=')) || '--mode=update').slice(7) === 'new') ? 'new' : 'update';
 if (!ENROLL_INSTALL && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 let win = null; let ctx = null; let router = null; let gate = null;
@@ -85,28 +88,43 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '../../renderer/index.html'));
 }
 
+/** Setup gọi: xin kích hoạt. Cập nhật → giấy phép phải cùng mã số thuế với dữ liệu hiện có; Cài mới → công ty theo giấy phép (dữ liệu của công ty khác được tách khỏi bản cài, không xóa). */
+async function enrollForSetup() {
+  const probe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
+  const binding = probe.readConfig().licenseBinding;
+  const accept = ENROLL_MODE === 'update' && binding && binding.mst
+    ? (company) => { if (company.mstKey !== binding.mst) throw new LicenseError(`Cập nhật phải dùng giấy phép của công ty đang có dữ liệu trên máy: "${binding.name}" (MST ${binding.mst}). Giấy phép này cấp cho "${company.TenCty}" (MST ${company.MST}). Nếu muốn dùng cho công ty mới, chọn "Cài mới".`, 'LICENSE_COMPANY_MISMATCH'); }
+    : undefined;
+  if (!(await gate.enrollInstall(accept))) return false;
+  const lic = gate.company();
+  if (ENROLL_MODE === 'new' && binding && binding.mst && lic && binding.mst !== lic.mstKey) {
+    // cài mới cho công ty khác: gỡ liên kết dữ liệu cũ (thư mục dữ liệu giữ nguyên trên đĩa) để lần mở đầu tạo dữ liệu theo giấy phép mới
+    try { fs.renameSync(probe.configFile, `${probe.configFile}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`); log('install-new-detached', binding.mst, '→', lic.mstKey, binding.dataFolder); } catch (e) { log('install-new-detach', e); }
+  }
+  return true;
+}
+
 app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
-    if (ENROLL_INSTALL) { const ok = await gate.enrollInstall(); app.exit(ok ? 0 : 1); return; }
+    if (ENROLL_INSTALL) { app.exit(await enrollForSetup() ? 0 : 1); return; }
     if (!(await gate.ensure())) { app.exit(1); return; }
   } catch (e) {
     log('license-gate', e);
     dialog.showErrorBox('Không kiểm tra được giấy phép', `${(e && e.message) || String(e)}\n\nPhần mềm không mở khi chưa xác minh được giấy phép.`);
     app.exit(1); return;
   }
-  startingUp = false;
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
     { label: 'Xem', submenu: [{ role: 'zoomIn', label: 'Phóng to' }, { role: 'zoomOut', label: 'Thu nhỏ' }, { role: 'resetZoom', label: 'Cỡ chuẩn' }, { role: 'togglefullscreen', label: 'Toàn màn hình' },
       ...(process.env.DGVC_DEVTOOLS ? [{ role: 'toggleDevTools' }] : [])] },
     { label: 'Trợ giúp', submenu: [{ label: 'Thông tin giấy phép', click: () => {
       const r = gate.manager.check();
-      dialog.showMessageBox(win, { type: r.ok ? 'info' : 'warning', title: 'Giấy phép HAK', message: DISPLAY_NAME, detail: `Mã ứng dụng: ${PRODUCT}\nMã máy: ${gate.manager.machine()}\n${r.ok ? `Hạn dùng đến: ${new Date(r.expiresAt * 1000).toLocaleString('vi-VN')}` : r.message}` });
+      dialog.showMessageBox(win, { type: r.ok ? 'info' : 'warning', title: 'Giấy phép HAK', message: DISPLAY_NAME, detail: `Mã ứng dụng: ${PRODUCT}\nMã máy: ${gate.manager.machine()}\n${r.ok ? `Công ty: ${r.config.TenCty} · MST ${r.config.MST}\n` : ''}${r.ok ? `Hạn dùng đến: ${new Date(r.expiresAt * 1000).toLocaleString('vi-VN')}` : r.message}` });
     } }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
   ]));
-  ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir() });
+  ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir(), licenseCompany: () => gate.company() });
   const st = ctx.status();
   if (st.initialized) {
     try { ctx.open(); } catch (e) {
@@ -117,9 +135,21 @@ app.whenReady().then(async () => {
       } else dialog.showErrorBox('Không mở được dữ liệu', `${e.message}\n\nVào Cài đặt → Dữ liệu & sao lưu để khôi phục bản sao lưu, hoặc liên hệ ADMIN.`);
     }
   }
+  // ĐỐI CHIẾU CÔNG TY: mã số thuế trong giấy phép phải khớp công ty của dữ liệu trên máy; không khớp → đề nghị cấp phép (nêu rõ lý do), chỉ nhận file đúng công ty
+  if (ctx.store) {
+    for (;;) {
+      try { const b = await ctx.bindCompany(); if (b.synced) log('license-company-sync'); break; } catch (e) {
+        if (e.code !== 'LICENSE_COMPANY_MISMATCH') { log('license-bind', e); dialog.showErrorBox('Không đối chiếu được công ty', `${e.message}\n\nPhần mềm không mở khi chưa đối chiếu được giấy phép với dữ liệu.`); app.exit(1); return; }
+        log('license-company-mismatch', e.message);
+        const accept = (company) => { const why = ctx.companyMismatch(company); if (why) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH'); };
+        if (!(await gate.reactivate(e.message, accept))) { app.exit(1); return; }
+      }
+    }
+  }
+  startingUp = false;
   // bản cài cũ (kho JSON) tự nâng cấp sang SQLite một lần, có sao lưu + đối chiếu; lỗi thì vẫn dùng JSON
   try { if (ctx.store) { const u = await ctx.autoUpgradeStorage(); if (u.state !== 'skip') log('storage-upgrade', JSON.stringify(u)); } } catch (e) { log('storage-upgrade', e); }
-  const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log });
+  const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log, checkCompany: (company) => ctx.companyMismatch(company) });
   router = new Router(ctx, { host: { ...host(), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
   ipcMain.handle('api', (_e, action, payload, token) => {
     if (!gate.stillValid()) { setImmediate(() => gate.lockOut('Giấy phép đã hết hạn hoặc không còn khớp với máy này.')); return { ok: false, data: null, error: { code: 'LICENSE_REQUIRED', message: 'Giấy phép không còn hiệu lực.' } }; }
@@ -127,6 +157,11 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('client-log', (_e, msg) => { if (typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
   createWindow();
+  // nhắc gia hạn: giấy phép còn ≤ 14 ngày (hết hạn là app khóa; gia hạn = HAK cấp lại mã + file ở CapPhep)
+  setTimeout(() => { try {
+    const r = gate.manager.check(); const days = r.ok ? Math.floor((r.expiresAt * 1000 - Date.now()) / 86400000) : null;
+    if (r.ok && days <= 14 && win && !win.isDestroyed()) dialog.showMessageBox(win, { type: 'warning', title: 'Giấy phép sắp hết hạn', message: `Giấy phép HAK còn ${days} ngày (đến ${new Date(r.expiresAt * 1000).toLocaleDateString('vi-VN')}).`, detail: 'Liên hệ HAK để được cấp lại giấy phép trước khi hết hạn. Sau khi hết hạn phần mềm sẽ yêu cầu kích hoạt lại; dữ liệu không bị ảnh hưởng.' });
+  } catch (e) { log('license-expiry-notice', e); } }, 2500);
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 });
 

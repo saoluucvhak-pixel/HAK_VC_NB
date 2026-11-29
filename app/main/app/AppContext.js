@@ -30,6 +30,7 @@ const { ReconcileService } = require('../services/ReconcileService');
 const { SubcontractService } = require('../services/SubcontractService');
 const { VehicleKmService } = require('../services/VehicleKmService');
 const { ReportService } = require('../reports/ReportService');
+const { mismatchReason, normalizeMst } = require('../licensing/company');
 
 const CATALOG_FILE = path.join(__dirname, '../../resources/catalog/catalog.json');
 const CATALOG_TABLES = ['DON_VI', 'XE', 'TUYEN_VC', 'HOP_DONG', 'HOP_DONG_XE', 'PRICE_HISTORY', 'CONFIG', 'USERS'];
@@ -53,7 +54,9 @@ class AppContext {
    * @param configFile  file cấu hình máy (Electron: <userData>/dgvc-config.json)
    * @param pdfRenderer hàm in PDF (Electron: printToPDF; kiểm thử: Chromium)
    */
-  constructor({ configFile, pdfRenderer = null, catalogFile = CATALOG_FILE, documentsDir = '', defaultStorage = '' } = {}) {
+  constructor({ configFile, pdfRenderer = null, catalogFile = CATALOG_FILE, documentsDir = '', defaultStorage = '', licenseCompany = null } = {}) {
+    // licenseCompany: () => thông tin công ty đã kiểm tra của giấy phép HAK đang dùng (hoặc null = không đối chiếu: chạy dev / test dịch vụ)
+    this.licenseCompany = licenseCompany;
     this.configFile = configFile; this.pdfRenderer = pdfRenderer; this.catalogFile = catalogFile;
     this.defaultFolder = documentsDir ? path.join(documentsDir, 'DGVC_DATA') : defaultDataFolder();
     this.store = null; this.svc = null;
@@ -128,11 +131,51 @@ class AppContext {
 
   /** Đơn vị chọn được khi khởi tạo (mọi đơn vị trong danh mục đi kèm, kèm hợp đồng mà đơn vị là 1 bên). */
   installableUnits() {
-    const cat = this.catalog().tables;
+    const cat = this.catalog().tables; const lic = this._license();
     return cat.DON_VI.filter((u) => u.is_active).sort((a, b) => a.sign_priority - b.sign_priority).map((u) => ({
-      unitCode: u.unit_code, unitName: u.unit_name, factoryName: u.factory_name || '', address: u.address || '',
+      unitCode: u.unit_code, unitName: u.unit_name, factoryName: u.factory_name || '', address: u.address || '', taxCode: u.tax_code || '',
+      matchesLicense: !lic || normalizeMst(u.tax_code) === lic.mstKey,
       contracts: cat.HOP_DONG.filter((c) => c.carrier_unit_code === u.unit_code || c.customer_unit_code === u.unit_code)
         .map((c) => ({ contractCode: c.contract_code, role: c.carrier_unit_code === u.unit_code ? 'CARRIER' : 'CUSTOMER', other: c.carrier_unit_code === u.unit_code ? c.customer_unit_code : c.carrier_unit_code })) }));
+  }
+
+  _license() { try { return this.licenseCompany ? this.licenseCompany() : null; } catch { return null; } }
+
+  /** Công ty của dữ liệu đang mở: đơn vị của bản cài trong DON_VI. */
+  dataCompany() {
+    const u = this.store && this.store.get('DON_VI', this.store.unitCode);
+    return u ? { unitCode: u.unit_code, name: u.unit_name, taxCode: u.tax_code || '' } : null;
+  }
+
+  /** Lý do giấy phép `lic` (công ty đã kiểm tra) không khớp dữ liệu trên máy (so mã số thuế), hoặc null. */
+  companyMismatch(lic = this._license()) {
+    const d = lic && this.dataCompany();
+    return d ? mismatchReason(lic, d) : null;
+  }
+
+  /**
+   * Đối chiếu giấy phép ↔ dữ liệu trên máy (mỗi lần mở và sau khi cấp phép): khác mã số thuế → ném LICENSE_COMPANY_MISMATCH kèm lý do rõ.
+   * Khớp (hoặc dữ liệu chưa có mã số thuế) → thông tin công ty (tên, địa chỉ, điện thoại, MST) lấy theo giấy phép khi giấy phép mới / đổi;
+   * ghi nhật ký LICENSE_COMPANY_SYNC. Giữ dấu vết đối chiếu trong file cấu hình máy để Setup (chế độ Cập nhật) đối chiếu không cần mở dữ liệu.
+   */
+  async bindCompany({ user = { username: 'system' } } = {}) {
+    const lic = this._license(); if (!lic || !this.store) return { state: 'skip' };
+    const reason = this.companyMismatch(lic);
+    if (reason) { const d = this.dataCompany(); throw new AppError('LICENSE_COMPANY_MISMATCH', reason, { license: { name: lic.TenCty, taxCode: lic.MST }, data: { name: d.name, taxCode: d.taxCode } }); }
+    const unit = this.store.get('DON_VI', this.store.unitCode);
+    const hash = crypto.createHash('sha256').update(JSON.stringify([lic.TenCty, lic.MST, lic.DiaChi, lic.SDT])).digest('hex');
+    const cfg = this.readConfig(); const prev = cfg.licenseBinding || {};
+    let synced = false;
+    if (!unit.tax_code || prev.hash !== hash || prev.dataFolder !== cfg.dataFolder) {
+      const want = { unit_name: lic.TenCty, tax_code: lic.MST, ...(lic.DiaChi ? { address: lic.DiaChi } : {}), ...(lic.SDT ? { phone: lic.SDT } : {}) };
+      const patch = Object.fromEntries(Object.entries(want).filter(([k, v]) => (unit[k] || '') !== v));
+      if (Object.keys(patch).length) {
+        await this.store.transaction((tx) => { const { before, after } = tx.update('DON_VI', unit.unit_code, patch); tx.audit('LICENSE_COMPANY_SYNC', 'DON_VI', unit.unit_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason: 'Thông tin công ty theo giấy phép HAK (CapPhep)' }); }, { user: user.username });
+        synced = true;
+      }
+    }
+    this.writeConfig({ ...this.readConfig(), licenseBinding: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash, dataFolder: cfg.dataFolder } });
+    return { state: 'ok', synced };
   }
 
   status() {
@@ -147,7 +190,8 @@ class AppContext {
       installCode: manifest && manifest.installCode, unitCode: manifest && manifest.unitCode, schemaVersion: manifest && manifest.schemaVersion,
       loginMode, usersNeedPassword: auth?.usersNeedPassword() || [],
       firstAdminOpen: loginMode === 'LEGACY' && auth.firstAdminOpen(), singleUserName: auth?.singleUserName() || '',
-      units: exists ? [] : this.installableUnits(), appVersion: APP_VERSION, opened: !!this.store };
+      units: exists ? [] : this.installableUnits(), appVersion: APP_VERSION, opened: !!this.store,
+      licenseCompany: (() => { const l = this._license(); return l ? { name: l.TenCty, taxCode: l.MST, address: l.DiaChi, phone: l.SDT } : null; })() };
   }
 
   /**
@@ -165,9 +209,11 @@ class AppContext {
       if (!hasData) throw new AppError('NOT_FOUND', `Thư mục ${dataFolder} không có dữ liệu DGVC`);
       // thư mục đã chuyển sang SQLite (có dgvc.sqlite + STORAGE_MIGRATED.json) → dùng SQLite; còn lại giữ JSON (an toàn: JSON là nguồn chính cho tới khi có dấu chuyển)
       const storage = hasSqlite && (!hasJson || fs.existsSync(path.join(dataFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : 'json';
-      this.writeConfig({ ...this.readConfig(), dataFolder, storage });
+      const before = this.readConfig();
+      this.writeConfig({ ...before, dataFolder, storage });
       this.open();
       await this.migrated;
+      try { await this.bindCompany({ user }); } catch (e) { this.close(); this.writeConfig(before); throw e; }   // dữ liệu có sẵn thuộc công ty khác → không gắn vào bản cài này
       return { mode, ...this.status() };
     }
     if (loginMode !== undefined && !['SINGLE', 'ACCOUNT'].includes(loginMode)) {
@@ -178,6 +224,12 @@ class AppContext {
     const cat = this.catalog().tables;
     const unit = cat.DON_VI.find((u) => u.unit_code === unitCode && u.is_active);
     if (!unit) throw new AppError('VALIDATION_FAILED', `Chọn đơn vị của bản cài (${this.installableUnits().map((u) => u.unitCode).join(' / ')})`);
+    const lic = this._license();
+    if (lic) {
+      const reason = mismatchReason(lic, { name: unit.unit_name, taxCode: unit.tax_code });
+      if (reason) throw new AppError('LICENSE_COMPANY_MISMATCH', reason);
+      if (!normalizeMst(unit.tax_code)) throw new AppError('VALIDATION_FAILED', `Đơn vị ${unitCode} chưa có mã số thuế trong danh mục nên không đối chiếu được với giấy phép — chọn đơn vị khác`);
+    }
     if (fs.existsSync(dataFolder) && fs.readdirSync(dataFolder).length) throw new AppError('VALIDATION_FAILED', `Thư mục ${dataFolder} không trống — chọn thư mục trống`);
     // SQLite (WAL) không chịu được thư mục đồng bộ / ổ mạng → bản cài mới đặt ở đó dùng JSON và được nhắc chuyển thư mục
     const kindNew = syncFolderKind(dataFolder) ? 'json' : this.defaultStorage;
@@ -191,6 +243,7 @@ class AppContext {
           if ((t === 'HOP_DONG' || t === 'HOP_DONG_XE') && !mine.has(r.contract_id)) continue;
           if (t === 'PRICE_HISTORY' && r.contract_id && !mine.has(r.contract_id)) continue;
           const row = { ...r };
+          if (t === 'DON_VI' && lic && r.unit_code === unitCode) Object.assign(row, { unit_name: lic.TenCty, tax_code: lic.MST, ...(lic.DiaChi ? { address: lic.DiaChi } : {}), ...(lic.SDT ? { phone: lic.SDT } : {}) });   // cài mới: thông tin công ty đúng như giấy phép
           if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_FOLDER') row.config_value = mirrorFolder || '';
           if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_ENABLED') row.config_value = mirrorFolder ? 'TRUE' : 'FALSE';
           if (t === 'CONFIG' && r.config_key === 'DATA_FOLDER_DEFAULT') row.config_value = dataFolder;
@@ -206,6 +259,7 @@ class AppContext {
     this.writeConfig({ ...this.readConfig(), dataFolder, storage: kindNew });
     this.open();
     await this.migrated;
+    await this.bindCompany({ user });
     let catalogImport = null;
     if (catalogPackagePath) {
       const pv = this.svc.exchange.previewPackage({ filePath: catalogPackagePath, user });

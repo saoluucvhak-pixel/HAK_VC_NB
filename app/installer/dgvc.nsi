@@ -5,6 +5,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 
 !define APPNAME "Đơn giá vận chuyển dăm"
 !define APPKEY  "DGVC"
@@ -44,6 +46,7 @@ VIAddVersionKey /LANG=1066 "LegalCopyright" "HAK Group"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+Page custom ModePageCreate ModePageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -93,6 +96,9 @@ LangString MUI_UNTEXT_FINISH_INFO_TITLE ${LANG_VIETNAMESE} "Hoàn tất Gỡ cà
 LangString MUI_UNTEXT_FINISH_INFO_TEXT ${LANG_VIETNAMESE} "$(^NameDA) đã được gỡ khỏi máy tính của bạn.$\r$\n$\r$\nNhấn Hoàn tất để đóng cửa sổ."
 
 Var AcceptanceMode
+Var InstallMode
+Var ModeNew
+Var ModeUpdate
 Var Upgrade
 Var DirExisted
 
@@ -103,11 +109,56 @@ Function .onInit
   ${GetOptions} $R0 "/ACCEPTANCE" $R1
   IfErrors +2 0
     StrCpy $AcceptanceMode 1
+  ; Cách cài: máy đã có bản cài → mặc định Cập nhật; chưa có → Cài mới. Có thể truyền /MODE=new hoặc /MODE=update (cài im lặng không hiện trang chọn)
+  StrCpy $InstallMode "new"
+  IfFileExists "$INSTDIR\DGVC.exe" 0 +2
+    StrCpy $InstallMode "update"
+  ClearErrors
+  ${GetOptions} $R0 "/MODE=" $R1
+  IfErrors +4 0
+    StrCmp $R1 "new" +2 0
+    StrCmp $R1 "update" 0 +2
+      StrCpy $InstallMode $R1
   ; phần mềm đang chạy → nhắc đóng trước (tránh ghi đè file đang dùng)
   FindWindow $0 "" "${APPNAME}"
   StrCmp $0 0 +3
     MessageBox MB_OK|MB_ICONEXCLAMATION "Phần mềm đang mở. Hãy đóng phần mềm rồi chạy lại bộ cài." /SD IDOK
     Abort
+FunctionEnd
+
+; Trang chọn cách cài: Cài mới = thông tin công ty theo giấy phép; Cập nhật = đối chiếu mã số thuế giấy phép với dữ liệu hiện có
+Function ModePageCreate
+  IfSilent 0 +2
+    Abort
+  !insertmacro MUI_HEADER_TEXT "Chọn cách cài đặt" "Cài mới hay cập nhật bản đang dùng."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateRadioButton} 0 6u 100% 12u "Cài mới"
+  Pop $ModeNew
+  ${NSD_CreateLabel} 12u 20u 95% 30u "Thông tin công ty trong phần mềm lấy đúng theo giấy phép HAK. Dùng cho máy chưa có dữ liệu, hoặc chuyển sang công ty khác (dữ liệu công ty cũ được giữ nguyên trong thư mục của nó)."
+  Pop $0
+  ${NSD_CreateRadioButton} 0 58u 100% 12u "Cập nhật thay đổi"
+  Pop $ModeUpdate
+  ${NSD_CreateLabel} 12u 72u 95% 30u "Giữ dữ liệu đang dùng. Giấy phép phải cùng mã số thuế với công ty đang có dữ liệu trên máy, nếu không Setup sẽ báo rõ lý do và không cho tiếp tục."
+  Pop $0
+  ${If} $InstallMode == "update"
+    ${NSD_Check} $ModeUpdate
+  ${Else}
+    ${NSD_Check} $ModeNew
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function ModePageLeave
+  ${NSD_GetState} $ModeNew $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $InstallMode "new"
+  ${Else}
+    StrCpy $InstallMode "update"
+  ${EndIf}
 FunctionEnd
 
 Section "Cài đặt" SecMain
@@ -127,7 +178,7 @@ Section "Cài đặt" SecMain
   ; KÍCH HOẠT HAK v4 ngay trong Setup: chương trình vừa chép tự mở màn kích hoạt (mã yêu cầu mới → mã HAKA4 + file .haksetup) bằng chính bộ xác minh có nhúng khóa công khai HAK.
   ; Cài lại / cài đè cũng phải duyệt lại. Cài im lặng (/S) bỏ qua bước này; khi đó phần mềm đòi kích hoạt ở lần mở đầu tiên.
   IfSilent license_done
-  ExecWait '"$INSTDIR\DGVC.exe" --enroll-install' $0
+  ExecWait '"$INSTDIR\DGVC.exe" --enroll-install --mode=$InstallMode' $0
   StrCmp $0 0 license_done
     ; Không kích hoạt được: cài mới thì gỡ sạch phần vừa chép; cài đè thì giữ bản đang chạy (vẫn bị chặn ở lần mở nếu chưa kích hoạt).
     StrCmp $Upgrade 1 license_failed_upgrade

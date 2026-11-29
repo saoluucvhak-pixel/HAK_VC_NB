@@ -1,0 +1,93 @@
+--- app/tests/fixtures/hak-admin/HAK-CapPhep.html	2026-11-29 07:27:01.988074878 +0000
++++ docs/hak-capphep/HAK-CapPhep.html	2026-11-29 11:10:26.674700214 +0000
+@@ -87,7 +87,7 @@
+         <button class="secondary" id="newCompany" type="button">Thêm công ty</button>
+       </div>
+       <details id="companyDetails">
+-        <summary>Thông tin công ty và nguồn Google Sheets</summary>
++        <summary>Thông tin công ty (Báo cáo ngày: kèm nguồn Google Sheets)</summary>
+         <label>Tên công ty <input id="TenCty" maxlength="200"></label>
+         <label>Địa chỉ công ty <input id="DiaChi" maxlength="300"></label>
+         <label>Mã số thuế <input id="MST" maxlength="40"></label>
+@@ -125,9 +125,19 @@
+ const profilesFormat = 'hak-company-profiles-v1';
+ const setupFormat = 'haksetup-ed25519-v4';
+ const reportingProduct = 'com.hakgroup.baocaongay';
++// Sản phẩm cần thông tin công ty trong file .haksetup và các trường được gửi. Báo cáo ngày: đầy đủ (kèm Google Sheets).
++// DGVC (com.hakgroup.dgvc): TenCty + MST bắt buộc, DiaChi + SDT tùy chọn — app đối chiếu mã số thuế với dữ liệu trên máy.
++const dgvcProduct = 'com.hakgroup.dgvc';
++const companyProducts = { [reportingProduct]: companyFields, [dgvcProduct]: ['TenCty', 'DiaChi', 'MST', 'SDT'] };
+ const vaultFormat = 'hak-ed25519-issuer-v1';
+ const encoder = new TextEncoder();
+ let issuerKey;
++let currentProduct = '';
++// Với app không dùng Google Sheets (DGVC) ẩn các ô liên kết; trường nào app không cần thì không gửi
++function showFieldsFor(product) {
++  const fields = companyProducts[product] ?? companyFields;
++  for (const field of companyFields) $(field).parentElement.hidden = !fields.includes(field);
++}
+ $('expiry').value = new Date(Date.now() + 90 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
+ 
+ function toBase64Url(bytes) {
+@@ -278,12 +288,15 @@
+     const request = parseRequest($('requestCode').value.replace(/\s+/g, ''));
+     summary.textContent = 'Ứng dụng ' + request.product + ' · Máy ' + request.machine;
+     summary.hidden = false;
+-    needsProfile = request.product === reportingProduct;
++    currentProduct = request.product;
++    needsProfile = Object.hasOwn(companyProducts, request.product);
+   } catch {
+     summary.hidden = true;
++    currentProduct = '';
+   }
+   $('companyChooser').hidden = !needsProfile;
+   $('companyDetails').hidden = !needsProfile;
++  showFieldsFor(currentProduct);
+ });
+ 
+ async function createSetup(wire, request, company, issuedAt, expiresAt, key) {
+@@ -325,13 +338,13 @@
+   status.classList.toggle('error', error);
+ }
+ 
+-function validateCompanyProfile(company) {
++function validateCompanyProfile(company, requireSheets = false) {
+   for (const field of companyFields) {
+     if (typeof company[field] !== 'string' || company[field].length > $(field).maxLength)
+       throw new Error('Thông tin công ty trong cấu hình không hợp lệ.');
+   }
+   if (!company.TenCty) throw new Error('Nhập tên công ty.');
+-  const required = ['PhieuCan', 'DNTT'];
++  const required = requireSheets ? ['PhieuCan', 'DNTT'] : [];
+   for (const field of [...required, 'HDNCC', 'Hosokeo', 'XuatHang']) {
+     const address = company[field];
+     if (!address && !required.includes(field)) continue;
+@@ -367,6 +380,16 @@
+   return Object.fromEntries(companyFields.map((field) => [field, $(field).value.trim()]));
+ }
+ 
++// DGVC: chỉ TenCty, DiaChi, MST, SDT; MST 10 hoặc 13 chữ số (chi nhánh dạng 0401447476-001)
++function dgvcCompany() {
++  const company = Object.fromEntries(companyProducts[dgvcProduct].map((field) => [field, $(field).value.trim()]));
++  for (const field of companyProducts[dgvcProduct])
++    if (company[field].length > $(field).maxLength) throw new Error('Thông tin công ty quá dài.');
++  if (!company.TenCty) throw new Error('Nhập tên công ty.');
++  if (!/^(\d{10}|\d{13})$/.test(company.MST.replace(/\D+/g, ''))) throw new Error('Nhập mã số thuế đúng 10 hoặc 13 chữ số.');
++  return company;
++}
++
+ function showCompany(company = {}) {
+   for (const field of companyFields) $(field).value = company[field] ?? '';
+   $('companyDetails').open = true;
+@@ -501,8 +524,9 @@
+     const expiresAt = Math.floor(Date.parse($('expiry').value + 'T23:59:59+07:00') / 1000);
+     if (!Number.isFinite(expiresAt) || expiresAt <= issuedAt)
+       throw new Error('Ngày hết hạn phải ở trong tương lai.');
+-    const company = request.product === reportingProduct ? companyFromForm() : {};
+-    if (request.product === reportingProduct) validateCompanyProfile(company);
++    let company = {};
++    if (request.product === reportingProduct) { company = companyFromForm(); validateCompanyProfile(company, true); }
++    else if (request.product === dgvcProduct) company = dgvcCompany();
+     const key = await unlockIssuer();
+     const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
+     if (encoder.encode(JSON.stringify(kit)).length > 32768)

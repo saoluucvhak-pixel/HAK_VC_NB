@@ -8,12 +8,13 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { LicenseManager } = require('../licensing/manager');
-const { MAX_FILE_BYTES } = require('../licensing/protocol');
+const { parseCompany } = require('../licensing/company');
+const { MAX_FILE_BYTES, LicenseError } = require('../licensing/protocol');
 
 const TICKET_MS = 10 * 60 * 1000;
 
-function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, machine, now = () => Date.now(), log = () => {} }) {
-  const mgr = new LicenseManager({ issuerKey, store: { load: () => null, save() { throw new Error('khôi phục mật khẩu không được ghi giấy phép'); } }, machine, now });
+function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, machine, now = () => Date.now(), log = () => {}, parseConfig = parseCompany, checkCompany = () => null }) {
+  const mgr = new LicenseManager({ parseConfig, issuerKey, store: { load: () => null, save() { throw new Error('khôi phục mật khẩu không được ghi giấy phép'); } }, machine, now });
   let request = null; let ticket = null;
   const fromApp = (e) => { const w = getWindow(); return !!(w && !w.isDestroyed() && e.sender === w.webContents); };
   const fail = (err) => ({ ok: false, message: err.message });
@@ -29,8 +30,9 @@ function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, mach
       try {
         const size = fs.statSync(pick.filePaths[0]).size;
         if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
-        mgr.verifyFile(fs.readFileSync(pick.filePaths[0]));
-        ticket = { value: crypto.randomBytes(24).toString('hex'), expires: now() + TICKET_MS };
+        // đối chiếu mã số thuế trong giấy phép với công ty của dữ liệu trên máy: khác công ty thì không cho khôi phục (giữ yêu cầu chờ để nạp lại file đúng)
+        const opened = mgr.verifyFile(fs.readFileSync(pick.filePaths[0]), { accept: (company) => { const why = checkCompany(company); if (why) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH'); } });
+        ticket = { value: crypto.randomBytes(24).toString('hex'), expires: now() + TICKET_MS, company: opened.config };
         request = null;
         return { ok: true, ticket: ticket.value };
       } catch (err) { log('recovery-verify', err.message); return fail(err); }
@@ -43,7 +45,7 @@ function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, mach
 
   return {
     /** Router kiểm TRƯỚC khi đặt mật khẩu (mật khẩu yếu thì người dùng nhập lại, không mất ticket). */
-    peekTicket(value) { if (!valid(value)) deny(); },
+    peekTicket(value) { if (!valid(value)) deny(); return { company: ticket.company }; },
     /** Router gọi SAU khi đặt mật khẩu thành công: ticket chỉ dùng một lần. */
     consumeTicket(value) { const ok = valid(value); ticket = null; if (!ok) deny(); }
   };
