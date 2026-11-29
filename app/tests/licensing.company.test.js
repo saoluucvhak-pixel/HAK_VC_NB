@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { parseCompany, normalizeMst, mismatchReason } = require('../main/licensing/company');
+const { parseCompany, normalizeMst, mismatchReason, formatChange } = require('../main/licensing/company');
 const { LicenseManager } = require('../main/licensing/manager');
 const { LicenseStore } = require('../main/licensing/store');
 const { AppContext } = require('../main/app/AppContext');
@@ -82,11 +82,13 @@ for (const kind of storageKinds()) {
     await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { email: 'ketoan@dh.vn', bank_name: 'Vietcombank' }); }, { user: 'k' });
     // trường thuộc giấy phép: bị ghi đè trực tiếp vào dữ liệu (bỏ qua giao diện) → lần mở sau đưa về giá trị trong giấy phép
     await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { address: 'Sửa lén trong dữ liệu', phone: '000' }); }, { user: 'k' });
-    assert.equal((await ctx.bindCompany()).synced, true);
+    const r1 = await ctx.bindCompany(); assert.equal(r1.synced, true); assert.equal(r1.adoptedTaxCode, false);
+    assert.deepEqual(r1.changes.map((c) => [c.label, c.before, c.after]).sort(), [['Địa chỉ', 'Sửa lén trong dữ liệu', L.COMPANIES.DH.DiaChi], ['Số điện thoại', '000', L.COMPANIES.DH.SDT]].sort());
+    assert.deepEqual(r1.changes.map(formatChange).sort(), [`Địa chỉ: Sửa lén trong dữ liệu → ${L.COMPANIES.DH.DiaChi}`, `Số điện thoại: 000 → ${L.COMPANIES.DH.SDT}`].sort());
     let u = ctx.store.get('DON_VI', 'DH');
     assert.deepEqual([u.address, u.phone, u.email, u.bank_name], [L.COMPANIES.DH.DiaChi, L.COMPANIES.DH.SDT, 'ketoan@dh.vn', 'Vietcombank']);
     assert.equal(ctx.store.all('AUDIT_LOG').filter((a) => a.action === 'LICENSE_COMPANY_SYNC').length, 1);
-    assert.equal((await ctx.bindCompany()).synced, false);
+    const r0 = await ctx.bindCompany(); assert.equal(r0.synced, false); assert.deepEqual(r0.changes, [], 'không đổi gì thì không có gì để báo');
     // cấp lại giấy phép có thông tin mới (HAK sửa ở CapPhep) → app lấy theo giấy phép, gồm cả Nhà máy
     set(parseCompany({ ...L.COMPANIES.DH, DiaChi: 'Địa chỉ theo giấy phép mới', SDT: '0900000000', NhaMay: 'Nhà máy Đại Hiệp' }));
     assert.equal((await ctx.bindCompany()).synced, true);
@@ -95,6 +97,19 @@ for (const kind of storageKinds()) {
     set(C('HAKQN'));
     await assert.rejects(ctx.bindCompany(), (e) => e.code === 'LICENSE_COMPANY_MISMATCH' && /Hoàng Anh Khôi Quảng Nam.*4000956057.*Đại Hiệp.*4000858740/s.test(e.message) && e.details.data.taxCode === '4000858740');
     assert.match(ctx.companyMismatch(C('HAKQN')), /không giống nhau/); assert.equal(ctx.companyMismatch(C('DH')), null);
+  });
+
+  test(`dữ liệu chưa có mã số thuế: nhận MST theo giấy phép và BÁO (adoptedTaxCode + thay đổi); loại hiện bằng chữ (${kind})`, async (t) => {
+    const { ctx, folder } = make(t, C('DH'));
+    await ctx.init({ dataFolder: folder, unitCode: 'DH' });
+    await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { tax_code: '', unit_type: 'CHI_NHANH' }); }, { user: 'k' });
+    const r = await ctx.bindCompany();
+    assert.equal(r.synced, true); assert.equal(r.adoptedTaxCode, true);
+    const lines = r.changes.map(formatChange);
+    assert.ok(lines.includes('Mã số thuế: (trống) → 4000858740'), lines.join(' | '));
+    assert.ok(lines.includes('Loại: Chi nhánh → Công ty'), lines.join(' | '));
+    assert.equal(ctx.store.get('DON_VI', 'DH').tax_code, '4000858740');
+    assert.equal((await ctx.bindCompany()).adoptedTaxCode, false, 'chỉ báo một lần');
   });
 
   test(`tên ghi trên chứng từ = tên công ty; loại theo MST (10 số = Công ty, 13 số = Chi nhánh); dữ liệu có tên chứng từ khác được đưa về tên công ty (${kind})`, async (t) => {

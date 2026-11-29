@@ -15,6 +15,7 @@ const { createRecovery } = require('./recovery');
 const { createLicenseUpdate } = require('./licenseUpdate');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 const { LicenseError } = require('../licensing/protocol');
+const { formatChange } = require('../licensing/company');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -27,6 +28,7 @@ const ENROLL_MODE = ((process.argv.find((a) => a.startsWith('--mode=')) || '--mo
 if (!ENROLL_INSTALL && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 let win = null; let ctx = null; let router = null; let gate = null;
+let startupNotices = []; // thông báo hiện sau khi mở cửa sổ (cập nhật thông tin công ty theo giấy phép…)
 let startingUp = true; // đang qua cổng cấp phép: đóng màn kích hoạt chưa được coi là thoát app
 const logFile = () => path.join(app.getPath('userData'), 'dgvc-main.log');
 const LOG_MAX = 2 * 1024 * 1024; // nhật ký quá 2 MB thì đổi tên thành .1 (giữ 1 bản cũ) để không phình mãi
@@ -89,13 +91,31 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '../../renderer/index.html'));
 }
 
+/** Thông báo cho người dùng khi thông tin công ty trong dữ liệu đổi theo giấy phép (nhận mã số thuế lần đầu / cùng MST đổi tên, địa chỉ, SĐT…). */
+function companyNotice(b) {
+  const lines = b.changes.map(formatChange);
+  const intro = b.adoptedTaxCode
+    ? 'Dữ liệu của công ty này trước đó chưa có mã số thuế; phần mềm đã ghi mã số thuế theo giấy phép HAK.'
+    : 'Thông tin công ty trong giấy phép HAK khác dữ liệu trên máy; phần mềm đã cập nhật theo giấy phép.';
+  return { type: 'info', title: 'Thông tin công ty đã cập nhật theo giấy phép', message: 'Đã cập nhật thông tin công ty theo giấy phép HAK.', detail: `${intro}\n\n${lines.join('\n')}\n\nMuốn đổi các thông tin này: nhờ HAK sửa ở CapPhep và cấp lại giấy phép.` };
+}
+
 /** Setup gọi: xin kích hoạt. Cập nhật → giấy phép phải cùng mã số thuế với dữ liệu hiện có; Cài mới → công ty theo giấy phép (dữ liệu của công ty khác được tách khỏi bản cài, không xóa). */
 async function enrollForSetup() {
   const probe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
   const binding = probe.readConfig().licenseBinding;
   const accept = ENROLL_MODE === 'update' && binding && binding.mst
     ? (company) => { if (company.mstKey !== binding.mst) throw new LicenseError(`Cập nhật phải dùng giấy phép của công ty đang có dữ liệu trên máy: "${binding.name}" (MST ${binding.mst}). Giấy phép này cấp cho "${company.TenCty}" (MST ${company.MST}). Nếu muốn dùng cho công ty mới, chọn "Cài mới".`, 'LICENSE_COMPANY_MISMATCH'); }
-    : undefined;
+    : ENROLL_MODE === 'new' && binding && binding.mst
+      // Cài mới cho công ty KHÁC với dữ liệu hiện có: HỎI XÁC NHẬN trước (chưa lưu giấy phép) — dữ liệu cũ chỉ được tách, không xóa
+      ? (company) => {
+        if (company.mstKey === binding.mst) return;
+        const r = dialog.showMessageBoxSync({ type: 'warning', buttons: ['Tiếp tục cài mới', 'Hủy'], defaultId: 1, cancelId: 1, title: 'Cài mới cho công ty khác',
+          message: `Dữ liệu hiện tại thuộc "${binding.name}" (MST ${binding.mst}). Cài mới cho "${company.TenCty}" (MST ${company.MST}) sẽ tách dữ liệu cũ khỏi phần mềm. Tiếp tục?`,
+          detail: `Dữ liệu cũ KHÔNG bị xóa: vẫn nằm trong thư mục ${binding.dataFolder || '(thư mục dữ liệu cũ)'}. Muốn dùng lại sau này, cài bản cập nhật bằng giấy phép của "${binding.name}" rồi chọn "Dùng thư mục dữ liệu có sẵn".` });
+        if (r !== 0) throw new LicenseError(`Đã hủy cài mới: giữ nguyên dữ liệu của "${binding.name}" (MST ${binding.mst}). Chọn "Cập nhật" nếu giấy phép này thuộc công ty đó, hoặc nạp giấy phép của công ty đang có dữ liệu.`, 'LICENSE_CANCELLED');
+      }
+      : undefined;
   if (!(await gate.enrollInstall(accept))) return false;
   const lic = gate.company();
   if (ENROLL_MODE === 'new' && binding && binding.mst && lic && binding.mst !== lic.mstKey) {
@@ -139,7 +159,11 @@ app.whenReady().then(async () => {
   // ĐỐI CHIẾU CÔNG TY: mã số thuế trong giấy phép phải khớp công ty của dữ liệu trên máy; không khớp → đề nghị cấp phép (nêu rõ lý do), chỉ nhận file đúng công ty
   if (ctx.store) {
     for (;;) {
-      try { const b = await ctx.bindCompany(); if (b.synced) log('license-company-sync'); break; } catch (e) {
+      try {
+        const b = await ctx.bindCompany();
+        if (b.synced) { log('license-company-sync', JSON.stringify(b.changes)); startupNotices.push(companyNotice(b)); }
+        break;
+      } catch (e) {
         if (e.code !== 'LICENSE_COMPANY_MISMATCH') { log('license-bind', e); dialog.showErrorBox('Không đối chiếu được công ty', `${e.message}\n\nPhần mềm không mở khi chưa đối chiếu được giấy phép với dữ liệu.`); app.exit(1); return; }
         log('license-company-mismatch', e.message);
         const accept = (company) => { const why = ctx.companyMismatch(company); if (why) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH'); };
@@ -153,7 +177,7 @@ app.whenReady().then(async () => {
   const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log, checkCompany: (company) => ctx.companyMismatch(company) });
   // Sửa thông tin pháp lý = cập nhật từ giấy phép (HAKA4 + file .haksetup mới, cùng mã số thuế): xong thì lấy lại thông tin pháp lý theo giấy phép
   createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow: () => win, manager: gate.manager, checkCompany: (company) => ctx.companyMismatch(company), log,
-    afterImport: async () => { const b = await ctx.bindCompany(); return { synced: !!b.synced, unit: ctx.dataCompany() }; } });
+    afterImport: async () => { const b = await ctx.bindCompany(); return { synced: !!b.synced, changes: (b.changes || []).map(formatChange), unit: ctx.dataCompany() }; } });
   router = new Router(ctx, { host: { ...host(), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
   ipcMain.handle('api', (_e, action, payload, token) => {
     if (!gate.stillValid()) { setImmediate(() => gate.lockOut('Giấy phép đã hết hạn hoặc không còn khớp với máy này.')); return { ok: false, data: null, error: { code: 'LICENSE_REQUIRED', message: 'Giấy phép không còn hiệu lực.' } }; }
@@ -161,6 +185,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('client-log', (_e, msg) => { if (typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
   createWindow();
+  setTimeout(() => { for (const n of startupNotices.splice(0)) { if (win && !win.isDestroyed()) dialog.showMessageBox(win, n).catch(() => {}); } }, 1800);
   // nhắc gia hạn: giấy phép còn ≤ 14 ngày (hết hạn là app khóa; gia hạn = HAK cấp lại mã + file ở CapPhep)
   setTimeout(() => { try {
     const r = gate.manager.check(); const days = r.ok ? Math.floor((r.expiresAt * 1000 - Date.now()) / 86400000) : null;

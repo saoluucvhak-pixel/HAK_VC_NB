@@ -16,14 +16,18 @@ const MAX = { TenCty: 200, MST: 40, DiaChi: 300, SDT: 40, NhaMay: 80 };
  *  - Loại do mã số thuế quyết định: 10 số → Công ty, 13 số (…-001) → Chi nhánh.
  */
 const OWNED = [
-  { col: 'unit_name', key: 'unitName', value: (l) => l.TenCty },
-  { col: 'doc_display_name', key: 'docDisplayName', value: (l) => l.TenCty },
-  { col: 'tax_code', key: 'taxCode', value: (l) => l.MST },
-  { col: 'unit_type', key: 'unitType', value: (l) => (l.mstKey.length === 13 ? 'CHI_NHANH' : 'CONG_TY') },
-  { col: 'address', key: 'address', value: (l) => l.DiaChi },
-  { col: 'phone', key: 'phone', value: (l) => l.SDT },
-  { col: 'factory_name', key: 'factoryName', value: (l) => l.NhaMay }
+  { col: 'unit_name', key: 'unitName', label: 'Tên công ty', value: (l) => l.TenCty },
+  { col: 'doc_display_name', key: 'docDisplayName', label: 'Tên ghi trên chứng từ', value: (l) => l.TenCty },
+  { col: 'tax_code', key: 'taxCode', label: 'Mã số thuế', value: (l) => l.MST },
+  { col: 'unit_type', key: 'unitType', label: 'Loại', value: (l) => (l.mstKey.length === 13 ? 'CHI_NHANH' : 'CONG_TY') },
+  { col: 'address', key: 'address', label: 'Địa chỉ', value: (l) => l.DiaChi },
+  { col: 'phone', key: 'phone', label: 'Số điện thoại', value: (l) => l.SDT },
+  { col: 'factory_name', key: 'factoryName', label: 'Nhà máy', value: (l) => l.NhaMay }
 ];
+
+const TYPE_TEXT = { CONG_TY: 'Công ty', CHI_NHANH: 'Chi nhánh' };
+/** Một thay đổi {label, before, after} → "Địa chỉ: A → B" (trống hiện là "(trống)"; loại hiện bằng chữ). */
+const formatChange = (c) => { const v = (x) => (c.field === 'unit_type' ? TYPE_TEXT[x] || x : x) || '(trống)'; return `${c.label}: ${v(c.before)} → ${v(c.after)}`; };
 
 /** Giá trị cột DON_VI lấy từ giấy phép đã kiểm tra (chỉ trường có giá trị). */
 const licenseValues = (lic) => Object.fromEntries(OWNED.map((o) => [o.col, o.value(lic)]).filter(([, v]) => v));
@@ -55,4 +59,4 @@ function mismatchReason(license, data) {
   return `Giấy phép cấp cho "${license.TenCty}" (MST ${license.MST}) nhưng dữ liệu trên máy thuộc "${(data && data.name) || 'công ty khác'}" (MST ${data.taxCode}). Mã số thuế không giống nhau nên cần giấy phép đúng công ty của dữ liệu này.`;
 }
 
-module.exports = { OWNED, licenseValues, FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };
+module.exports = { OWNED, formatChange, licenseValues, FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };

@@ -178,13 +178,16 @@ class AppContext {
     // trường giấy phép sở hữu: LUÔN theo giấy phép (sửa tay hay gói dữ liệu ghi đè đều bị đưa về giá trị trong giấy phép)
     const want = this.licenseValues(lic);
     const patch = Object.fromEntries(Object.entries(want).filter(([k, v]) => (unit[k] || '') !== v));
-    let synced = false;
+    let synced = false; const adoptedTaxCode = !unit.tax_code && !!patch.tax_code;
+    // các thay đổi theo giấy phép (để báo người dùng): [{field, label, before, after}]
+    const label = Object.fromEntries(OWNED.map((o) => [o.col, o.label]));
+    const changes = Object.entries(patch).map(([field, after]) => ({ field, label: label[field] || field, before: unit[field] || '', after }));
     if (Object.keys(patch).length) {
       await this.store.transaction((tx) => { const { before } = tx.update('DON_VI', unit.unit_code, patch); tx.audit('LICENSE_COMPANY_SYNC', 'DON_VI', unit.unit_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason: 'Thông tin công ty theo giấy phép HAK (CapPhep)' }); }, { user: user.username });
       synced = true;
     }
     this.writeConfig({ ...this.readConfig(), licenseBinding: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash, dataFolder: cfg.dataFolder || this.readConfig().dataFolder } });
-    return { state: 'ok', synced };
+    return { state: 'ok', synced, adoptedTaxCode, changes };
   }
 
   status() {
