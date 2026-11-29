@@ -3,4 +3,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('dgvc', { api: (action, payload, token) => ipcRenderer.invoke('api', action, payload, token), logError: (msg) => ipcRenderer.send('client-log', String(msg).slice(0, 2000)), platform: process.platform,
   // khôi phục mật khẩu quản trị bằng giấy phép HAK: khóa riêng của phiên chỉ ở tiến trình main
+  // sửa thông tin pháp lý = cập nhật từ giấy phép HAK (HAK4 → HAKA4 + .haksetup mới)
+  licenseUpdate: { begin: () => ipcRenderer.invoke('licenseUpdate:begin'), copy: () => ipcRenderer.invoke('licenseUpdate:copy'), confirm: (t) => ipcRenderer.invoke('licenseUpdate:confirm', String(t || '').slice(0, 512)), importFile: () => ipcRenderer.invoke('licenseUpdate:importFile') },
   recovery: { begin: () => ipcRenderer.invoke('recovery:begin'), copy: () => ipcRenderer.invoke('recovery:copy'), confirm: (t) => ipcRenderer.invoke('recovery:confirm', String(t || '').slice(0, 512)), verifyFile: () => ipcRenderer.invoke('recovery:verifyFile') } });

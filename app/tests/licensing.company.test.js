@@ -69,27 +69,66 @@ for (const kind of storageKinds()) {
     await ctx.init({ dataFolder: folder, unitCode: 'DH' });
     const u = ctx.store.get('DON_VI', 'DH');
     assert.deepEqual([u.unit_name, u.address, u.phone, u.tax_code], ['Công ty TNHH Đại Hiệp (đổi tên)', 'Địa chỉ mới 1', '0905000111', '4000858740']);
+    assert.equal(u.doc_display_name, 'Công ty TNHH Đại Hiệp (đổi tên)', 'tên ghi trên chứng từ = tên công ty'); assert.equal(u.unit_type, 'CONG_TY');
     assert.equal(ctx.readConfig().licenseBinding.mst, '4000858740');
     assert.equal(ctx.store.get('DON_VI', 'HAKQN').unit_name, 'Công ty TNHH Hoàng Anh Khôi Quảng Nam', 'đơn vị khác không bị đụng');
   });
 
-  test(`mở lại: khớp MST → giữ nguyên; giấy phép đổi thông tin (cùng MST) → cập nhật đúng một lần + nhật ký; khác MST → từ chối kèm lý do (${kind})`, async (t) => {
+  test(`mở lại: trường giấy phép sở hữu LUÔN theo giấy phép (sửa tay bị đưa về); trường còn lại sửa tay giữ nguyên; giấy phép đổi → app đổi theo; khác MST → từ chối kèm lý do (${kind})`, async (t) => {
     const { ctx, folder, set } = make(t, C('DH'));
     await ctx.init({ dataFolder: folder, unitCode: 'DH' });
     assert.equal((await ctx.bindCompany()).synced, false);
-    // người dùng sửa địa chỉ trong app: không bị ghi đè khi giấy phép không đổi
-    await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { address: 'Sửa tay trong app' }); }, { user: 'k' });
-    assert.equal((await ctx.bindCompany()).synced, false); assert.equal(ctx.store.get('DON_VI', 'DH').address, 'Sửa tay trong app');
-    // cấp lại giấy phép có địa chỉ / SĐT mới → app lấy theo giấy phép
-    set(parseCompany({ ...L.COMPANIES.DH, DiaChi: 'Địa chỉ theo giấy phép mới', SDT: '0900000000' }));
+    // trường KHÔNG thuộc giấy phép: sửa tay, lưu tay → giữ nguyên qua các lần mở
+    await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { email: 'ketoan@dh.vn', bank_name: 'Vietcombank' }); }, { user: 'k' });
+    // trường thuộc giấy phép: bị ghi đè trực tiếp vào dữ liệu (bỏ qua giao diện) → lần mở sau đưa về giá trị trong giấy phép
+    await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { address: 'Sửa lén trong dữ liệu', phone: '000' }); }, { user: 'k' });
     assert.equal((await ctx.bindCompany()).synced, true);
-    const u = ctx.store.get('DON_VI', 'DH'); assert.deepEqual([u.address, u.phone], ['Địa chỉ theo giấy phép mới', '0900000000']);
+    let u = ctx.store.get('DON_VI', 'DH');
+    assert.deepEqual([u.address, u.phone, u.email, u.bank_name], [L.COMPANIES.DH.DiaChi, L.COMPANIES.DH.SDT, 'ketoan@dh.vn', 'Vietcombank']);
     assert.equal(ctx.store.all('AUDIT_LOG').filter((a) => a.action === 'LICENSE_COMPANY_SYNC').length, 1);
     assert.equal((await ctx.bindCompany()).synced, false);
+    // cấp lại giấy phép có thông tin mới (HAK sửa ở CapPhep) → app lấy theo giấy phép, gồm cả Nhà máy
+    set(parseCompany({ ...L.COMPANIES.DH, DiaChi: 'Địa chỉ theo giấy phép mới', SDT: '0900000000', NhaMay: 'Nhà máy Đại Hiệp' }));
+    assert.equal((await ctx.bindCompany()).synced, true);
+    u = ctx.store.get('DON_VI', 'DH'); assert.deepEqual([u.address, u.phone, u.factory_name], ['Địa chỉ theo giấy phép mới', '0900000000', 'Nhà máy Đại Hiệp']);
     // giấy phép của công ty khác
     set(C('HAKQN'));
     await assert.rejects(ctx.bindCompany(), (e) => e.code === 'LICENSE_COMPANY_MISMATCH' && /Hoàng Anh Khôi Quảng Nam.*4000956057.*Đại Hiệp.*4000858740/s.test(e.message) && e.details.data.taxCode === '4000858740');
     assert.match(ctx.companyMismatch(C('HAKQN')), /không giống nhau/); assert.equal(ctx.companyMismatch(C('DH')), null);
+  });
+
+  test(`tên ghi trên chứng từ = tên công ty; loại theo MST (10 số = Công ty, 13 số = Chi nhánh); dữ liệu có tên chứng từ khác được đưa về tên công ty (${kind})`, async (t) => {
+    const { ctx, folder } = make(t, C('DH'));
+    await ctx.init({ dataFolder: folder, unitCode: 'DH' });
+    assert.equal(ctx.store.get('DON_VI', 'DH').doc_display_name, L.COMPANIES.DH.TenCty);
+    await ctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { doc_display_name: 'Công ty khác', unit_type: 'CHI_NHANH' }); }, { user: 'k' });
+    assert.equal((await ctx.bindCompany()).synced, true);
+    const u = ctx.store.get('DON_VI', 'DH'); assert.deepEqual([u.doc_display_name, u.unit_type], [L.COMPANIES.DH.TenCty, 'CONG_TY']);
+    const b = make(t, C('CNHAK')); await b.ctx.init({ dataFolder: b.folder, unitCode: 'CNHAK' });
+    const cn = b.ctx.store.get('DON_VI', 'CNHAK'); assert.deepEqual([cn.unit_type, cn.doc_display_name], ['CHI_NHANH', L.COMPANIES.CNHAK.TenCty]);
+  });
+
+  test(`sửa tay: trường giấy phép sở hữu bị khóa (cần cấp lại giấy phép); trường khác lưu được; đơn vị đối tác không bị khóa (${kind})`, async (t) => {
+    const { ctx, folder } = make(t, parseCompany({ ...L.COMPANIES.DH, NhaMay: 'Nhà máy Đại Hiệp' }));
+    const r = new Router(ctx);
+    await data(r, 'setup.init', { unitCode: 'DH', dataFolder: folder, loginMode: 'ACCOUNT', account: { username: 'chu.may', password: 'ChuMay2026' } });
+    const { token } = await data(r, 'auth.login', { username: 'chu.may', password: 'ChuMay2026' });
+    const boot = await data(r, 'meta.bootstrap', {}, token);
+    assert.deepEqual(boot.licenseLock, { unitCode: 'DH', keys: ['unitName', 'docDisplayName', 'taxCode', 'unitType', 'address', 'phone', 'factoryName'] });
+    const row = () => ctx.store.get('DON_VI', 'DH');
+    const save = (record) => r.handle('units.save', { record: { unitCode: 'DH', ...record }, rowVersion: row().row_version }, token);
+    for (const [key, val] of [['unitName', 'Tên khác'], ['docDisplayName', 'Tên chứng từ khác'], ['unitType', 'CHI_NHANH'], ['taxCode', '4000956057'], ['address', 'Địa chỉ khác'], ['phone', '0912345678'], ['factoryName', 'Nhà máy khác']]) {
+      const x = await save({ [key]: val }); assert.equal(x.ok, false, key); assert.equal(x.error.code, 'LICENSE_FIELD_LOCKED'); assert.match(x.error.message, /cấp lại|CapPhep/); assert.deepEqual(x.error.details.fields, [key]);
+    }
+    // gửi lại nguyên giá trị hiện có (form gửi cả bản ghi) + sửa trường khác → lưu được
+    const own = { unitName: row().unit_name, docDisplayName: row().doc_display_name, unitType: row().unit_type, taxCode: row().tax_code, address: row().address, phone: row().phone, factoryName: row().factory_name };
+    const ok = await save({ ...own, email: 'ketoan@dh.vn', bankName: 'Vietcombank', legalRepName: 'Nguyễn Văn A' });
+    assert.equal(ok.ok, true, JSON.stringify(ok.error)); assert.deepEqual([row().email, row().bank_name, row().legal_rep_name], ['ketoan@dh.vn', 'Vietcombank', 'Nguyễn Văn A']);
+    assert.equal(row().address, L.COMPANIES.DH.DiaChi); assert.equal(row().doc_display_name, L.COMPANIES.DH.TenCty); assert.equal(row().unit_type, 'CONG_TY');
+    // đối tác (đơn vị khác) sửa tự do
+    const partner = ctx.store.get('DON_VI', 'HAKQN');
+    const p = await r.handle('units.save', { record: { unitCode: 'HAKQN', address: 'Địa chỉ đối tác mới', phone: '0911000000' }, rowVersion: partner.row_version }, token);
+    assert.equal(p.ok, true, JSON.stringify(p.error)); assert.equal(ctx.store.get('DON_VI', 'HAKQN').address, 'Địa chỉ đối tác mới');
   });
 
   test(`dùng dữ liệu có sẵn của công ty khác: không gắn vào bản cài, cấu hình giữ nguyên (${kind})`, async (t) => {

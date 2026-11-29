@@ -30,7 +30,7 @@ const { ReconcileService } = require('../services/ReconcileService');
 const { SubcontractService } = require('../services/SubcontractService');
 const { VehicleKmService } = require('../services/VehicleKmService');
 const { ReportService } = require('../reports/ReportService');
-const { mismatchReason, normalizeMst } = require('../licensing/company');
+const { mismatchReason, normalizeMst, OWNED, licenseValues } = require('../licensing/company');
 
 const CATALOG_FILE = path.join(__dirname, '../../resources/catalog/catalog.json');
 const CATALOG_TABLES = ['DON_VI', 'XE', 'TUYEN_VC', 'HOP_DONG', 'HOP_DONG_XE', 'PRICE_HISTORY', 'CONFIG', 'USERS'];
@@ -147,6 +147,16 @@ class AppContext {
     return u ? { unitCode: u.unit_code, name: u.unit_name, taxCode: u.tax_code || '' } : null;
   }
 
+  /** Giá trị cột DON_VI lấy từ giấy phép (chỉ trường giấy phép có giá trị). */
+  licenseValues(lic) { return licenseValues(lic); }
+
+  /** Trường hồ sơ công ty đang bị KHÓA theo giấy phép (không sửa tay): { unitCode, columns, keys, values } hoặc null khi không có giấy phép. */
+  licenseOwned() {
+    const lic = this._license(); if (!lic || !this.store) return null;
+    const values = this.licenseValues(lic); const own = OWNED.filter((o) => values[o.col] !== undefined);
+    return { unitCode: this.store.unitCode, columns: own.map((o) => o.col), keys: own.map((o) => o.key), values };
+  }
+
   /** Lý do giấy phép `lic` (công ty đã kiểm tra) không khớp dữ liệu trên máy (so mã số thuế), hoặc null. */
   companyMismatch(lic = this._license()) {
     const d = lic && this.dataCompany();
@@ -163,18 +173,17 @@ class AppContext {
     const reason = this.companyMismatch(lic);
     if (reason) { const d = this.dataCompany(); throw new AppError('LICENSE_COMPANY_MISMATCH', reason, { license: { name: lic.TenCty, taxCode: lic.MST }, data: { name: d.name, taxCode: d.taxCode } }); }
     const unit = this.store.get('DON_VI', this.store.unitCode);
-    const hash = crypto.createHash('sha256').update(JSON.stringify([lic.TenCty, lic.MST, lic.DiaChi, lic.SDT])).digest('hex');
-    const cfg = this.readConfig(); const prev = cfg.licenseBinding || {};
+    const hash = crypto.createHash('sha256').update(JSON.stringify([lic.TenCty, lic.MST, lic.DiaChi, lic.SDT, lic.NhaMay])).digest('hex');
+    const cfg = this.readConfig();
+    // trường giấy phép sở hữu: LUÔN theo giấy phép (sửa tay hay gói dữ liệu ghi đè đều bị đưa về giá trị trong giấy phép)
+    const want = this.licenseValues(lic);
+    const patch = Object.fromEntries(Object.entries(want).filter(([k, v]) => (unit[k] || '') !== v));
     let synced = false;
-    if (!unit.tax_code || prev.hash !== hash || prev.dataFolder !== cfg.dataFolder) {
-      const want = { unit_name: lic.TenCty, tax_code: lic.MST, ...(lic.DiaChi ? { address: lic.DiaChi } : {}), ...(lic.SDT ? { phone: lic.SDT } : {}) };
-      const patch = Object.fromEntries(Object.entries(want).filter(([k, v]) => (unit[k] || '') !== v));
-      if (Object.keys(patch).length) {
-        await this.store.transaction((tx) => { const { before, after } = tx.update('DON_VI', unit.unit_code, patch); tx.audit('LICENSE_COMPANY_SYNC', 'DON_VI', unit.unit_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason: 'Thông tin công ty theo giấy phép HAK (CapPhep)' }); }, { user: user.username });
-        synced = true;
-      }
+    if (Object.keys(patch).length) {
+      await this.store.transaction((tx) => { const { before } = tx.update('DON_VI', unit.unit_code, patch); tx.audit('LICENSE_COMPANY_SYNC', 'DON_VI', unit.unit_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason: 'Thông tin công ty theo giấy phép HAK (CapPhep)' }); }, { user: user.username });
+      synced = true;
     }
-    this.writeConfig({ ...this.readConfig(), licenseBinding: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash, dataFolder: cfg.dataFolder } });
+    this.writeConfig({ ...this.readConfig(), licenseBinding: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash, dataFolder: cfg.dataFolder || this.readConfig().dataFolder } });
     return { state: 'ok', synced };
   }
 
@@ -243,7 +252,7 @@ class AppContext {
           if ((t === 'HOP_DONG' || t === 'HOP_DONG_XE') && !mine.has(r.contract_id)) continue;
           if (t === 'PRICE_HISTORY' && r.contract_id && !mine.has(r.contract_id)) continue;
           const row = { ...r };
-          if (t === 'DON_VI' && lic && r.unit_code === unitCode) Object.assign(row, { unit_name: lic.TenCty, tax_code: lic.MST, ...(lic.DiaChi ? { address: lic.DiaChi } : {}), ...(lic.SDT ? { phone: lic.SDT } : {}) });   // cài mới: thông tin công ty đúng như giấy phép
+          if (t === 'DON_VI' && lic && r.unit_code === unitCode) Object.assign(row, licenseValues(lic));   // cài mới: thông tin công ty đúng như giấy phép
           if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_FOLDER') row.config_value = mirrorFolder || '';
           if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_ENABLED') row.config_value = mirrorFolder ? 'TRUE' : 'FALSE';
           if (t === 'CONFIG' && r.config_key === 'DATA_FOLDER_DEFAULT') row.config_value = dataFolder;
@@ -308,7 +317,7 @@ class AppContext {
     };
     this.svc = {
       auth: new AuthService(store, { machineState }), import: importService, templates: new ImportTemplates(store), periods: new PeriodService(store), tickets: new TicketService(store),
-      catalog: new CatalogService(store), master: new MasterDataService(store), records: new RecordService(store, { importService }),
+      catalog: new CatalogService(store), master: new MasterDataService(store, { licenseOwned: () => this.licenseOwned() }), records: new RecordService(store, { importService }),
       query: new QueryService(store), sync: new SyncReminderService(store), backup,
       exchange: new ExchangeService(store, { backup }), reports: new ReportService(store, { pdfRenderer: this.pdfRenderer }),
     };

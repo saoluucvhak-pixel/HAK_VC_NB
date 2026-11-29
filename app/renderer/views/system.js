@@ -550,9 +550,11 @@
         );
       };
 
+      // Công ty của bản cài: trường PHÁP LÝ (trùng giấy phép HAK, đánh dấu *) không hiện ở đây — đổi bằng "Sửa thông tin pháp lý" (cập nhật từ giấy phép).
+      const legalKeys = (x) => { const lk = D.state.boot && D.state.boot.licenseLock; return lk && lk.unitCode === x.unit_code ? lk.keys : []; };
       const editUnit = (x, title) => D.formModal({
-        title,
-        fields: UF.map((f) => (f.key === 'unitCode' ? { ...f, readonly: true } : f)),
+        title: legalKeys(x).length ? `${title} — thông tin khác` : title,
+        fields: UF.filter((f) => !legalKeys(x).includes(f.key)).map((f) => (f.key === 'unitCode' ? { ...f, readonly: true } : f)),
         values: uv(x),
         wide: true,
         submit: async (val) => {
@@ -561,6 +563,37 @@
           D.go('units', { tab: currentTab });
         }
       });
+
+      /** Sửa thông tin pháp lý = ĐỀ NGHỊ CẬP NHẬT TỪ GIẤY PHÉP: HAK sửa ở CapPhep và cấp lại mã HAKA4 + file .haksetup (cùng mã số thuế) → app lấy thông tin mới. */
+      const legalUpdate = async (x) => {
+        const R = window.dgvc && window.dgvc.licenseUpdate;
+        if (!R) { D.toast('Cập nhật từ giấy phép chỉ có trong bản cài Windows', 'err'); return; }
+        const info = await R.begin();
+        if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
+        const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
+        const say = (t, ok) => { status.textContent = t; status.style.color = ok ? 'var(--ok, #1b6b3a)' : 'var(--bad, #a12020)'; };
+        const request = h('input', { readonly: true, value: info.request, 'aria-label': 'Mã yêu cầu', spellcheck: false, class: 'mono' });
+        const response = h('textarea', { rows: 3, maxlength: 256, 'aria-label': 'Mã phản hồi', placeholder: 'HAKA4.…', spellcheck: false });
+        const check = h('button', { class: 'btn', type: 'button' }, 'Kiểm tra mã');
+        const load = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Nạp file .haksetup…');
+        const legalRows = [['Tên công ty', x.unit_name], ['Mã số thuế', x.tax_code], ['Địa chỉ', x.address], ['Số điện thoại', x.phone], ['Nhà máy', x.factory_name]].filter(([, v]) => v);
+        const field = (label, input) => h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', {}, label), input);
+        const modal = D.modal({ title: 'Sửa thông tin pháp lý — cập nhật từ giấy phép', body: h('div', { class: 'stack' },
+          h('p', { class: 'small muted' }, 'Thông tin pháp lý (đánh dấu *) lấy theo giấy phép HAK. Muốn đổi: nhờ HAK sửa ở CapPhep và cấp lại mã phản hồi + file .haksetup, rồi nạp vào đây. Mã số thuế phải trùng công ty của dữ liệu này.'),
+          h('div', { class: 'card', style: { padding: '8px 12px' } }, legalRows.map(([k, v]) => h('div', { class: 'small' }, h('b', {}, `${k}: `), v))),
+          h('p', { class: 'small' }, '1. Gửi mã yêu cầu cho HAK và giữ cửa sổ này mở khi chờ phản hồi:'),
+          h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
+          h('p', { class: 'small muted' }, `Mã máy: ${info.machine}`),
+          field('2. Mã phản hồi HAKA4 do HAK cấp', response), h('div', { class: 'row' }, check, load), status) });
+        check.onclick = async () => {
+          const r = await R.confirm(response.value);
+          if (r.ok) { check.disabled = true; response.readOnly = true; load.disabled = false; load.focus(); say('Mã hợp lệ. Bấm Nạp file .haksetup… và chọn file HAK gửi.', true); } else say(r.message, false);
+        };
+        load.onclick = async () => {
+          const r = await R.importFile();
+          if (r.ok) { modal.close(); D.toast(r.synced ? 'Đã cập nhật thông tin pháp lý theo giấy phép mới' : 'Đã nạp giấy phép mới — thông tin pháp lý không đổi', 'ok'); await D.refreshBoot(); D.go('units', { tab: 'mine' }); } else if (r.message) say(r.message, false);
+        };
+      };
 
       const addPartner = () => D.formModal({
         title: 'Thêm công ty đối tác',
@@ -580,7 +613,9 @@
         return a && b2 ? { text: 'Bên thuê + bên vận chuyển', tag: 'ok' } : a ? { text: 'Bên thuê vận chuyển', tag: 'info' } : b2 ? { text: 'Bên vận chuyển cho mình', tag: 'ok' } : { text: 'Chưa có hợp đồng', tag: 'mute' };
       };
 
-      const kv = (lbl, val) => h('div', { class: 'unit-kv' }, h('span', { class: 'lbl' }, lbl), h('span', { class: 'val' }, val || '—'));
+      // dấu * cạnh trường PHÁP LÝ do giấy phép HAK sở hữu (tên, MST, địa chỉ, SĐT, nhà máy của công ty bản cài)
+      const lockOf = (key) => { const lk = D.state.boot && D.state.boot.licenseLock; return !!(lk && lk.unitCode === me && lk.keys.includes(key)); };
+      const kv = (lbl, val, key) => h('div', { class: 'unit-kv' }, h('span', { class: 'lbl' }, lbl + (key && lockOf(key) ? ' *' : '')), h('span', { class: 'val' }, val || '—'));
 
       const tabs = h('div', { class: 'tabs', role: 'tablist' });
       const tabContent = h('div', { class: 'tab-content' });
@@ -599,7 +634,10 @@
 
         if (currentTab === 'mine') {
           if (admin && mine) {
-            actionsBox.append(h('button', { class: 'btn primary', onclick: () => editUnit(mine, `Công ty ${mine.unit_code}`) }, 'Sửa thông tin công ty'));
+            if (legalKeys(mine).length) actionsBox.append(
+              h('button', { class: 'btn', onclick: () => legalUpdate(mine) }, 'Sửa thông tin pháp lý'),
+              h('button', { class: 'btn primary', onclick: () => editUnit(mine, `Công ty ${mine.unit_code}`) }, 'Sửa thông tin khác'));
+            else actionsBox.append(h('button', { class: 'btn primary', onclick: () => editUnit(mine, `Công ty ${mine.unit_code}`) }, 'Sửa thông tin công ty'));
           }
 
           if (!mine) {
@@ -611,15 +649,16 @@
             h('h2', {}, 'Thông tin doanh nghiệp & Liên hệ'),
             h('div', { class: 'unit-kv-list' },
               h('div', { class: 'unit-kv' }, h('span', { class: 'lbl' }, 'Mã đơn vị'), h('span', { class: 'val' }, h('b', { class: 'mono' }, mine.unit_code), ' ', h('span', { class: 'tag ok' }, 'Bản cài này'))),
-              kv('Tên công ty', mine.unit_name),
-              h('div', { class: 'unit-kv' }, h('span', { class: 'lbl' }, 'Tên trên chứng từ'), h('div', { class: 'val' }, h('div', {}, mine.doc_display_name || mine.unit_name), h('span', { class: 'small muted' }, 'In trên BKVC & Bảng tính đơn giá'))),
-              kv('Mã số thuế', mine.tax_code),
-              kv('Loại hình', mine.unit_type === 'CHI_NHANH' ? 'Chi nhánh' : 'Công ty'),
+              kv('Tên công ty', mine.unit_name, 'unitName'),
+              h('div', { class: 'unit-kv' }, h('span', { class: 'lbl' }, 'Tên trên chứng từ' + (lockOf('docDisplayName') ? ' *' : '')), h('div', { class: 'val' }, h('div', {}, mine.doc_display_name || mine.unit_name), h('span', { class: 'small muted' }, 'In trên BKVC & Bảng tính đơn giá'))),
+              kv('Mã số thuế', mine.tax_code, 'taxCode'),
+              kv('Loại hình', mine.unit_type === 'CHI_NHANH' ? 'Chi nhánh' : 'Công ty', 'unitType'),
               kv('Tên viết tắt', mine.short_name),
-              kv('Số điện thoại', mine.phone),
+              kv('Số điện thoại', mine.phone, 'phone'),
               kv('Email', mine.email),
-              kv('Địa chỉ trụ sở', mine.address)
-            )
+              kv('Địa chỉ trụ sở', mine.address, 'address')
+            ),
+            legalKeys(mine).length ? h('p', { class: 'small muted', style: { marginTop: '10px' } }, '* Thông tin pháp lý lấy theo giấy phép HAK. Muốn đổi, bấm "Sửa thông tin pháp lý" (cập nhật từ giấy phép).') : null
           );
 
           const col2 = h('div', { class: 'card' },
@@ -630,7 +669,7 @@
               kv('Thứ tự ký', mine.sign_priority != null ? String(mine.sign_priority) : '—'),
               kv('Số tài khoản', mine.bank_account),
               kv('Tại ngân hàng', mine.bank_name),
-              kv('Tên nhà máy', mine.factory_name),
+              kv('Tên nhà máy', mine.factory_name, 'factoryName'),
               kv('Tên trong file cân', mine.name_aliases)
             )
           );

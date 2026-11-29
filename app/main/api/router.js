@@ -37,7 +37,7 @@ const ROUTES = {
   'auth.changePassword': [null, (ctx, p, s) => ctx.svc.auth.changePassword({ ...p, token: s.token })],
   'auth.logout': [null, (ctx, p, s) => ctx.svc.auth.logout({ token: s.token })],
   'auth.me': [null, (ctx, p, s) => ({ user: s.user })],
-  'meta.bootstrap': [null, (ctx, p, s) => ({ ...ctx.svc.query.bootstrap(s), loginMode: ctx.svc.auth.settings().mode, storage: ctx.storageKind(), storageNotice: ctx.storageNotice })],
+  'meta.bootstrap': [null, (ctx, p, s) => ({ ...ctx.svc.query.bootstrap(s), licenseLock: (() => { const l = ctx.licenseOwned(); return l ? { unitCode: l.unitCode, keys: l.keys } : null; })(), loginMode: ctx.svc.auth.settings().mode, storage: ctx.storageKind(), storageNotice: ctx.storageNotice })],
   'system.health': [null, (ctx) => ctx.svc.query.health()],
   // hộp thoại (Electron) — dev-server trả đường dẫn truyền sẵn trong payload
   'dialog.openFile': [AKX, (ctx, p, s, host) => host.openFile(p)],
