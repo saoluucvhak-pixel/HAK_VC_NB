@@ -2,13 +2,15 @@
 
 Repo: `saoluucvhak-pixel/HAK_VC_NB` (app Electron/Windows, bộ cài NSIS `app/installer/dgvc.nsi`).
 
-## Gửi HAK để thêm vào `productNames` của HAK-CapPhep.html
+## Mã app và tên hiển thị
 
 | Mã app (`product`) | Tên hiển thị |
 |---|---|
 | `com.hakgroup.dgvc` | `DGVC - Đơn giá vận chuyển dăm` |
 
-Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi giấy phép đã cấp mất hiệu lực). Tên hiển thị lấy từ `build.nsis.uninstallDisplayName`; `build.productName` của electron-builder là `DGVC - Don gia van chuyen dam` (không dấu) nên không dùng để hiển thị. **HAK cần xác nhận tên hiển thị.** App chỉ cần kích hoạt nên tải trọng cấu hình là `{}`: HTML dùng chung **không cần thêm trường công ty / Google Sheets** cho DGVC (các trường đó dành cho Báo cáo ngày). Không sửa gì khác trong HTML dùng chung.
+Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi giấy phép đã cấp mất hiệu lực). Tên hiển thị lấy từ `build.nsis.uninstallDisplayName` (`build.productName` của electron-builder là bản không dấu). 
+
+**HTML quản trị đang dùng** (`HAK-CapPhep_28012026_…html`, bản sao nguyên vẹn ở `app/tests/fixtures/hak-admin/HAK-CapPhep.html`): chấp nhận mọi mã `com.hakgroup.*` và chỉ đòi thông tin công ty / Google Sheets với `com.hakgroup.baocaongay`, nên **không cần sửa HTML dùng chung** cho DGVC; tải trọng cấu hình là `{}`. `tests/licensing.hak-admin.test.js` chạy chính HTML này trong Chromium (khóa thử tạo trong HTML) rồi để mã DGVC xác minh HAKA4 + `.haksetup`.
 
 ## Hoạt động
 
@@ -25,7 +27,7 @@ Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi gi
 Màn đăng nhập (chế độ tài khoản) có nút **Quên mật khẩu quản trị**:
 
 1. Bấm → tạo yêu cầu `HAK4.` MỚI (thay yêu cầu chờ cũ), hiện mã + nút Sao chép + mã máy.
-2. HAK cấp `HAKA4` + `.haksetup` trên HTML quản trị như hiện nay (cùng mã app `com.hakgroup.dgvc`; HTML chỉ cần có cặp mã app → tên ở bảng đầu tài liệu, không cần sửa gì thêm).
+2. HAK cấp `HAKA4` + `.haksetup` trên HTML quản trị như hiện nay (cùng mã app `com.hakgroup.dgvc`; không cần sửa HTML).
 3. Tiến trình main kiểm bằng đúng bộ xác minh hiện có (chữ ký HAK, đúng yêu cầu chờ, đúng app + máy, còn hạn) — **không ghi đè** giấy phép đang dùng — rồi cấp ticket một lần (10 phút). `auth.resetByLicense` kiểm ticket, đặt mật khẩu mới (≥ 8 ký tự, chữ + số), xóa khóa đăng nhập sai, hủy phiên cũ, ghi nhật ký `AUTH_RESET_BY_LICENSE`. Tài khoản và dữ liệu giữ nguyên.
 
 ACCOUNT: khôi phục tài khoản chủ bản cài. Dữ liệu cũ (LEGACY): nhập tên tài khoản ADMIN cần khôi phục. Chế độ một người không có mật khẩu nên không dùng. File: `main/electron/recovery.js`, `AuthService.resetByLicense`, route `auth.resetByLicense`, `renderer/views/gate.js`; test `tests/auth.reset-by-license.test.js` và bước 9 của `tests/licensing.electron.js`.
