@@ -10,20 +10,34 @@ Repo: `saoluucvhak-pixel/HAK_VC_NB` (app Electron/Windows, bộ cài NSIS `app/i
 
 Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi giấy phép đã cấp mất hiệu lực). Tên hiển thị lấy từ `build.nsis.uninstallDisplayName` (`build.productName` của electron-builder là bản không dấu). 
 
-## Thông tin công ty lấy từ giấy phép (CapPhep) — HAK CẦN CẬP NHẬT HTML DÙNG CHUNG
+## Thông tin công ty lấy từ giấy phép (CapPhep)
 
-Tải trọng cấu hình của file `.haksetup` cho DGVC là thông tin công ty: `{ "TenCty", "MST", "DiaChi", "SDT" }` (`TenCty` và `MST` bắt buộc; MST 10 hoặc 13 chữ số). File cấu hình `{}` (HTML hiện hành chỉ gửi công ty cho Báo cáo ngày) **bị DGVC từ chối** với thông báo yêu cầu cấp lại. Đổi thông tin công ty = HAK cấp lại mã `HAKA4` + file `.haksetup` ở CapPhep.
+Tải trọng cấu hình của file `.haksetup` cho DGVC là thông tin công ty do HTML quản trị CapPhep nhập: `TenCty`, `MST`, `DiaChi`, `SDT`, `NhaMay` (`TenCty` và `MST` bắt buộc với DGVC; MST 10 số, 10 số-3 số hoặc 13 số). File cấu hình `{}` hoặc thiếu MST bị DGVC từ chối kèm thông báo yêu cầu cấp lại.
 
-**Việc HAK phải làm:** cập nhật HTML quản trị dùng chung theo bản vá `docs/hak-capphep/HAK-CapPhep.html` (diff: `docs/hak-capphep/HAK-CapPhep.dgvc.diff`, so với bản HAK đang dùng `HAK-CapPhep_28012026_…`). Thay đổi:
-- thêm `com.hakgroup.dgvc` vào danh sách sản phẩm cần thông tin công ty (`companyProducts`), chỉ gửi `TenCty, DiaChi, MST, SDT` (ẩn các ô Google Sheets; kiểm MST 10/13 chữ số);
-- Google Sheets (`PhieuCan`, `DNTT`) chỉ bắt buộc khi cấp cho `com.hakgroup.baocaongay`; lưu công ty không còn đòi Sheets;
-- Báo cáo ngày giữ nguyên hành vi.
-`tests/licensing.hak-admin.test.js` chạy cả bản hiện hành (xác nhận DGVC từ chối `{}`) lẫn bản vá (xác nhận DGVC nhận đúng thông tin công ty) trong Chromium.
+**HTML quản trị đang dùng** (`HAK-CapPhep-MoiApp…html`, bản sao nguyên vẹn ở `app/tests/fixtures/hak-admin/HAK-CapPhep.html`) đã gửi thông tin công ty cho mọi app, bắt buộc tên, địa chỉ, MST (đúng định dạng), điện thoại, nhà máy — **không cần sửa gì thêm**. `tests/licensing.hak-admin.test.js` chạy chính HTML này trong Chromium (khóa thử) rồi để DGVC xác minh.
+
+### Trường nào lấy từ giấy phép, trường nào sửa tay
+
+| CapPhep | Hồ sơ công ty trong app (DON_VI) | Cách xử lý |
+|---|---|---|
+| Tên công ty | Tên công ty (`unit_name`) | **Theo giấy phép** — khóa sửa tay |
+| Mã số thuế | MST (`tax_code`) | **Theo giấy phép** — khóa sửa tay |
+| Địa chỉ | Địa chỉ (`address`) | **Theo giấy phép** — khóa sửa tay |
+| Số điện thoại | Điện thoại (`phone`) | **Theo giấy phép** — khóa sửa tay |
+| Nhà máy | Nhà máy (`factory_name`) | **Theo giấy phép** — khóa sửa tay |
+| (không có) | Tên ngắn, tên ghi trên chứng từ, email, người đại diện, ngân hàng, số tài khoản, thứ tự ký, kế toán, tên khác trong file cân… | Sửa tay, lưu tay như thường |
+
+- Mỗi lần mở app, các trường trên **luôn được đưa về giá trị trong giấy phép** (nhật ký `LICENSE_COMPANY_SYNC`), kể cả khi bị ghi đè bằng gói dữ liệu hay sửa trực tiếp.
+- Giao diện (Công ty & đối tác → Công ty vận chuyển): trường pháp lý có dấu `*` ở thẻ thông tin và **ẩn** khỏi form sửa; sửa qua API trả lỗi `LICENSE_FIELD_LOCKED`. Có hai nút:
+  - **Sửa thông tin pháp lý** = đề nghị cập nhật từ giấy phép: hiện mã yêu cầu `HAK4.` để gửi HAK → nhập `HAKA4` → nạp file `.haksetup` mới (phải cùng mã số thuế với dữ liệu) → app lấy thông tin pháp lý mới. Cũng dùng để gia hạn giấy phép trước khi hết hạn.
+  - **Sửa thông tin khác** = sửa tay, lưu tay như thường (tên ngắn, tên ghi trên chứng từ, email, người đại diện, ngân hàng…).
+- Muốn đổi các trường này: HAK sửa ở CapPhep, **cấp lại mã `HAKA4` + file `.haksetup`**, người dùng nạp lại giấy phép.
+- Đơn vị đối tác (không phải công ty của bản cài) sửa tự do.
 
 ## Đối chiếu công ty ↔ dữ liệu trên máy
 
 - **Cài mới** (app chưa có dữ liệu): đơn vị của bản cài là đơn vị có mã số thuế trùng giấy phép; tên / địa chỉ / SĐT / MST trong app đúng như giấy phép. Không có đơn vị nào trùng MST → báo rõ, không cho khởi tạo.
-- **Mỗi lần mở app**: MST giấy phép phải trùng MST của công ty trong dữ liệu (so theo chữ số; chi nhánh `…-001` khác công ty mẹ). Không trùng → app không mở, hiện màn kích hoạt kèm lý do (tên + MST hai bên); chỉ nhận file đúng công ty. Giấy phép đổi thông tin (cùng MST) → app cập nhật tên/địa chỉ/SĐT một lần (nhật ký `LICENSE_COMPANY_SYNC`); sửa tay trong app được giữ cho đến khi giấy phép đổi.
+- **Mỗi lần mở app**: MST giấy phép phải trùng MST của công ty trong dữ liệu (so theo chữ số; chi nhánh `…-001` khác công ty mẹ). Không trùng → app không mở, hiện màn kích hoạt kèm lý do (tên + MST hai bên); chỉ nhận file đúng công ty. Giấy phép đổi thông tin (cùng MST) → app lấy theo giấy phép (nhật ký `LICENSE_COMPANY_SYNC`).
 - **Setup có trang chọn**: *Cài mới* (công ty theo giấy phép; nếu máy đang có dữ liệu của công ty khác thì gỡ liên kết dữ liệu cũ bằng cách đổi tên `dgvc-config.json` → `.bak`, **không xóa dữ liệu**) hoặc *Cập nhật thay đổi* (giữ dữ liệu; giấy phép phải cùng MST với dữ liệu hiện có, nếu không Setup báo lý do và không cho tiếp tục). Mặc định: máy đã có bản cài → Cập nhật. Tham số `/MODE=new|update` cho cài dòng lệnh (cài im lặng `/S` vẫn bỏ qua kích hoạt).
 - **Khôi phục mật khẩu quản trị**: ngoài kiểm HAKA4 + `.haksetup`, MST trong file phải trùng công ty của dữ liệu; khác → từ chối kèm lý do (yêu cầu chờ được giữ để nạp lại file đúng).
 
@@ -42,14 +56,14 @@ Tải trọng cấu hình của file `.haksetup` cho DGVC là thông tin công t
 Màn đăng nhập (chế độ tài khoản) có nút **Quên mật khẩu quản trị**:
 
 1. Bấm → tạo yêu cầu `HAK4.` MỚI (thay yêu cầu chờ cũ), hiện mã + nút Sao chép + mã máy.
-2. HAK cấp `HAKA4` + `.haksetup` trên HTML quản trị như hiện nay (cùng mã app `com.hakgroup.dgvc`; dùng bản HTML đã cập nhật có nhập thông tin công ty).
+2. HAK cấp `HAKA4` + `.haksetup` trên HTML quản trị như hiện nay (cùng mã app `com.hakgroup.dgvc`; không cần sửa HTML).
 3. Tiến trình main kiểm bằng đúng bộ xác minh hiện có (chữ ký HAK, đúng yêu cầu chờ, đúng app + máy, còn hạn) — **không ghi đè** giấy phép đang dùng — rồi cấp ticket một lần (10 phút). `auth.resetByLicense` kiểm ticket, đặt mật khẩu mới (≥ 8 ký tự, chữ + số), xóa khóa đăng nhập sai, hủy phiên cũ, ghi nhật ký `AUTH_RESET_BY_LICENSE`. Tài khoản và dữ liệu giữ nguyên.
 
 ACCOUNT: khôi phục tài khoản chủ bản cài. Dữ liệu cũ (LEGACY): nhập tên tài khoản ADMIN cần khôi phục. Chế độ một người không có mật khẩu nên không dùng. File: `main/electron/recovery.js`, `AuthService.resetByLicense`, route `auth.resetByLicense`, `renderer/views/gate.js`; test `tests/auth.reset-by-license.test.js` và bước 9 của `tests/licensing.electron.js`.
 
 ## File
 
-`app/main/licensing/{product,issuerKey,protocol,machineId,store,manager,company}.js`, `HAK-PublicKey.jwk` · `app/main/electron/{licenseGate,activation-preload,main}.js` · `app/renderer/activation/*` · `app/installer/dgvc.nsi` · `app/tools/{make-qa-license-policy,assert-no-qa-policy}.js` · `.github/workflows/release.yml` · `docs/hak-capphep/*` · `app/tests/licensing*.js`, `licensing.release.test.js`, `windows-installer.ps1`.
+`app/main/licensing/{product,issuerKey,protocol,machineId,store,manager,company}.js`, `HAK-PublicKey.jwk` · `app/main/electron/{licenseGate,activation-preload,main}.js` · `app/renderer/activation/*` · `app/installer/dgvc.nsi` · `app/tools/{make-qa-license-policy,assert-no-qa-policy}.js` · `.github/workflows/release.yml` · `app/tests/licensing*.js`, `licensing.release.test.js`, `windows-installer.ps1`.
 
 ## Kiểm thử
 

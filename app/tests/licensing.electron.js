@@ -185,6 +185,39 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     log('Setup Cài mới (công ty khác): dữ liệu cũ được tách, app mở màn khởi tạo theo giấy phép mới');
   }
 
+  // 13. Sửa thông tin pháp lý = cập nhật từ giấy phép: HAK sửa ở CapPhep → cấp lại HAKA4 + file → app lấy thông tin pháp lý mới (đúng MST)
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const lhome = sandbox(); const cfg = path.join(lhome, 'userData', 'dgvc-config.json'); const OWNER = { username: 'chu.may', password: 'ChuMay2026' };
+    const seedCtx = new AppContext({ configFile: cfg }); await seedCtx.init({ mode: 'NEW', dataFolder: path.join(lhome, 'data'), unitCode: 'DH', loginMode: 'ACCOUNT', account: OWNER }); seedCtx.close();
+    const lenv = licensedEnv({ issuer, unit: 'DH' });
+    app = await launch(lhome, lenv.env); const lw = await mainWindow(app); lw.setDefaultTimeout(15000);
+    await lw.getByLabel('Tên đăng nhập').fill(OWNER.username); await lw.getByLabel('Mật khẩu', { exact: true }).fill(OWNER.password); await lw.getByRole('button', { name: 'Vào phần mềm' }).click();
+    await lw.getByRole('heading', { name: 'Tổng quan' }).waitFor();
+    await lw.locator('nav button', { hasText: 'Công ty & đối tác' }).first().click();
+    await lw.getByRole('heading', { name: 'Thông tin doanh nghiệp & Liên hệ' }).waitFor();
+    assert.match(await lw.locator('.unit-kv-list').first().textContent(), new RegExp(L.COMPANIES.DH.DiaChi.slice(0, 15)));
+    await lw.getByRole('button', { name: 'Sửa thông tin pháp lý' }).click();
+    await lw.waitForFunction(() => document.querySelector('[aria-label="Mã yêu cầu"]').value.startsWith('HAK4.'));
+    const lreq = await lw.inputValue('[aria-label="Mã yêu cầu"]');
+    const lstatus = async (re) => lw.waitForFunction((src) => new RegExp(src).test(document.querySelector('[role=status]').textContent), re.source);
+    await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, lreq)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await lstatus(/Mã hợp lệ/);
+    // giấy phép của công ty KHÁC (MST khác dữ liệu) → từ chối kèm lý do, giữ yêu cầu để nạp lại file đúng
+    await pickFile(app, writeFile('l-wrong.haksetup', L.setupFile(issuer, lreq, { config: L.COMPANIES.HAKQN }))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await lstatus(/MST 4000956057.*MST 4000858740.*Mã số thuế không giống nhau/s);
+    const changed = { ...L.COMPANIES.DH, DiaChi: 'Địa chỉ pháp lý MỚI theo giấy phép, Đà Nẵng', SDT: '0905123456', NhaMay: 'Nhà máy mới' };
+    await pickFile(app, writeFile('l-ok.haksetup', L.setupFile(issuer, lreq, { config: changed }))); await lw.getByRole('button', { name: /Nạp file/ }).click();
+    await lw.locator('.toast', { hasText: 'Đã cập nhật thông tin pháp lý theo giấy phép mới' }).waitFor();
+    await lw.getByRole('heading', { name: 'Thông tin doanh nghiệp & Liên hệ' }).waitFor();
+    const text = await lw.locator('.unit-kv-list').first().textContent();
+    assert.match(text, /Địa chỉ pháp lý MỚI theo giấy phép/); assert.match(text, /0905123456/);
+    await closeApp(app);
+    const after = new AppContext({ configFile: cfg }); after.open(); const u = after.store.get('DON_VI', 'DH');
+    assert.deepEqual([u.address, u.phone, u.factory_name], [changed.DiaChi, changed.SDT, changed.NhaMay]);
+    assert.equal(after.store.all('AUDIT_LOG').filter((a) => a.action === 'LICENSE_COMPANY_SYNC').length, 1); after.close();
+    app = await launch(lhome, { DGVC_LICENSE_DIR: lenv.dir, DGVC_LICENSE_TEST_KEY: issuer.publicRaw }); assert.ok(await mainWindow(app), 'giấy phép mới đã lưu: mở lại vào thẳng app'); await closeApp(app);
+    log('Sửa thông tin pháp lý: HAK4 → HAKA4 + .haksetup mới (khác công ty bị từ chối; đúng MST thì app lấy thông tin pháp lý mới)');
+  }
+
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng
   const lic2 = licensedEnv({ issuer });
   app = await launch(sandbox(), lic2.env, ['--enroll-install']); let done = exitCode(app);

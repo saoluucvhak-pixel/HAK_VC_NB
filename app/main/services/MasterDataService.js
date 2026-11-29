@@ -22,7 +22,7 @@ const CONTRACT_FIELDS = ['contract_id', 'contract_code', 'contract_no', 'custome
   'carrier_print_name', 'customer_print_name', 'sign_place', 'customer_signers_json', 'carrier_signers_json', 'note', 'price_code'];
 
 class MasterDataService {
-  constructor(store) { this.store = store; }
+  constructor(store, { licenseOwned = () => null } = {}) { this.store = store; this.licenseOwned = licenseOwned; }
 
   async _save(table, pkField, fields, record, { rowVersion, create, validate, defaults = {}, label, reason = '', user, onUpdate = null }) {
     const inp = trimAll(toSnake(record));
@@ -71,6 +71,7 @@ class MasterDataService {
     return { items: this.store.find('DON_VI', (u) => includeInactive || u.is_active).sort((a, b) => a.sign_priority - b.sign_priority || a.unit_code.localeCompare(b.unit_code)) };
   }
   saveUnit({ record, rowVersion, create = false, reason, user }) {
+    this._assertLicenseFields(record, create);
     if (record.unitCode) record.unitCode = String(record.unitCode).trim().toUpperCase();
     if (record.signPriority !== undefined && record.signPriority !== '') record.signPriority = Number(record.signPriority);
     return this._save('DON_VI', 'unit_code', UNIT_FIELDS, record, { rowVersion, create, reason, user, label: 'Đơn vị',
@@ -85,6 +86,17 @@ class MasterDataService {
         if (bad.length) throw new AppError('VALIDATION_FAILED', bad.join('; '), { errors: bad });
       } });
   }
+  /** Trường công ty do GIẤY PHÉP HAK sở hữu (tên, MST, địa chỉ, SĐT, nhà máy của đơn vị bản cài): không sửa tay; muốn đổi phải cấp lại giấy phép ở HAK. */
+  _assertLicenseFields(record, create) {
+    const lock = this.licenseOwned && this.licenseOwned();
+    if (!lock || create || String(record.unitCode || '').trim().toUpperCase() !== lock.unitCode) return;
+    const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const changed = lock.keys.filter((key, i) => record[key] !== undefined && norm(record[key]) !== norm(lock.values[lock.columns[i]]));
+    if (changed.length) {
+      throw new AppError('LICENSE_FIELD_LOCKED', `Trường ${changed.join(', ')} của công ty này lấy theo giấy phép HAK nên không sửa tay. Muốn đổi, nhờ HAK sửa thông tin công ty ở CapPhep, cấp lại mã phản hồi + file .haksetup rồi nạp lại giấy phép.`, { fields: changed });
+    }
+  }
+
   setUnitActive({ unitCode, active, rowVersion, reason, user }) { return this._setActive('DON_VI', unitCode, active, 'Đơn vị', { rowVersion, reason, user }); }
 
   // ── Xe ──

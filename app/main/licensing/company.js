@@ -7,8 +7,16 @@
  */
 const { LicenseError } = require('./protocol');
 
-const FIELDS = ['TenCty', 'MST', 'DiaChi', 'SDT'];
-const MAX = { TenCty: 200, MST: 40, DiaChi: 300, SDT: 40 };
+const FIELDS = ['TenCty', 'MST', 'DiaChi', 'SDT', 'NhaMay'];
+const MAX = { TenCty: 200, MST: 40, DiaChi: 300, SDT: 40, NhaMay: 80 };
+/**
+ * Trường GIẤY PHÉP SỞ HỮU: trùng giữa CapPhep và hồ sơ công ty trong app (DON_VI). Giá trị lấy theo giấy phép ở mỗi lần mở app và không sửa tay được;
+ * muốn đổi phải cấp lại giấy phép (mã HAKA4 + file .haksetup) ở HAK. Các trường còn lại của hồ sơ công ty sửa tay, lưu tay như thường.
+ * licenseKey → [cột DON_VI, khóa giao diện]
+ */
+const OWNED = {
+  TenCty: ['unit_name', 'unitName'], MST: ['tax_code', 'taxCode'], DiaChi: ['address', 'address'], SDT: ['phone', 'phone'], NhaMay: ['factory_name', 'factoryName']
+};
 
 const normalizeMst = (value) => String(value == null ? '' : value).replace(/\D+/g, '');
 
@@ -37,4 +45,4 @@ function mismatchReason(license, data) {
   return `Giấy phép cấp cho "${license.TenCty}" (MST ${license.MST}) nhưng dữ liệu trên máy thuộc "${(data && data.name) || 'công ty khác'}" (MST ${data.taxCode}). Mã số thuế không giống nhau nên cần giấy phép đúng công ty của dữ liệu này.`;
 }
 
-module.exports = { FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };
+module.exports = { OWNED, FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };
