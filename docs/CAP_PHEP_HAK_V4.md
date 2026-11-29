@@ -20,12 +20,12 @@ Tải trọng cấu hình của file `.haksetup` cho DGVC là thông tin công t
 
 | CapPhep | Hồ sơ công ty trong app (DON_VI) | Cách xử lý |
 |---|---|---|
-| Tên công ty | Tên công ty (`unit_name`) | **Theo giấy phép** — khóa sửa tay |
-| Mã số thuế | MST (`tax_code`) | **Theo giấy phép** — khóa sửa tay |
+| Tên công ty | Tên công ty (`unit_name`) và **Tên ghi trên chứng từ** (`doc_display_name`, luôn bằng tên công ty) | **Theo giấy phép** — khóa sửa tay |
+| Mã số thuế | MST (`tax_code`) và **Loại** (`unit_type`: 10 số = Công ty, 13 số `…-001` = Chi nhánh) | **Theo giấy phép** — khóa sửa tay |
 | Địa chỉ | Địa chỉ (`address`) | **Theo giấy phép** — khóa sửa tay |
 | Số điện thoại | Điện thoại (`phone`) | **Theo giấy phép** — khóa sửa tay |
 | Nhà máy | Nhà máy (`factory_name`) | **Theo giấy phép** — khóa sửa tay |
-| (không có) | Tên ngắn, tên ghi trên chứng từ, email, người đại diện, ngân hàng, số tài khoản, thứ tự ký, kế toán, tên khác trong file cân… | Sửa tay, lưu tay như thường |
+| (không có) | Tên ngắn, email, người đại diện, ngân hàng, số tài khoản, thứ tự ký, kế toán, tên khác trong file cân… | Sửa tay, lưu tay như thường |
 
 - Mỗi lần mở app, các trường trên **luôn được đưa về giá trị trong giấy phép** (nhật ký `LICENSE_COMPANY_SYNC`), kể cả khi bị ghi đè bằng gói dữ liệu hay sửa trực tiếp.
 - Giao diện (Công ty & đối tác → Công ty vận chuyển): trường pháp lý có dấu `*` ở thẻ thông tin và **ẩn** khỏi form sửa; sửa qua API trả lỗi `LICENSE_FIELD_LOCKED`. Có hai nút:

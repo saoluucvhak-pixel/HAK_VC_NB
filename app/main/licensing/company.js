@@ -10,13 +10,23 @@ const { LicenseError } = require('./protocol');
 const FIELDS = ['TenCty', 'MST', 'DiaChi', 'SDT', 'NhaMay'];
 const MAX = { TenCty: 200, MST: 40, DiaChi: 300, SDT: 40, NhaMay: 80 };
 /**
- * Trường GIẤY PHÉP SỞ HỮU: trùng giữa CapPhep và hồ sơ công ty trong app (DON_VI). Giá trị lấy theo giấy phép ở mỗi lần mở app và không sửa tay được;
- * muốn đổi phải cấp lại giấy phép (mã HAKA4 + file .haksetup) ở HAK. Các trường còn lại của hồ sơ công ty sửa tay, lưu tay như thường.
- * licenseKey → [cột DON_VI, khóa giao diện]
+ * Trường GIẤY PHÉP SỞ HỮU của hồ sơ công ty trong app (DON_VI): giá trị lấy theo giấy phép ở mỗi lần mở app, không sửa tay được;
+ * muốn đổi phải cấp lại giấy phép (mã HAKA4 + file .haksetup) ở HAK. Các trường còn lại sửa tay, lưu tay như thường.
+ *  - Tên ghi trên chứng từ = tên công ty (công ty này không ghi chứng từ bằng tên công ty khác).
+ *  - Loại do mã số thuế quyết định: 10 số → Công ty, 13 số (…-001) → Chi nhánh.
  */
-const OWNED = {
-  TenCty: ['unit_name', 'unitName'], MST: ['tax_code', 'taxCode'], DiaChi: ['address', 'address'], SDT: ['phone', 'phone'], NhaMay: ['factory_name', 'factoryName']
-};
+const OWNED = [
+  { col: 'unit_name', key: 'unitName', value: (l) => l.TenCty },
+  { col: 'doc_display_name', key: 'docDisplayName', value: (l) => l.TenCty },
+  { col: 'tax_code', key: 'taxCode', value: (l) => l.MST },
+  { col: 'unit_type', key: 'unitType', value: (l) => (l.mstKey.length === 13 ? 'CHI_NHANH' : 'CONG_TY') },
+  { col: 'address', key: 'address', value: (l) => l.DiaChi },
+  { col: 'phone', key: 'phone', value: (l) => l.SDT },
+  { col: 'factory_name', key: 'factoryName', value: (l) => l.NhaMay }
+];
+
+/** Giá trị cột DON_VI lấy từ giấy phép đã kiểm tra (chỉ trường có giá trị). */
+const licenseValues = (lic) => Object.fromEntries(OWNED.map((o) => [o.col, o.value(lic)]).filter(([, v]) => v));
 
 const normalizeMst = (value) => String(value == null ? '' : value).replace(/\D+/g, '');
 
@@ -45,4 +55,4 @@ function mismatchReason(license, data) {
   return `Giấy phép cấp cho "${license.TenCty}" (MST ${license.MST}) nhưng dữ liệu trên máy thuộc "${(data && data.name) || 'công ty khác'}" (MST ${data.taxCode}). Mã số thuế không giống nhau nên cần giấy phép đúng công ty của dữ liệu này.`;
 }
 
-module.exports = { OWNED, FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };
+module.exports = { OWNED, licenseValues, FIELDS, normalizeMst, validMst, parseCompany, mismatchReason };

@@ -49,12 +49,12 @@ test('Công ty & đối tác: chia 2 tab và cân đối bố cục', async (t) 
 
     // Trường PHÁP LÝ do giấy phép HAK sở hữu (tên, MST, địa chỉ, SĐT): đánh dấu * ở thẻ thông tin và ẨN khỏi form "Sửa thông tin khác"
     const card = w.locator('.unit-kv-list').first();
-    for (const label of ['Tên công ty *', 'Mã số thuế *', 'Số điện thoại *', 'Địa chỉ trụ sở *']) assert.ok(await card.locator('.lbl', { hasText: label }).count(), `${label} có dấu *`);
+    for (const label of ['Tên công ty *', 'Tên trên chứng từ *', 'Mã số thuế *', 'Loại hình *', 'Số điện thoại *', 'Địa chỉ trụ sở *']) assert.ok(await card.locator('.lbl', { hasText: label }).count(), `${label} có dấu *`);
     assert.equal(await card.locator('.lbl', { hasText: /^Email \*/ }).count(), 0, 'trường sửa tay không có dấu *');
     assert.match(await w.locator('.card', { hasText: 'Thông tin doanh nghiệp' }).first().textContent(), /\* Thông tin pháp lý lấy theo giấy phép HAK/);
     await w.getByRole('button', { name: 'Sửa thông tin khác' }).click();
     const field = (label) => w.locator('.modal label.field', { hasText: label });
-    for (const label of ['Tên công ty', 'MST', 'Điện thoại', 'Địa chỉ']) assert.equal(await field(label).count(), 0, `${label} (pháp lý) không hiện ở form sửa thông tin khác`);
+    for (const label of ['Tên công ty', 'Tên ghi trên chứng từ', 'Loại', 'MST', 'Điện thoại', 'Địa chỉ']) assert.equal(await field(label).count(), 0, `${label} (pháp lý) không hiện ở form sửa thông tin khác`);
     for (const label of ['Email', 'Tên ngắn', 'Ngân hàng']) assert.equal(await field(label).count(), 1, `${label} sửa tay được`);
     await w.getByRole('button', { name: 'Hủy' }).click();
 
