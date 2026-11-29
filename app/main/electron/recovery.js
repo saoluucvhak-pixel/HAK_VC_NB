@@ -1,0 +1,52 @@
+'use strict';
+/**
+ * Khôi phục mật khẩu quản trị BẰNG GIẤY PHÉP HAK (cùng bộ xác minh HAK v4 của cổng cấp phép):
+ *   begin → yêu cầu HAK4. mới (nonce + X25519 mới, thay yêu cầu chờ cũ) → confirm (HAKA4) → verifyFile (.haksetup, đúng mã app + máy + yêu cầu chờ + còn hạn)
+ *   → ticket MỘT LẦN (10 phút) → router 'auth.resetByLicense' tiêu thụ ticket rồi đặt mật khẩu mới. KHÔNG ghi đè giấy phép đang dùng.
+ * Khóa riêng của phiên ở lại tiến trình main; chỉ cửa sổ làm việc (webContents đã đăng ký) gọi được các kênh này.
+ */
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const { LicenseManager } = require('../licensing/manager');
+const { MAX_FILE_BYTES } = require('../licensing/protocol');
+
+const TICKET_MS = 10 * 60 * 1000;
+
+function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, machine, now = () => Date.now(), log = () => {} }) {
+  const mgr = new LicenseManager({ issuerKey, store: { load: () => null, save() { throw new Error('khôi phục mật khẩu không được ghi giấy phép'); } }, machine, now });
+  let request = null; let ticket = null;
+  const fromApp = (e) => { const w = getWindow(); return !!(w && !w.isDestroyed() && e.sender === w.webContents); };
+  const fail = (err) => ({ ok: false, message: err.message });
+
+  const handlers = {
+    'recovery:begin': (e) => { if (!fromApp(e)) return fail(new Error('Không hợp lệ.')); ticket = null; request = mgr.begin(); return { ok: true, ...request }; },
+    'recovery:copy': (e) => { if (!fromApp(e) || !request) return { ok: false }; try { clipboard.writeText(request.request); return { ok: true }; } catch { return { ok: false }; } },
+    'recovery:confirm': (e, text) => { if (!fromApp(e)) return fail(new Error('Không hợp lệ.')); try { mgr.confirmResponse(String(text || '').slice(0, 512)); return { ok: true }; } catch (err) { return fail(err); } },
+    'recovery:verifyFile': async (e) => {
+      if (!fromApp(e)) return fail(new Error('Không hợp lệ.'));
+      const pick = await dialog.showOpenDialog(getWindow(), { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
+      if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+      try {
+        const size = fs.statSync(pick.filePaths[0]).size;
+        if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
+        mgr.verifyFile(fs.readFileSync(pick.filePaths[0]));
+        ticket = { value: crypto.randomBytes(24).toString('hex'), expires: now() + TICKET_MS };
+        request = null;
+        return { ok: true, ticket: ticket.value };
+      } catch (err) { log('recovery-verify', err.message); return fail(err); }
+    }
+  };
+  for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, fn);
+
+  const valid = (value) => !!(ticket && typeof value === 'string' && value.length === ticket.value.length && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(ticket.value)) && now() < ticket.expires);
+  const deny = () => { const { AppError } = require('../../shared/errors'); throw new AppError('FORBIDDEN', 'Chưa xác minh giấy phép HAK hoặc phiên khôi phục đã hết hạn. Hãy bấm "Quên mật khẩu quản trị" để tạo yêu cầu mới.'); };
+
+  return {
+    /** Router kiểm TRƯỚC khi đặt mật khẩu (mật khẩu yếu thì người dùng nhập lại, không mất ticket). */
+    peekTicket(value) { if (!valid(value)) deny(); },
+    /** Router gọi SAU khi đặt mật khẩu thành công: ticket chỉ dùng một lần. */
+    consumeTicket(value) { const ok = valid(value); ticket = null; if (!ok) deny(); }
+  };
+}
+
+module.exports = { createRecovery };

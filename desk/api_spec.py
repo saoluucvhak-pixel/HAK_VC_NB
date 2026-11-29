@@ -38,6 +38,9 @@ ep('auth.login', 'Đăng nhập', 'Đăng nhập tài khoản nội bộ → ses
 ep('auth.setFirstPassword', 'Đăng nhập', 'Chỉ cho dữ liệu cũ: user chưa có mật khẩu đặt mật khẩu lần đầu bằng MÃ KÍCH HOẠT dùng một lần do ADMIN cấp (hạn SETUP_CODE_HOURS giờ); ngoại lệ bản cài mới: ADMIN đầu tiên chưa cần mã', PUBLIC,
    [('username', 'string', True, ''), ('newPassword', 'string', True, '≥ 8 ký tự, có chữ và số'), ('setupCode', 'string', False, 'mã kích hoạt 8 ký tự; service kiểm — bắt buộc trừ ADMIN đầu tiên của bản cài mới')], '{ok}',
    ['VALIDATION_FAILED', 'AUTH_FAILED', 'ACCOUNT_LOCKED', 'BUSINESS_RULE:E_PASSWORD_ALREADY_SET'], ['USERS'], ['USERS'], 'SET_PASSWORD', True)
+ep('auth.resetByLicense', 'Đăng nhập', 'Quên mật khẩu quản trị: đặt mật khẩu mới cho ADMIN sau khi giấy phép HAK (mã HAKA4 + file .haksetup, đúng máy, còn hạn) đã được xác minh ở tiến trình main và cấp ticket một lần; ghi nhật ký AUTH_RESET_BY_LICENSE, tài khoản và dữ liệu giữ nguyên', PUBLIC,
+   [('ticket', 'string', True, 'ticket một lần (10 phút) do tiến trình main cấp sau khi xác minh giấy phép'), ('username', 'string', False, 'LEGACY: tên ADMIN cần khôi phục; ACCOUNT: bỏ qua (chủ bản cài)'), ('newPassword', 'string', True, '≥ 8 ký tự, có chữ và số')], '{token, user}',
+   ['FORBIDDEN', 'NOT_FOUND', 'VALIDATION_FAILED'], ['USERS'], ['USERS'], 'AUTH_RESET_BY_LICENSE', True)
 ep('auth.changePassword', 'Đăng nhập', 'Đổi mật khẩu', ALL, [('oldPassword', 'string', True, ''), ('newPassword', 'string', True, '')], '{ok}',
    ['AUTH_FAILED', 'VALIDATION_FAILED'], ['USERS'], ['USERS'], 'CHANGE_PASSWORD', True)
 ep('auth.logout', 'Đăng nhập', 'Đăng xuất (hủy session)', ALL, [], '{ok}', audit='LOGOUT')

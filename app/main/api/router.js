@@ -32,6 +32,8 @@ const ROUTES = {
   'auth.setLoginMode': [null, (ctx, p, s) => ctx.svc.auth.setLoginMode({ ...p, token: s.token })],
   'auth.login': [[PUBLIC], (ctx, p) => needStore(ctx).auth.login(p)],
   'auth.setFirstPassword': [[PUBLIC], (ctx, p) => needStore(ctx).auth.setFirstPassword(p)],
+  // phục hồi mật khẩu quản trị bằng giấy phép HAK: ticket một lần do tiến trình main cấp sau khi xác minh HAKA4 + .haksetup (host không có = không hỗ trợ)
+  'auth.resetByLicense': [[PUBLIC], async (ctx, p, s, host) => { host.peekRecoveryTicket(p.ticket); const out = await needStore(ctx).auth.resetByLicense(p); host.consumeRecoveryTicket(p.ticket); return out; }],
   'auth.changePassword': [null, (ctx, p, s) => ctx.svc.auth.changePassword({ ...p, token: s.token })],
   'auth.logout': [null, (ctx, p, s) => ctx.svc.auth.logout({ token: s.token })],
   'auth.me': [null, (ctx, p, s) => ({ user: s.user })],
@@ -261,6 +263,8 @@ class Router {
 }
 
 const DEFAULT_HOST = {
+  peekRecoveryTicket: () => { throw new AppError('FORBIDDEN', 'Khôi phục bằng giấy phép chỉ có trong bản cài Windows'); },
+  consumeRecoveryTicket: () => { throw new AppError('FORBIDDEN', 'Khôi phục bằng giấy phép chỉ có trong bản cài Windows'); },
   openFile: (p) => { if (p && p.path && fs.existsSync(p.path)) return { path: p.path }; return { canceled: true }; },
   openFolder: (p) => (p && p.path ? { path: p.path } : { canceled: true }),
   saveFile: (p) => (p && p.path ? { path: p.path } : { canceled: true }),

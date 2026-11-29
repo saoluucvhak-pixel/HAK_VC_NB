@@ -5,19 +5,25 @@
  */
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen, safeStorage, clipboard } = require('electron');
 const { AppContext } = require('../app/AppContext');
 const { assertSafeOpenPath } = require('../app/openPathPolicy');
 const { Router } = require('../api/router');
 const { electronPdfRenderer } = require('../reports/pdf');
+const { createGate } = require('./licenseGate');
+const { createRecovery } = require('./recovery');
+const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
 if (process.env.DGVC_USER_DATA) app.setPath('userData', process.env.DGVC_USER_DATA);
 const documentsDir = () => process.env.DGVC_DOCUMENTS || app.getPath('documents');
-if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+// Setup gọi `DGVC.exe --enroll-install` để xin kích hoạt; chế độ này không mở dữ liệu nên không dùng khóa một bản chạy (và phải trả mã thoát ≠ 0 khi không kích hoạt được).
+const ENROLL_INSTALL = process.argv.includes('--enroll-install');
+if (!ENROLL_INSTALL && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
-let win = null; let ctx = null; let router = null;
+let win = null; let ctx = null; let router = null; let gate = null;
+let startingUp = true; // đang qua cổng cấp phép: đóng màn kích hoạt chưa được coi là thoát app
 const logFile = () => path.join(app.getPath('userData'), 'dgvc-main.log');
 const LOG_MAX = 2 * 1024 * 1024; // nhật ký quá 2 MB thì đổi tên thành .1 (giữ 1 bản cũ) để không phình mãi
 const log = (...a) => {
@@ -80,11 +86,25 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
+  try {
+    gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
+    if (ENROLL_INSTALL) { const ok = await gate.enrollInstall(); app.exit(ok ? 0 : 1); return; }
+    if (!(await gate.ensure())) { app.exit(1); return; }
+  } catch (e) {
+    log('license-gate', e);
+    dialog.showErrorBox('Không kiểm tra được giấy phép', `${(e && e.message) || String(e)}\n\nPhần mềm không mở khi chưa xác minh được giấy phép.`);
+    app.exit(1); return;
+  }
+  startingUp = false;
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
     { label: 'Xem', submenu: [{ role: 'zoomIn', label: 'Phóng to' }, { role: 'zoomOut', label: 'Thu nhỏ' }, { role: 'resetZoom', label: 'Cỡ chuẩn' }, { role: 'togglefullscreen', label: 'Toàn màn hình' },
       ...(process.env.DGVC_DEVTOOLS ? [{ role: 'toggleDevTools' }] : [])] },
-    { label: 'Trợ giúp', submenu: [{ label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
+    { label: 'Trợ giúp', submenu: [{ label: 'Thông tin giấy phép', click: () => {
+      const r = gate.manager.check();
+      dialog.showMessageBox(win, { type: r.ok ? 'info' : 'warning', title: 'Giấy phép HAK', message: DISPLAY_NAME, detail: `Mã ứng dụng: ${PRODUCT}\nMã máy: ${gate.manager.machine()}\n${r.ok ? `Hạn dùng đến: ${new Date(r.expiresAt * 1000).toLocaleString('vi-VN')}` : r.message}` });
+    } }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
   ]));
   ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir() });
   const st = ctx.status();
@@ -99,14 +119,18 @@ app.whenReady().then(async () => {
   }
   // bản cài cũ (kho JSON) tự nâng cấp sang SQLite một lần, có sao lưu + đối chiếu; lỗi thì vẫn dùng JSON
   try { if (ctx.store) { const u = await ctx.autoUpgradeStorage(); if (u.state !== 'skip') log('storage-upgrade', JSON.stringify(u)); } } catch (e) { log('storage-upgrade', e); }
-  router = new Router(ctx, { host: host(), log });
-  ipcMain.handle('api', (_e, action, payload, token) => router.handle(action, payload, token));
+  const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log });
+  router = new Router(ctx, { host: { ...host(), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
+  ipcMain.handle('api', (_e, action, payload, token) => {
+    if (!gate.stillValid()) { setImmediate(() => gate.lockOut('Giấy phép đã hết hạn hoặc không còn khớp với máy này.')); return { ok: false, data: null, error: { code: 'LICENSE_REQUIRED', message: 'Giấy phép không còn hiệu lực.' } }; }
+    return router.handle(action, payload, token);
+  });
   ipcMain.on('client-log', (_e, msg) => { if (typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
   createWindow();
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 });
 
 app.on('before-quit', () => { try { if (ctx) ctx.close(); } catch (e) { log('close', e); } });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!startingUp) app.quit(); });
 process.on('uncaughtException', (e) => reportFatal('uncaught', e));
 process.on('unhandledRejection', (e) => reportFatal('unhandledRejection', e));

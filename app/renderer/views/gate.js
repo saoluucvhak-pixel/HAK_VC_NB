@@ -116,6 +116,52 @@
     },
   };
 
+
+  /**
+   * Quên mật khẩu quản trị → phục hồi bằng giấy phép HAK v4: yêu cầu HAK4. mới → HAKA4 + file .haksetup (xác minh ở tiến trình main) → đặt mật khẩu mới.
+   * Tài khoản và dữ liệu giữ nguyên; nhật ký AUTH_RESET_BY_LICENSE.
+   */
+  const forgotAdmin = async ({ st, userInput, onDone }) => {
+    const R = window.dgvc && window.dgvc.recovery;
+    if (!R) { D.toast('Khôi phục bằng giấy phép chỉ có trong bản cài Windows', 'err'); return; }
+    const legacy = st.loginMode === 'LEGACY';
+    const info = await R.begin();
+    if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
+    const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
+    const say = (text, ok) => { status.textContent = text; status.style.color = ok ? 'var(--ok, #1b6b3a)' : 'var(--bad, #a12020)'; };
+    const request = h('input', { readonly: true, value: info.request, 'aria-label': 'Mã yêu cầu', spellcheck: false, class: 'mono' });
+    const response = h('textarea', { rows: 3, maxlength: 256, 'aria-label': 'Mã phản hồi', placeholder: 'HAKA4.…', spellcheck: false });
+    const check = h('button', { class: 'btn', type: 'button' }, 'Kiểm tra mã');
+    const load = h('button', { class: 'btn', type: 'button', disabled: true }, 'Nạp file .haksetup…');
+    const nameInput = h('input', { autocomplete: 'username', maxlength: 64, value: userInput.value.trim(), 'aria-label': 'Tên tài khoản quản trị' });
+    const npw = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Mật khẩu mới' });
+    const npw2 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nhập lại mật khẩu mới' });
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Đặt mật khẩu mới');
+    const field = (label, input) => h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', {}, label), input);
+    const pwBox = h('div', { class: 'stack', style: { display: 'none' } }, legacy ? field('Tài khoản quản trị (ADMIN)', nameInput) : null, field('Mật khẩu mới', npw), field('Nhập lại mật khẩu mới', npw2),
+      h('p', { class: 'small muted' }, 'Ít nhất 8 ký tự, gồm chữ và số. Tài khoản và dữ liệu giữ nguyên.'), save);
+    let ticket = '';
+    const modal = D.modal({ title: 'Quên mật khẩu quản trị', body: h('div', { class: 'stack' },
+      h('p', { class: 'small muted' }, 'Phục hồi bằng giấy phép HAK. Gửi mã yêu cầu cho HAK và giữ cửa sổ này mở khi chờ phản hồi.'),
+      h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
+      h('p', { class: 'small muted' }, `Mã máy: ${info.machine}`),
+      field('Mã phản hồi HAKA4 do HAK cấp', response), h('div', { class: 'row' }, check, load), status, pwBox) });
+    check.onclick = async () => {
+      const r = await R.confirm(response.value);
+      if (r.ok) { check.disabled = true; response.readOnly = true; load.disabled = false; load.focus(); say('Mã hợp lệ. Bấm Nạp file .haksetup… và chọn file HAK gửi.', true); } else say(r.message, false);
+    };
+    load.onclick = async () => {
+      const r = await R.verifyFile();
+      if (r.ok) { ticket = r.ticket; load.disabled = true; pwBox.style.display = ''; npw.focus(); say('Giấy phép hợp lệ. Đặt mật khẩu quản trị mới.', true); } else if (r.message) say(r.message, false);
+    };
+    save.onclick = async () => {
+      if (npw.value !== npw2.value) { say('Hai lần nhập mật khẩu không giống nhau', false); return; }
+      let session; const username = legacy ? nameInput.value.trim().toLowerCase() : '';
+      try { session = await D.api('auth.resetByLicense', { ticket, username, newPassword: npw.value }, { quiet: true }); } catch (err) { say(err.message, false); if (err.code === 'FORBIDDEN') { save.disabled = true; } return; }
+      modal.close(); D.toast('Đã đặt mật khẩu quản trị mới bằng giấy phép HAK', 'info'); await onDone(session, session.user && session.user.username);
+    };
+  };
+
   D.views.login = {
     async render() {
       const st = await D.api('setup.status', {}, { quiet: true });
@@ -156,7 +202,8 @@
       };
       const form = h('form', { class: 'box card', onsubmit: go }, title, note,
         h('label', { class: 'field' }, h('span', {}, 'Tên đăng nhập'), user), h('label', { class: 'field', style: { marginTop: '10px' } }, h('span', {}, 'Mật khẩu'), pw), second, codeBox,
-        h('button', { class: 'btn primary', type: 'submit', style: { width: '100%', marginTop: '16px' } }, 'Vào phần mềm'));
+        h('button', { class: 'btn primary', type: 'submit', style: { width: '100%', marginTop: '16px' } }, 'Vào phần mềm'),
+        window.dgvc && window.dgvc.recovery ? h('button', { class: 'btn', type: 'button', style: { width: '100%', marginTop: '8px' }, onclick: () => forgotAdmin({ st, userInput: user, onDone: enter }) }, 'Quên mật khẩu quản trị') : null);
       setTimeout(sync);
       return h('div', { class: 'gate' }, left('Đơn giá vận chuyển dăm', 'Tính đơn giá vận chuyển, bảng xác nhận khối lượng, diễn giải hóa đơn — thay cho Excel + Power Query.',
         h('div', { class: 'install', style: { margin: 0 } }, h('b', {}, `Bản cài · ${st.unitCode}`), h('div', { class: 'mono small' }, st.dataFolder), h('div', { class: 'small' }, `Phiên bản ${st.appVersion}`))),

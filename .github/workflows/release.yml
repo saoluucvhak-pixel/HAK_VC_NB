@@ -77,8 +77,25 @@ jobs:
       - name: Kiểm SQLite trong Electron (Windows)
         run: npx electron tests/electron.sqlite.main.js --no-sandbox
         id: sqlite_electron
-      - name: Dựng bộ cài (npm run dist)
+      # Cấp phép HAK v4: nghiệm thu chạy trên bản dựng RIÊNG có qa-policy.json (khóa thử). Bản phát hành bên dưới dựng lại SAU khi xóa file này.
+      - name: Sinh chính sách kiểm thử cấp phép (chỉ cho bản nghiệm thu)
+        run: node tools/make-qa-license-policy.js --github-env
+      - name: Dựng bộ cài nghiệm thu (npm run dist, có khóa thử)
         run: npm run dist
+      - name: Nghiệm thu bộ cài Windows thực tế
+        run: |
+          ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "../.previous-release/app/dist/DGVC-Setup-1.3.2.exe" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC nghiệm thu')
+      - name: Ghi kết quả nghiệm thu
+        run: |
+          'Cài mới, nâng cấp từ 1.3.2 có dữ liệu, chạy DGVC.exe đã cài, Excel/PDF, backup/restore, gỡ cài giữ nguyên dữ liệu, cổng cấp phép HAK v4 trên Windows thật: ĐẠT' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Dựng lại bộ cài PHÁT HÀNH (khóa HAK chính thức, không có khóa thử)
+        run: |
+          Remove-Item -Force main/licensing/qa-policy.json
+          Remove-Item -Recurse -Force dist
+          node tools/assert-no-qa-policy.js
+          if ($LASTEXITCODE -ne 0) { throw 'Còn chính sách kiểm thử trong bản phát hành' }
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { throw 'Dựng bản phát hành thất bại' }
       - name: SHA-256 + kích thước
         run: |
           $f = "dist\DGVC-Setup-$env:VERSION.exe"
@@ -86,12 +103,6 @@ jobs:
           "$h  DGVC-Setup-$env:VERSION.exe" | Out-File -FilePath "dist\DGVC-Setup-$env:VERSION.exe.sha256" -Encoding ascii
           "SHA256=$h" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$f  $h  $((Get-Item $f).Length) byte" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-      - name: Nghiệm thu bộ cài Windows thực tế
-        run: |
-          ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "../.previous-release/app/dist/DGVC-Setup-1.3.2.exe" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC nghiệm thu')
-      - name: Ghi kết quả nghiệm thu
-        run: |
-          'Cài mới, nâng cấp từ 1.3.2 có dữ liệu, chạy DGVC.exe đã cài, Excel/PDF, backup/restore, gỡ cài giữ nguyên dữ liệu: ĐẠT' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - uses: actions/upload-artifact@v4
         with:
           name: DGVC-Setup-${{ env.VERSION }}

@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { _electron: electron } = require('playwright-core');
+const { licensedEnv } = require('./licensing-electron-lib');
 const { AppContext } = require('../main/app/AppContext');
 const { FILE, CONTRACT, KETOAN, rid } = require('./install');
 
@@ -26,7 +27,7 @@ const { FILE, CONTRACT, KETOAN, rid } = require('./install');
   assert.ok(fs.existsSync(path.join(data, 'manifest.json'))); assert.ok(!fs.existsSync(path.join(data, 'dgvc.sqlite')));
 
   // 2. mở bằng Electron thật
-  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..'), '--no-sandbox'], env: { ...process.env, DGVC_USER_DATA: userData, DGVC_DOCUMENTS: path.join(home, 'Documents') } });
+  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..'), '--no-sandbox'], env: { ...process.env, ...licensedEnv().env, DGVC_USER_DATA: userData, DGVC_DOCUMENTS: path.join(home, 'Documents') } });
   const w = await app.firstWindow(); w.setDefaultTimeout(30000); const errors = []; w.on('pageerror', (e) => errors.push(e.message));
   await w.getByLabel('Tên đăng nhập').waitFor();
   assert.ok(fs.existsSync(path.join(data, 'dgvc.sqlite')), 'đã dựng dgvc.sqlite trước khi hiện giao diện'); assert.ok(fs.existsSync(path.join(data, 'manifest.json')), 'kho JSON cũ còn nguyên làm dự phòng');
