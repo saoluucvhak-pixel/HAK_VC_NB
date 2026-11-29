@@ -90,7 +90,7 @@ test('main: chuỗi HAK4 → HAKA4 → .haksetup → ticket một lần; không 
     put(bad); assert.equal((await call('recovery:verifyFile')).ok, false);
   }
   denied(() => rec.peekTicket('bat-ky'));
-  put(L.setupFile(issuer, b.request, { config: {} }));
+  put(L.setupFile(issuer, b.request));
   const ok = await call('recovery:verifyFile'); assert.ok(ok.ok && ok.ticket);
   rec.peekTicket(ok.ticket); rec.peekTicket(ok.ticket);               // kiểm không tiêu thụ
   denied(() => rec.peekTicket(ok.ticket + 'x'));

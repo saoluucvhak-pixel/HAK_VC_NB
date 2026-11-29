@@ -88,7 +88,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   log('từ chối file cấp cho máy khác / mã app khác');
 
   // 5. Đúng mã + đúng file → mở app; mở lại sau khởi động không hỏi kích hoạt
-  await pickFile(app, writeFile('ok.haksetup', L.setupFile(issuer, req1, { config: {} }))); await w.click('#import');
+  await pickFile(app, writeFile('ok.haksetup', L.setupFile(issuer, req1))); await w.click('#import');
   const mw = await mainWindow(app); assert.ok(mw, 'sau khi duyệt phải mở cửa sổ làm việc');
   await mw.waitForFunction(() => typeof window.dgvc === 'object');
   assert.ok(fs.existsSync(path.join(dir, 'license.haklic')));
@@ -131,6 +131,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, P.newSession(currentMachine()).wire)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/chữ ký hợp lệ/);
     await lw.fill('[aria-label="Mã phản hồi"]', L.responseCode(issuer, rreq)); await lw.getByRole('button', { name: 'Kiểm tra mã' }).click(); await rstatus(/Mã hợp lệ/);
     await pickFile(app, writeFile('r-other.haksetup', L.setupFile(issuer, P.newSession(currentMachine()).wire))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await rstatus(/mã yêu cầu khác/);
+    await pickFile(app, writeFile('r-hakqn.haksetup', L.setupFile(issuer, rreq, { config: L.COMPANIES.HAKQN }))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await rstatus(/MST 4000956057.*MST 4000858740.*Mã số thuế không giống nhau/s);
     await pickFile(app, writeFile('r-ok.haksetup', L.setupFile(issuer, rreq))); await lw.getByRole('button', { name: /Nạp file/ }).click(); await rstatus(/Giấy phép hợp lệ/);
     await lw.fill('[aria-label="Mật khẩu mới"]', 'yeu'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'yeu'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click(); await rstatus(/ít nhất 8 ký tự/);
     await lw.fill('[aria-label="Mật khẩu mới"]', 'MatKhauMoi2026'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'MatKhauMoi2026'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
@@ -141,6 +142,47 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.deepEqual(after.store.all('USERS').map((u) => [u.username, u.role]), [[OWNER.username, 'ADMIN']]);
     assert.equal(after.store.all('AUDIT_LOG').filter((a) => a.action === 'AUTH_RESET_BY_LICENSE').length, 1);
     after.close(); log('quên mật khẩu quản trị → HAK4/HAKA4/.haksetup → đặt mật khẩu mới, giữ tài khoản + dữ liệu, ghi AUTH_RESET_BY_LICENSE');
+  }
+
+  // 10. Sau cài đặt: giấy phép phải cùng mã số thuế với dữ liệu trên máy; khác thì đề nghị cấp phép và nêu rõ lý do
+  {
+    const { AppContext } = require('../main/app/AppContext'); const { parseCompany } = require('../main/licensing/company');
+    const mhome = sandbox(); const cfgFile = path.join(mhome, 'userData', 'dgvc-config.json'); const mdata = path.join(mhome, 'data');
+    const seed = new AppContext({ configFile: cfgFile, licenseCompany: () => parseCompany(L.COMPANIES.DH) });
+    await seed.init({ mode: 'NEW', dataFolder: mdata, unitCode: 'DH' }); seed.close();
+    const hakqn = licensedEnv({ issuer, unit: 'HAKQN' });                      // giấy phép của công ty KHÁC với dữ liệu
+    app = await launch(mhome, hakqn.env); w = await activation(app);
+    assert.match(await w.textContent('#reason'), /HOÀNG ANH KHÔI QUẢNG NAM|Hoàng Anh Khôi Quảng Nam/); assert.match(await w.textContent('#reason'), /MST 4000956057.*MST 4000858740.*Mã số thuế không giống nhau/s);
+    assert.equal(await mainWindow(app, 800), null, 'không mở app khi giấy phép khác công ty của dữ liệu');
+    const mreq = await request(w);
+    await w.fill('#response', L.responseCode(issuer, mreq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
+    await pickFile(app, writeFile('m-wrong.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.HAKQN }))); await w.click('#import'); await status(w, /Mã số thuế không giống nhau/);
+    assert.equal(await mainWindow(app, 500), null);
+    await pickFile(app, writeFile('m-right.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.DH }))); await w.click('#import');
+    const mm = await mainWindow(app); assert.ok(mm, 'đúng công ty → mở app'); await closeApp(app);
+    assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).licenseBinding.mst, '4000858740');
+    log('sau cài đặt: khác mã số thuế → đề nghị cấp phép + nêu lý do; cấp đúng công ty → mở app');
+
+    // 11. Setup chế độ CẬP NHẬT: giấy phép phải cùng MST với dữ liệu hiện có
+    app = await launch(mhome, hakqn.env, ['--enroll-install', '--mode=update']); let d = exitCode(app);
+    w = await activation(app); let r = await request(w);
+    await w.fill('#response', L.responseCode(issuer, r)); await w.click('#check'); await status(w, /Mã hợp lệ/);
+    await pickFile(app, writeFile('u-wrong.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.HAKQN }))); await w.click('#import'); await status(w, /Cập nhật phải dùng giấy phép.*MST 4000858740.*Cài mới/s);
+    await pickFile(app, writeFile('u-right.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.DH }))); await w.click('#import');
+    assert.equal(await d, 0); assert.ok(fs.existsSync(cfgFile), 'Cập nhật giữ nguyên liên kết dữ liệu');
+    log('Setup Cập nhật: khác MST với dữ liệu → từ chối kèm lý do; cùng MST → đạt');
+
+    // 12. Setup chế độ CÀI MỚI cho công ty khác: công ty theo giấy phép; dữ liệu cũ tách ra (không xóa)
+    app = await launch(mhome, hakqn.env, ['--enroll-install', '--mode=new']); d = exitCode(app);
+    w = await activation(app); r = await request(w);
+    await w.fill('#response', L.responseCode(issuer, r)); await w.click('#check'); await status(w, /Mã hợp lệ/);
+    await pickFile(app, writeFile('n.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
+    assert.equal(await d, 0);
+    assert.ok(!fs.existsSync(cfgFile), 'cài mới cho công ty khác: gỡ liên kết dữ liệu cũ');
+    assert.ok(fs.readdirSync(path.dirname(cfgFile)).some((f) => /^dgvc-config\.json\..*\.bak$/.test(f)), 'bản cấu hình cũ được giữ lại'); assert.ok(fs.existsSync(path.join(mdata, fs.readdirSync(mdata)[0])), 'thư mục dữ liệu cũ còn nguyên');
+    app = await launch(mhome, hakqn.env); const fresh = await mainWindow(app); assert.ok(fresh);
+    await fresh.getByText('Bước 1 — Thư mục dữ liệu').waitFor(); await closeApp(app);
+    log('Setup Cài mới (công ty khác): dữ liệu cũ được tách, app mở màn khởi tạo theo giấy phép mới');
   }
 
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng
