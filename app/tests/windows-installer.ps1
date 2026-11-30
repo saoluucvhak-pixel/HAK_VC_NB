@@ -16,6 +16,8 @@ $oldHome = $env:DGVC_TEST_HOME
 $oldExe = $env:DGVC_EXECUTABLE
 $oldConfirm = $env:DGVC_ACCEPTANCE_CONFIRM
 $env:DGVC_ACCEPTANCE_CONFIRM = '1'
+$oldNoUpdate = $env:DGVC_NO_UPDATE_CHECK
+$env:DGVC_NO_UPDATE_CHECK = '1'   # nghiệm thu không được bật hộp thoại cập nhật tự động
 
 function Install-TestApp([string]$File) {
   $installArgs = @('/S')
@@ -72,4 +74,5 @@ try {
   $env:DGVC_TEST_HOME = $oldHome
   $env:DGVC_EXECUTABLE = $oldExe
   $env:DGVC_ACCEPTANCE_CONFIRM = $oldConfirm
+  $env:DGVC_NO_UPDATE_CHECK = $oldNoUpdate
 }

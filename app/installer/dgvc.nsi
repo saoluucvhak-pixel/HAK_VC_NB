@@ -10,7 +10,7 @@ Unicode true
 
 !define APPNAME "Đơn giá vận chuyển dăm"
 !define APPKEY  "DGVC"
-!define VERSION "1.11.1"
+!define VERSION "1.12.0"
 !define SRC     "..\dist\win-unpacked"
 
 Name "${APPNAME}"
@@ -40,11 +40,12 @@ VIAddVersionKey /LANG=1066 "LegalCopyright" "HAK Group"
 !define MUI_WELCOMEPAGE_TITLE_FONTSTYLE "700"
 
 !define MUI_WELCOMEPAGE_TITLE "Cài đặt ${APPNAME}"
-!define MUI_WELCOMEPAGE_TEXT "Phần mềm tính đơn giá vận chuyển dăm, bảng xác nhận khối lượng, diễn giải hóa đơn — thay cho Excel + Power Query.$\r$\n$\r$\nBộ cài dùng chung cho mọi nhà máy của HAK Group. Lần đầu mở phần mềm sẽ chọn đơn vị của máy này và thư mục dữ liệu (mặc định Documents\DGVC_DATA).$\r$\n$\r$\nChạy không cần Internet."
+!define MUI_WELCOMEPAGE_TEXT "Phần mềm tính đơn giá vận chuyển dăm, bảng xác nhận khối lượng, diễn giải hóa đơn — thay cho Excel + Power Query.$\r$\n$\r$\nBộ cài dùng chung cho mọi nhà máy của HAK Group. Bước sau cho chọn thư mục cài đặt. Khi mở phần mềm, chọn công ty làm việc (mỗi công ty có thư mục dữ liệu riêng) và thư mục dữ liệu (mặc định Documents\DGVC_DATA).$\r$\n$\r$\nChạy không cần Internet."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DGVC.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Mở phần mềm ngay"
 
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ModePageCreate ModePageLeave
 !insertmacro MUI_PAGE_INSTFILES
@@ -101,10 +102,17 @@ Var ModeNew
 Var ModeUpdate
 Var Upgrade
 Var DirExisted
+Var Relaunch
 
 Function .onInit
   StrCpy $AcceptanceMode 0
+  StrCpy $Relaunch 0
   ${GetParameters} $R0
+  ; /RELAUNCH: cập nhật tự động từ trong phần mềm — cài xong mở lại phần mềm
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R2
+  IfErrors +2 0
+    StrCpy $Relaunch 1
   ClearErrors
   ${GetOptions} $R0 "/ACCEPTANCE" $R1
   IfErrors +2 0
@@ -124,6 +132,29 @@ Function .onInit
   StrCmp $0 0 +3
     MessageBox MB_OK|MB_ICONEXCLAMATION "Phần mềm đang mở. Hãy đóng phần mềm rồi chạy lại bộ cài." /SD IDOK
     Abort
+FunctionEnd
+
+; Trang chọn thư mục cài: kiểm tra ghi được trước khi chép file (bộ cài chạy quyền người dùng, không ghi được Program Files / ổ chỉ đọc)
+Function DirLeave
+  StrCpy $R8 0
+  IfFileExists "$INSTDIR\*.*" dir_present 0
+    StrCpy $R8 1
+    ClearErrors
+    CreateDirectory "$INSTDIR"
+  dir_present:
+  ClearErrors
+  FileOpen $R9 "$INSTDIR\.dgvc-write-test" w
+  IfErrors dir_denied 0
+  FileClose $R9
+  Delete "$INSTDIR\.dgvc-write-test"
+  StrCmp $R8 1 0 +2
+    RMDir "$INSTDIR"
+  Return
+  dir_denied:
+  StrCmp $R8 1 0 +2
+    RMDir "$INSTDIR"
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Không ghi được vào thư mục này (thiếu quyền hoặc ổ chỉ đọc).$\r$\n$\r$\nChọn thư mục khác, ví dụ D:\DGVC hoặc thư mục trong ổ người dùng."
+  Abort
 FunctionEnd
 
 ; Trang chọn cách cài: Cài mới = thông tin công ty theo giấy phép; Cập nhật = đối chiếu mã số thuế giấy phép với dữ liệu hiện có
@@ -220,6 +251,8 @@ acceptance_install:
   FileWrite $R0 "1"
   FileClose $R0
 install_done:
+  StrCmp $Relaunch 1 0 +2
+    Exec '"$INSTDIR\DGVC.exe"'
 SectionEnd
 
 Function un.onInit

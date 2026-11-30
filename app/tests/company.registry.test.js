@@ -1,0 +1,81 @@
+'use strict';
+/** Sổ công ty trên máy: mỗi công ty (MST) một thư mục dữ liệu; chọn công ty lúc mở; tạo dữ liệu mới theo giấy phép với thư mục gợi ý riêng. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { parseCompany } = require('../main/licensing/company');
+const { AppContext } = require('../main/app/AppContext');
+const { storageKinds } = require('../main/repo/createStore');
+const L = require('./licensing-lib');
+
+const C = (u) => parseCompany(L.COMPANIES[u]);
+
+for (const kind of storageKinds()) {
+  test(`hai công ty trên một máy: sổ công ty nhớ thư mục, chọn / tách / tạo mới không đè nhau (${kind})`, async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-'));
+    let current = C('DH');
+    const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: kind, documentsDir: path.join(home, 'docs'), licenseCompany: () => current });
+    t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+
+    // công ty 1: thư mục gợi ý = DGVC_DATA; sau khi tạo, sổ công ty ghi đường dẫn
+    const f1 = ctx.status().defaultDataFolder; assert.equal(f1, path.join(home, 'docs', 'DGVC_DATA'));
+    await ctx.init({ dataFolder: f1, unitCode: 'DH' });
+    let list = ctx.companies();
+    assert.deepEqual(list.map((c) => [c.mst, c.dataFolder, c.exists]), [['4000858740', f1, true]]);
+
+    // giấy phép công ty 2 (cạnh tranh thư mục mặc định): tách dữ liệu 1 (không xóa) → thư mục gợi ý đổi sang DGVC_DATA_<MST>
+    current = C('HAKQN');
+    ctx.detachData();
+    assert.equal(ctx.status().initialized, false);
+    assert.equal(fs.existsSync(path.join(f1, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json')), true, 'dữ liệu công ty 1 còn nguyên');
+    const f2 = ctx.status().defaultDataFolder; assert.equal(f2, `${f1}_4000956057`);
+    assert.equal(ctx.status().licenseCompany.taxCode, '4000956057');
+    await assert.rejects(ctx.init({ dataFolder: f2, unitCode: 'DH' }), (e) => e.code === 'LICENSE_COMPANY_MISMATCH', 'tạo mới chỉ cho công ty của giấy phép');
+    await assert.rejects(ctx.init({ dataFolder: f1, unitCode: 'HAKQN' }), (e) => /không trống|đã có dữ liệu/.test(e.message), 'không đè lên dữ liệu công ty khác');
+    await ctx.init({ dataFolder: f2, unitCode: 'HAKQN' });
+    assert.equal(ctx.store.unitCode, 'HAKQN');
+    list = ctx.companies();
+    assert.deepEqual(list.map((c) => c.mst).sort(), ['4000858740', '4000956057']);
+
+    // chọn lại công ty 1: cấu hình trỏ đúng thư mục, mở được, đúng đơn vị
+    current = C('DH');
+    const picked = ctx.selectCompany('4000858740'); assert.equal(picked.dataFolder, f1);
+    ctx.open(); assert.equal(ctx.store.unitCode, 'DH'); assert.equal((await ctx.bindCompany()).state, 'ok');
+    assert.equal(ctx.readConfig().dataFolder, f1);
+
+    // thư mục dữ liệu bị mất → báo rõ; công ty chưa có → báo
+    ctx.close(); fs.renameSync(f2, `${f2}_moved`);
+    assert.equal(ctx.companies().find((c) => c.mst === '4000956057').exists, false);
+    assert.throws(() => ctx.selectCompany('4000956057'), (e) => e.code === 'NOT_FOUND' && /Không thấy dữ liệu/.test(e.message));
+    assert.throws(() => ctx.selectCompany('0000000000'), (e) => e.code === 'NOT_FOUND');
+  });
+
+  test(`bản cài cũ chỉ có licenseBinding: sổ công ty dựng lại từ đó (${kind})`, async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-'));
+    const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: kind, documentsDir: path.join(home, 'docs'), licenseCompany: () => C('DH') });
+    t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+    await ctx.init({ dataFolder: path.join(home, 'old'), unitCode: 'DH' });
+    const cfg = ctx.readConfig(); delete cfg.companies; ctx.writeConfig(cfg);
+    assert.deepEqual(ctx.companies().map((c) => [c.mst, c.name, c.exists]), [['4000858740', L.COMPANIES.DH.TenCty, true]]);
+  });
+}
+
+test('xuất / nhập sổ công ty để chuyển máy: không mang giấy phép, gộp không đè, tìm lại thư mục kiểm đúng đơn vị', async (t) => {
+  const mk = (name, lic) => { const home = fs.mkdtempSync(path.join(os.tmpdir(), `dgvc-${name}-`)); const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), documentsDir: path.join(home, 'docs'), licenseCompany: () => lic }); t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); }); return { home, ctx }; };
+  const a = mk('a', C('DH')); await a.ctx.init({ dataFolder: path.join(a.home, 'dataDH'), unitCode: 'DH' });
+  const doc = JSON.parse(JSON.stringify(a.ctx.exportCompanies()));
+  assert.equal(doc.format, 'dgvc-companies-v1'); assert.ok(!JSON.stringify(doc).match(/session|secret|authorization|license/i), 'không có giấy phép / khóa');
+  doc.companies[0].dataFolder = path.join(os.tmpdir(), 'may-cu-khong-ton-tai', 'DGVC_DATA');   // đường dẫn của máy cũ
+  const b = mk('b', C('HAKQN')); await b.ctx.init({ dataFolder: path.join(b.home, 'dataQN'), unitCode: 'HAKQN' });
+  const r = b.ctx.importCompanies(doc); assert.deepEqual(r, { added: ['4000858740'], kept: [] });
+  assert.deepEqual(b.ctx.importCompanies(doc), { added: [], kept: ['4000858740'] }, 'nhập lần 2 không đổi');
+  const dh = b.ctx.companies().find((c) => c.mst === '4000858740'); assert.equal(dh.exists, false, 'thư mục máy cũ chưa có trên máy mới');
+  assert.throws(() => b.ctx.importCompanies({ format: 'x' }), /không phải file/i);
+  assert.throws(() => b.ctx.importCompanies({ format: 'dgvc-companies-v1', companies: [{ mst: '12', name: 'a', dataFolder: 'x' }] }), (e) => e.code === 'VALIDATION_FAILED');
+  // trỏ lại: sai đơn vị bị từ chối, đúng thì nhận
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'dataQN')), /đơn vị HAKQN.*DH/);
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'khong-co')), (e) => e.code === 'NOT_FOUND');
+  const moved = b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')); assert.equal(moved.exists, true);
+});

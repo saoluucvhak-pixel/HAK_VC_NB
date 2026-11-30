@@ -50,7 +50,11 @@ function issuerKey(app) {
 }
 
 function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log = () => {} }) {
-  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), makeProtector(app, safeStorage)), machine: currentMachine, parseConfig: parseCompany });
+  const protector = makeProtector(app, safeStorage);
+  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), protector), machine: currentMachine, parseConfig: parseCompany });
+  // Kho giấy phép theo công ty (mỗi mã số thuế một ô) để đổi công ty lúc mở app không phải xin cấp phép lại khi giấy phép còn hạn
+  const archiveStore = (mst) => new LicenseStore(path.join(licenseDir(app), 'licenses', String(mst).replace(/\D/g, '')), protector);
+  const archiveManager = (mst) => new LicenseManager({ issuerKey: issuerKey(app), store: archiveStore(mst), machine: currentMachine, parseConfig: parseCompany });
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
@@ -78,6 +82,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
             const size = fs.statSync(pick.filePaths[0]).size;
             if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
             manager.importFile(fs.readFileSync(pick.filePaths[0]), { accept });
+            try { const c = manager.company(); const rec = manager.store.load(); if (c && rec) archiveStore(c.mstKey).save(rec.session, rec.authorization); } catch (e) { log('license-archive', e.message); }
             done = true;
             setTimeout(() => win.close(), 600);
             return { ok: true };
@@ -113,6 +118,21 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
     enrollInstall(accept) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept); },
     /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
     reactivate(reason, accept) { return activate(reason, accept); },
+    /** Lưu giấy phép đang dùng (đã hợp lệ) vào kho theo công ty; gọi sau mỗi lần kích hoạt / mở app. */
+    archiveCurrent() {
+      const c = manager.company(); if (!c) return false;
+      const rec = manager.store.load(); if (!rec) return false;
+      archiveStore(c.mstKey).save(rec.session, rec.authorization); return true;
+    },
+    /** Giấy phép đã lưu của công ty `mst` còn dùng được không: { ok, expiresAt, message }. */
+    archived(mst) { try { const r = archiveManager(mst).check(); return r.ok ? { ok: true, expiresAt: r.expiresAt } : { ok: false, message: r.message }; } catch (e) { return { ok: false, message: e.message }; } },
+    /** Chuyển giấy phép đang dùng sang giấy phép đã lưu của công ty `mst` (cần còn hạn). */
+    useArchived(mst) {
+      const a = archiveManager(mst); const r = a.check();
+      if (!r.ok) return false;
+      const rec = a.store.load(); manager.store.save(rec.session, rec.authorization);
+      return manager.check().ok && manager.company().mstKey === String(mst).replace(/\D/g, '');
+    },
     /** Thông tin công ty (đã kiểm tra) của giấy phép đang dùng, hoặc null. */
     company: () => manager.company(),
     /** Dùng ở mỗi lệnh API: hết hạn / bị đổi máy giữa chừng thì khóa ngay. */

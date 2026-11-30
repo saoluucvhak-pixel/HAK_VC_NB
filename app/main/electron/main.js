@@ -16,12 +16,15 @@ const { createLicenseUpdate } = require('./licenseUpdate');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 const { LicenseError } = require('../licensing/protocol');
 const { formatChange } = require('../licensing/company');
+const { pickCompany } = require('./companyPicker');
+const updater = require('../update/updater');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
 if (process.env.DGVC_USER_DATA) app.setPath('userData', process.env.DGVC_USER_DATA);
 const documentsDir = () => process.env.DGVC_DOCUMENTS || app.getPath('documents');
 // Setup gọi `DGVC.exe --enroll-install` để xin kích hoạt; chế độ này không mở dữ liệu nên không dùng khóa một bản chạy (và phải trả mã thoát ≠ 0 khi không kích hoạt được).
+const CHOOSE_COMPANY = process.argv.includes('--choose-company'); // menu Tệp → Đổi công ty… khởi động lại app với cờ này
 const ENROLL_INSTALL = process.argv.includes('--enroll-install');
 // Setup truyền --mode=new (cài mới: công ty theo giấy phép) hoặc --mode=update (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có); thiếu = update (chặt hơn)
 const ENROLL_MODE = ((process.argv.find((a) => a.startsWith('--mode=')) || '--mode=update').slice(7) === 'new') ? 'new' : 'update';
@@ -125,27 +128,114 @@ async function enrollForSetup() {
   return true;
 }
 
+const dateVi = (sec) => new Date(sec * 1000).toLocaleDateString('vi-VN');
+
+/**
+ * Chọn công ty làm việc lúc mở app (khi máy có ≥ 2 công ty có dữ liệu, hoặc người dùng chọn "Đổi công ty…").
+ * Mỗi công ty nhớ thư mục dữ liệu đã lưu khi cấp phép; giấy phép của công ty được lưu riêng nên còn hạn thì mở ngay, hết hạn / chưa có thì xin nạp.
+ * Trả false khi người dùng thoát; true khi đã đặt xong công ty (hoặc đã tách dữ liệu để tạo mới theo giấy phép vừa nạp).
+ */
+async function chooseCompany(force) {
+  let list = ctx.companies();
+  if (!force && list.length < 2) return true;
+  for (;;) {
+    list = ctx.companies();
+    const cur = gate.company(); const exp = (gate.manager.check() || {}).expiresAt;
+    const items = list.map((c) => { const same = !!cur && cur.mstKey === c.mst; const a = same ? { ok: true, expiresAt: exp } : gate.archived(c.mst);
+      return { mst: c.mst, name: c.name, dataFolder: c.dataFolder, exists: c.exists, current: same, license: a.ok ? 'ok' : 'need', expires: a.ok ? dateVi(a.expiresAt) : '' }; });
+    const relink = async (mst) => {
+      const r = await dialog.showOpenDialog({ title: 'Chọn thư mục dữ liệu DGVC của công ty', properties: ['openDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      const c = ctx.relinkCompany(mst, r.filePaths[0]);
+      const a = gate.archived(mst); const same = !!gate.company() && gate.company().mstKey === mst;
+      return { dataFolder: c.dataFolder, exists: c.exists, license: same || a.ok ? 'ok' : 'need', expires: a.ok ? dateVi(a.expiresAt) : (same ? dateVi(exp) : '') };
+    };
+    const pick = await pickCompany({ BrowserWindow, ipcMain, items, relink });
+    if (!pick) return false;
+    if (pick.action === 'new') {
+      if (!(await gate.reactivate('Nạp giấy phép của công ty muốn thêm. Dữ liệu của công ty khác trên máy được giữ nguyên.'))) continue;
+      const c = gate.company(); gate.archiveCurrent();
+      const have = ctx.companies().find((x) => x.mst === c.mstKey && x.exists);
+      if (have) { ctx.selectCompany(have.mst); startupNotices.push({ type: 'info', title: 'Công ty đã có dữ liệu', message: `"${have.name}" đã có dữ liệu trên máy nên phần mềm mở dữ liệu đó.`, detail: `Thư mục: ${have.dataFolder}` }); }
+      else ctx.detachData();   // chưa có dữ liệu → màn khởi tạo theo đúng giấy phép vừa nạp (công ty cố định, chọn thư mục lưu)
+      return true;
+    }
+    const target = list.find((c) => c.mst === pick.mst);
+    if (!cur || cur.mstKey !== target.mst) {
+      if (!gate.useArchived(target.mst)) {
+        const accept = (company) => { if (company.mstKey !== target.mst) throw new LicenseError(`Giấy phép này cấp cho "${company.TenCty}" (MST ${company.MST}), không phải "${target.name}" (MST ${target.mst}).`, 'LICENSE_COMPANY_MISMATCH'); };
+        if (!(await gate.reactivate(`Giấy phép của "${target.name}" (MST ${target.mst}) đã hết hạn hoặc chưa có trên máy này. Nạp giấy phép mới để mở dữ liệu của công ty.`, accept))) continue;
+        gate.archiveCurrent();
+      }
+    }
+    ctx.selectCompany(target.mst);
+    return true;
+  }
+}
+
+/** Cập nhật phiên bản từ GitHub Releases: hỏi → tải (kiểm SHA-256) → đóng app → chạy bộ cài im lặng (giữ dữ liệu + giấy phép) → bộ cài mở lại app. */
+async function updateFlow({ silent }) {
+  if (!app.isPackaged && !process.env.DGVC_UPDATE_TEST) { if (!silent) dialog.showMessageBox(win, { type: 'info', title: 'Cập nhật', message: 'Chỉ bản đã cài mới tự cập nhật.' }); return; }
+  try {
+    const r = await updater.checkForUpdate({ currentVersion: app.getVersion() });
+    if (!r.available) { if (!silent) dialog.showMessageBox(win, { type: 'info', title: 'Cập nhật', message: `Đang dùng bản mới nhất (${app.getVersion()}).` }); return; }
+    const ask = await dialog.showMessageBox(win, { type: 'question', buttons: ['Tải và cài đặt', 'Để sau'], defaultId: 0, cancelId: 1, title: 'Có bản cập nhật',
+      message: `Có phiên bản ${r.latest} (đang dùng ${r.current}).`, detail: `${r.release.notes ? `${r.release.notes.slice(0, 600)}\n\n` : ''}Dữ liệu và giấy phép được giữ nguyên. Bộ cài ${(r.release.setup.size / 1048576).toFixed(0)} MB, chưa ký số; phần mềm kiểm SHA-256 trước khi cài.` });
+    if (ask.response !== 0) return;
+    const file = await updater.downloadUpdate(r.release, path.join(app.getPath('temp'), 'dgvc-update'), { onProgress: (d, n) => { if (win && !win.isDestroyed()) win.setProgressBar(d / n); } });
+    if (win && !win.isDestroyed()) win.setProgressBar(-1);
+    const go = await dialog.showMessageBox(win, { type: 'info', buttons: ['Đóng phần mềm và cài', 'Để sau'], defaultId: 0, cancelId: 1, title: 'Sẵn sàng cập nhật', message: `Đã tải xong phiên bản ${r.latest} và kiểm SHA-256 đạt.`, detail: 'Phần mềm sẽ đóng, cài bản mới rồi tự mở lại.' });
+    if (go.response !== 0) return;
+    if (process.platform === 'win32') {
+      // chờ app thoát hẳn (ping ~3 giây) rồi cài im lặng cùng thư mục cũ; /MODE=update giữ dữ liệu; /RELAUNCH mở lại
+      const { spawn } = require('node:child_process');
+      spawn('cmd.exe', ['/d', '/s', '/c', `"ping -n 4 127.0.0.1 >nul & "${file}" /S /MODE=update /RELAUNCH"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
+    } else shell.showItemInFolder(file);
+    app.quit();
+  } catch (e) {
+    if (win && !win.isDestroyed()) win.setProgressBar(-1);
+    log('update', e);
+    if (!silent) dialog.showMessageBox(win, { type: 'warning', title: 'Cập nhật', message: 'Không cập nhật được.', detail: `${e.message}\n\nKiểm tra kết nối Internet hoặc tải bộ cài mới từ trang phát hành.` });
+  }
+}
+
 app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
     if (ENROLL_INSTALL) { app.exit(await enrollForSetup() ? 0 : 1); return; }
     if (!(await gate.ensure())) { app.exit(1); return; }
+    try { gate.archiveCurrent(); } catch (e) { log('license-archive', e); }
   } catch (e) {
     log('license-gate', e);
     dialog.showErrorBox('Không kiểm tra được giấy phép', `${(e && e.message) || String(e)}\n\nPhần mềm không mở khi chưa xác minh được giấy phép.`);
     app.exit(1); return;
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
+    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => { app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] }); app.quit(); } }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
+        const r = await dialog.showSaveDialog(win, { title: 'Lưu danh sách công ty (không gồm giấy phép)', defaultPath: path.join(app.getPath('documents'), 'DGVC-danh-sach-cong-ty.json'), filters: [{ name: 'Danh sách công ty DGVC', extensions: ['json'] }] });
+        if (r.canceled || !r.filePath) return;
+        try { fs.writeFileSync(r.filePath, JSON.stringify(ctx.exportCompanies(), null, 1)); dialog.showMessageBox(win, { type: 'info', title: 'Danh sách công ty', message: 'Đã lưu danh sách công ty.', detail: 'File chỉ có tên, mã số thuế và thư mục dữ liệu. Giấy phép gắn với từng máy nên không đi kèm: máy mới cần HAK cấp giấy phép riêng. Sao lưu cả thư mục dữ liệu của từng công ty.' }); } catch (e) { log('export-companies', e); dialog.showErrorBox('Không lưu được', e.message); }
+      } },
+      { label: 'Nhập danh sách công ty…', click: async () => {
+        const r = await dialog.showOpenDialog(win, { title: 'Chọn file danh sách công ty DGVC', properties: ['openFile'], filters: [{ name: 'Danh sách công ty DGVC', extensions: ['json'] }] });
+        if (r.canceled || !r.filePaths[0]) return;
+        try {
+          if (fs.statSync(r.filePaths[0]).size > 1048576) throw new Error('File quá lớn.');
+          const res = ctx.importCompanies(JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')));
+          dialog.showMessageBox(win, { type: 'info', title: 'Danh sách công ty', message: `Đã thêm ${res.added.length} công ty (${res.kept.length} công ty đã có, giữ nguyên).`, detail: 'Mở Tệp → Đổi công ty… rồi bấm "Tìm lại thư mục…" cho công ty chưa thấy dữ liệu trên máy này, và nạp giấy phép của máy này.' });
+        } catch (e) { log('import-companies', e); dialog.showErrorBox('Không nhập được', e.message); }
+      } },
+      { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
     { label: 'Xem', submenu: [{ role: 'zoomIn', label: 'Phóng to' }, { role: 'zoomOut', label: 'Thu nhỏ' }, { role: 'resetZoom', label: 'Cỡ chuẩn' }, { role: 'togglefullscreen', label: 'Toàn màn hình' },
       ...(process.env.DGVC_DEVTOOLS ? [{ role: 'toggleDevTools' }] : [])] },
     { label: 'Trợ giúp', submenu: [{ label: 'Thông tin giấy phép', click: () => {
       const r = gate.manager.check();
       dialog.showMessageBox(win, { type: r.ok ? 'info' : 'warning', title: 'Giấy phép HAK', message: DISPLAY_NAME, detail: `Mã ứng dụng: ${PRODUCT}\nMã máy: ${gate.manager.machine()}\n${r.ok ? `Công ty: ${r.config.TenCty} · MST ${r.config.MST}\n` : ''}${r.ok ? `Hạn dùng đến: ${new Date(r.expiresAt * 1000).toLocaleString('vi-VN')}` : r.message}` });
-    } }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
+    } }, { label: 'Kiểm tra bản cập nhật…', click: () => updateFlow({ silent: false }) }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
   ]));
   ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir(), licenseCompany: () => gate.company() });
+  try { if (!(await chooseCompany(CHOOSE_COMPANY))) { app.exit(0); return; } } catch (e) { log('choose-company', e); dialog.showErrorBox('Không chọn được công ty', e.message); app.exit(1); return; }
   const st = ctx.status();
   if (st.initialized) {
     try { ctx.open(); } catch (e) {
@@ -166,8 +256,23 @@ app.whenReady().then(async () => {
       } catch (e) {
         if (e.code !== 'LICENSE_COMPANY_MISMATCH') { log('license-bind', e); dialog.showErrorBox('Không đối chiếu được công ty', `${e.message}\n\nPhần mềm không mở khi chưa đối chiếu được giấy phép với dữ liệu.`); app.exit(1); return; }
         log('license-company-mismatch', e.message);
-        const accept = (company) => { const why = ctx.companyMismatch(company); if (why) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH'); };
+        // Giấy phép của công ty khác dữ liệu đang mở: cho chọn Mở dữ liệu có sẵn của công ty đó (nếu có) / Tạo dữ liệu mới theo giấy phép / Hủy
+        let choice = null;
+        const accept = (company) => {
+          const why = ctx.companyMismatch(company); if (!why) return;
+          const reg = ctx.companies().find((c) => c.mst === company.mstKey && c.exists);
+          const buttons = reg ? ['Mở dữ liệu có sẵn của công ty này', 'Tạo dữ liệu mới', 'Hủy'] : ['Tạo dữ liệu mới cho công ty này', 'Hủy'];
+          const r = dialog.showMessageBoxSync({ type: 'question', buttons, defaultId: 0, cancelId: buttons.length - 1, title: 'Giấy phép của công ty khác',
+            message: `Giấy phép cấp cho "${company.TenCty}" (MST ${company.MST}) khác với dữ liệu đang mở.`,
+            detail: `${why}\n\n${reg ? `Máy đã có dữ liệu của công ty này tại ${reg.dataFolder}.\n` : ''}Chọn "Tạo dữ liệu mới" để lập dữ liệu mới đúng theo giấy phép (bạn chọn thư mục lưu ở bước sau). Dữ liệu đang có không bị xóa.` });
+          if (r === buttons.length - 1) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH');
+          choice = reg && r === 0 ? 'existing' : 'new';
+        };
         if (!(await gate.reactivate(e.message, accept))) { app.exit(1); return; }
+        gate.archiveCurrent();
+        const lic = gate.company();
+        if (choice === 'existing') { ctx.selectCompany(lic.mstKey); ctx.open(); continue; }
+        if (choice === 'new') { ctx.detachData(); break; }   // màn khởi tạo: công ty cố định theo giấy phép, người dùng chọn thư mục lưu
       }
     }
   }
@@ -191,6 +296,11 @@ app.whenReady().then(async () => {
     const r = gate.manager.check(); const days = r.ok ? Math.floor((r.expiresAt * 1000 - Date.now()) / 86400000) : null;
     if (r.ok && days <= 14 && win && !win.isDestroyed()) dialog.showMessageBox(win, { type: 'warning', title: 'Giấy phép sắp hết hạn', message: `Giấy phép HAK còn ${days} ngày (đến ${new Date(r.expiresAt * 1000).toLocaleDateString('vi-VN')}).`, detail: 'Liên hệ HAK để được cấp lại giấy phép trước khi hết hạn. Sau khi hết hạn phần mềm sẽ yêu cầu kích hoạt lại; dữ liệu không bị ảnh hưởng.' });
   } catch (e) { log('license-expiry-notice', e); } }, 2500);
+  // tự kiểm bản mới tối đa 1 lần / 24 giờ (im lặng khi không có mạng / không có bản mới)
+  setTimeout(() => { try {
+    const f = path.join(app.getPath('userData'), 'update-check.json'); let last = 0; try { last = JSON.parse(fs.readFileSync(f, 'utf8')).at || 0; } catch { /* chưa kiểm */ }
+    if (!process.env.DGVC_NO_UPDATE_CHECK && Date.now() - last > 86400000) { fs.writeFileSync(f, JSON.stringify({ at: Date.now() })); updateFlow({ silent: true }); }
+  } catch (e) { log('update-check', e); } }, 8000);
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 });
 
