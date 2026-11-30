@@ -591,7 +591,7 @@
         };
         load.onclick = async () => {
           const r = await R.importFile();
-          if (r.ok) { modal.close(); D.toast(r.synced ? 'Đã cập nhật thông tin pháp lý theo giấy phép mới' : 'Đã nạp giấy phép mới — thông tin pháp lý không đổi', 'ok'); await D.refreshBoot(); D.go('units', { tab: 'mine' }); } else if (r.message) say(r.message, false);
+          if (r.ok) { modal.close(); D.toast(r.synced ? `Đã cập nhật thông tin pháp lý theo giấy phép mới:\n${(r.changes || []).join('\n')}` : 'Đã nạp giấy phép mới — thông tin pháp lý không đổi', 'ok', 9000); await D.refreshBoot(); D.go('units', { tab: 'mine' }); } else if (r.message) say(r.message, false);
         };
       };
 

@@ -172,11 +172,20 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.equal(await d, 0); assert.ok(fs.existsSync(cfgFile), 'Cập nhật giữ nguyên liên kết dữ liệu');
     log('Setup Cập nhật: khác MST với dữ liệu → từ chối kèm lý do; cùng MST → đạt');
 
-    // 12. Setup chế độ CÀI MỚI cho công ty khác: công ty theo giấy phép; dữ liệu cũ tách ra (không xóa)
+    // 12. Setup chế độ CÀI MỚI cho công ty khác: HỎI XÁC NHẬN trước (hủy → giữ nguyên, chưa lưu gì); đồng ý → công ty theo giấy phép; dữ liệu cũ tách ra (không xóa)
+    const licBefore = fs.readFileSync(path.join(hakqn.dir, 'license.haklic'));
     app = await launch(mhome, hakqn.env, ['--enroll-install', '--mode=new']); d = exitCode(app);
+    await app.evaluate(({ dialog }) => { globalThis.__asked = []; globalThis.__answer = 1; dialog.showMessageBoxSync = (o) => { globalThis.__asked.push(o); return globalThis.__answer; }; });
     w = await activation(app); r = await request(w);
     await w.fill('#response', L.responseCode(issuer, r)); await w.click('#check'); await status(w, /Mã hợp lệ/);
     await pickFile(app, writeFile('n.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
+    await status(w, /Đã hủy cài mới.*giữ nguyên dữ liệu/s);
+    assert.ok(fs.existsSync(cfgFile), 'hủy: cấu hình dữ liệu cũ còn nguyên'); assert.equal(JSON.stringify(Array.from(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')))), JSON.stringify(Array.from(licBefore)), 'hủy: giấy phép đang dùng không bị thay');
+    const asked = await app.evaluate(() => globalThis.__asked); assert.equal(asked.length, 1);
+    assert.match(asked[0].message, /Đại Hiệp.*4000858740.*Hoàng Anh Khôi Quảng Nam.*4000956057/s); assert.match(asked[0].message, /Tiếp tục\?/);
+    assert.match(asked[0].detail, /KHÔNG bị xóa/); assert.deepEqual(asked[0].buttons, ['Tiếp tục cài mới', 'Hủy']);
+    await app.evaluate(() => { globalThis.__answer = 0; });                      // đồng ý
+    await w.click('#import');
     assert.equal(await d, 0);
     assert.ok(!fs.existsSync(cfgFile), 'cài mới cho công ty khác: gỡ liên kết dữ liệu cũ');
     assert.ok(fs.readdirSync(path.dirname(cfgFile)).some((f) => /^dgvc-config\.json\..*\.bak$/.test(f)), 'bản cấu hình cũ được giữ lại'); assert.ok(fs.existsSync(path.join(mdata, fs.readdirSync(mdata)[0])), 'thư mục dữ liệu cũ còn nguyên');
@@ -191,7 +200,9 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     const lhome = sandbox(); const cfg = path.join(lhome, 'userData', 'dgvc-config.json'); const OWNER = { username: 'chu.may', password: 'ChuMay2026' };
     const seedCtx = new AppContext({ configFile: cfg }); await seedCtx.init({ mode: 'NEW', dataFolder: path.join(lhome, 'data'), unitCode: 'DH', loginMode: 'ACCOUNT', account: OWNER }); seedCtx.close();
     const lenv = licensedEnv({ issuer, unit: 'DH' });
-    app = await launch(lhome, lenv.env); const lw = await mainWindow(app); lw.setDefaultTimeout(15000);
+    app = await launch(lhome, lenv.env);
+    await app.evaluate(({ dialog }) => { globalThis.__msgs = []; dialog.showMessageBox = async (...a) => { globalThis.__msgs.push(a[a.length - 1]); return { response: 0 }; }; });   // bắt thông báo thay cho hộp thoại thật   // đặt NGAY sau khi khởi động, trước khi cửa sổ tải xong
+    const lw = await mainWindow(app); lw.setDefaultTimeout(15000);
     await lw.getByLabel('Tên đăng nhập').fill(OWNER.username); await lw.getByLabel('Mật khẩu', { exact: true }).fill(OWNER.password); await lw.getByRole('button', { name: 'Vào phần mềm' }).click();
     await lw.getByRole('heading', { name: 'Tổng quan' }).waitFor();
     await lw.locator('nav button', { hasText: 'Công ty & đối tác' }).first().click();
@@ -207,6 +218,12 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     const changed = { ...L.COMPANIES.DH, DiaChi: 'Địa chỉ pháp lý MỚI theo giấy phép, Đà Nẵng', SDT: '0905123456', NhaMay: 'Nhà máy mới' };
     await pickFile(app, writeFile('l-ok.haksetup', L.setupFile(issuer, lreq, { config: changed }))); await lw.getByRole('button', { name: /Nạp file/ }).click();
     await lw.locator('.toast', { hasText: 'Đã cập nhật thông tin pháp lý theo giấy phép mới' }).waitFor();
+    const toastText = await lw.locator('.toast', { hasText: 'Đã cập nhật thông tin pháp lý theo giấy phép mới' }).first().textContent();
+    assert.match(toastText, /Địa chỉ: .* → Địa chỉ pháp lý MỚI/); assert.match(toastText, /Số điện thoại: .* → 0905123456/); assert.match(toastText, /Nhà máy: Nhà máy Đại Hiệp → Nhà máy mới/);
+    // lần mở đầu của dữ liệu cũ: tên ghi trên chứng từ được đưa về tên công ty và NGƯỜI DÙNG ĐƯỢC BÁO
+    let notices = []; for (let i = 0; i < 40; i += 1) { notices = await app.evaluate(() => globalThis.__msgs); if (notices.some((m) => /Thông tin công ty đã cập nhật theo giấy phép/.test(m.title || ''))) break; await new Promise((r) => setTimeout(r, 250)); }   // thông báo hiện sau khi cửa sổ mở ~2 giây
+    const nt = notices.find((m) => /Thông tin công ty đã cập nhật theo giấy phép/.test(m.title || ''));
+    assert.ok(nt, 'phải có thông báo cập nhật thông tin công ty: ' + JSON.stringify(notices.map((m) => m.title)) + ' | log: ' + (() => { try { return fs.readFileSync(path.join(lhome, 'userData', 'dgvc-main.log'), 'utf8').slice(0, 800); } catch (e) { return 'nolog'; } })()); assert.match(nt.detail, /Tên ghi trên chứng từ: Công ty TNHH SXTMDV Đại Hiệp → Công ty TNHH SX-TM-DV Đại Hiệp/);
     await lw.getByRole('heading', { name: 'Thông tin doanh nghiệp & Liên hệ' }).waitFor();
     const text = await lw.locator('.unit-kv-list').first().textContent();
     assert.match(text, /Địa chỉ pháp lý MỚI theo giấy phép/); assert.match(text, /0905123456/);
@@ -218,6 +235,23 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.match(JSON.stringify(syncs[syncs.length - 1]), /Địa chỉ pháp lý MỚI/); after.close();
     app = await launch(lhome, { DGVC_LICENSE_DIR: lenv.dir, DGVC_LICENSE_TEST_KEY: issuer.publicRaw }); assert.ok(await mainWindow(app), 'giấy phép mới đã lưu: mở lại vào thẳng app'); await closeApp(app);
     log('Sửa thông tin pháp lý: HAK4 → HAKA4 + .haksetup mới (khác công ty bị từ chối; đúng MST thì app lấy thông tin pháp lý mới)');
+  }
+
+  // 14. Dữ liệu chưa có mã số thuế: nhận MST theo giấy phép và BÁO người dùng (chỉ một lần)
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const nhome = sandbox(); const ncfg = path.join(nhome, 'userData', 'dgvc-config.json');
+    const nctx = new AppContext({ configFile: ncfg }); await nctx.init({ mode: 'NEW', dataFolder: path.join(nhome, 'data'), unitCode: 'DH', loginMode: 'SINGLE' });
+    await nctx.store.transaction((tx) => { tx.update('DON_VI', 'DH', { tax_code: '' }); }, { user: 'k' }); nctx.close();
+    const nenv = licensedEnv({ issuer, unit: 'DH' });
+    const grab = async (a) => { await a.evaluate(({ dialog }) => { globalThis.__msgs = []; dialog.showMessageBox = async (...x) => { globalThis.__msgs.push(x[x.length - 1]); return { response: 0 }; }; }); await new Promise((r) => setTimeout(r, 5000)); return a.evaluate(() => globalThis.__msgs); };
+    app = await launch(nhome, nenv.env); assert.ok(await mainWindow(app));
+    const m1 = (await grab(app)).find((m) => /Thông tin công ty đã cập nhật theo giấy phép/.test(m.title || ''));
+    assert.ok(m1, 'phải báo khi nhận mã số thuế từ giấy phép'); assert.match(m1.detail, /chưa có mã số thuế/); assert.match(m1.detail, /Mã số thuế: \(trống\) → 4000858740/);
+    await closeApp(app);
+    app = await launch(nhome, nenv.env); assert.ok(await mainWindow(app));
+    assert.equal((await grab(app)).filter((m) => /Thông tin công ty đã cập nhật/.test(m.title || '')).length, 0, 'lần mở sau không báo lại'); await closeApp(app);
+    log('dữ liệu chưa có MST: nhận MST theo giấy phép và báo người dùng một lần');
   }
 
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng
