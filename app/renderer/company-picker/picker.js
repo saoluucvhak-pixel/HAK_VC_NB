@@ -6,7 +6,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
   const data = await window.hakPicker.list();
   if (!data) return;
   if (data.note) { $('note').textContent = data.note; $('note').hidden = false; }
-  for (const c of data.items) {
+  const draw = () => { $('list').textContent = ''; for (const c of data.items) {
     const row = el('div', `company${c.exists ? '' : ' missing'}`); row.setAttribute('role', 'listitem');
     const info = el('div');
     const name = el('div', 'name', c.name || c.mst);
@@ -15,8 +15,15 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
     info.append(name, el('div', 'meta', `MST ${c.mst} · ${c.dataFolder || '(chưa có thư mục)'}${c.exists ? '' : ' — KHÔNG THẤY DỮ LIỆU'}`));
     const open = el('button', null, 'Mở'); open.type = 'button'; open.disabled = !c.exists;
     open.addEventListener('click', () => window.hakPicker.choose({ action: 'open', mst: c.mst }));
-    row.append(info, open); $('list').append(row);
-  }
+    const acts = el('div', 'row'); acts.append(open);
+    if (!c.exists) {
+      const re = el('button', 'secondary', 'Tìm lại thư mục…'); re.type = 'button';
+      re.addEventListener('click', async () => { const r = await window.hakPicker.relink(c.mst); if (r.ok) { Object.assign(c, r.item); draw(); $('status').textContent = ''; } else if (r.message) $('status').textContent = r.message; });
+      acts.append(re);
+    }
+    row.append(info, acts); $('list').append(row);
+  } };
+  draw();
 })().catch((e) => { $('status').textContent = e.message || String(e); });
 $('new').addEventListener('click', () => window.hakPicker.choose({ action: 'new' }));
 $('close').addEventListener('click', () => window.close());

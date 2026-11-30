@@ -61,3 +61,21 @@ for (const kind of storageKinds()) {
     assert.deepEqual(ctx.companies().map((c) => [c.mst, c.name, c.exists]), [['4000858740', L.COMPANIES.DH.TenCty, true]]);
   });
 }
+
+test('xuất / nhập sổ công ty để chuyển máy: không mang giấy phép, gộp không đè, tìm lại thư mục kiểm đúng đơn vị', async (t) => {
+  const mk = (name, lic) => { const home = fs.mkdtempSync(path.join(os.tmpdir(), `dgvc-${name}-`)); const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), documentsDir: path.join(home, 'docs'), licenseCompany: () => lic }); t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); }); return { home, ctx }; };
+  const a = mk('a', C('DH')); await a.ctx.init({ dataFolder: path.join(a.home, 'dataDH'), unitCode: 'DH' });
+  const doc = JSON.parse(JSON.stringify(a.ctx.exportCompanies()));
+  assert.equal(doc.format, 'dgvc-companies-v1'); assert.ok(!JSON.stringify(doc).match(/session|secret|authorization|license/i), 'không có giấy phép / khóa');
+  doc.companies[0].dataFolder = path.join(os.tmpdir(), 'may-cu-khong-ton-tai', 'DGVC_DATA');   // đường dẫn của máy cũ
+  const b = mk('b', C('HAKQN')); await b.ctx.init({ dataFolder: path.join(b.home, 'dataQN'), unitCode: 'HAKQN' });
+  const r = b.ctx.importCompanies(doc); assert.deepEqual(r, { added: ['4000858740'], kept: [] });
+  assert.deepEqual(b.ctx.importCompanies(doc), { added: [], kept: ['4000858740'] }, 'nhập lần 2 không đổi');
+  const dh = b.ctx.companies().find((c) => c.mst === '4000858740'); assert.equal(dh.exists, false, 'thư mục máy cũ chưa có trên máy mới');
+  assert.throws(() => b.ctx.importCompanies({ format: 'x' }), /không phải file/i);
+  assert.throws(() => b.ctx.importCompanies({ format: 'dgvc-companies-v1', companies: [{ mst: '12', name: 'a', dataFolder: 'x' }] }), (e) => e.code === 'VALIDATION_FAILED');
+  // trỏ lại: sai đơn vị bị từ chối, đúng thì nhận
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'dataQN')), /đơn vị HAKQN.*DH/);
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'khong-co')), (e) => e.code === 'NOT_FOUND');
+  const moved = b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')); assert.equal(moved.exists, true);
+});

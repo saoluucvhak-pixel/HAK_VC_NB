@@ -90,3 +90,8 @@ Test dùng khóa thử, **không** dùng khóa HAK. Bản phát hành bỏ qua m
 - **Mở app**: máy có từ 2 công ty → màn "Chọn công ty làm việc" (tên, MST, thư mục dữ liệu, tình trạng giấy phép). Menu **Tệp → Đổi công ty…** mở lại màn này.
 - **Nạp giấy phép của công ty khác dữ liệu đang mở**: hỏi "Mở dữ liệu có sẵn của công ty này" (nếu máy đã có) / "Tạo dữ liệu mới cho công ty này" / "Hủy". Tạo mới → màn khởi tạo cố định công ty theo giấy phép, chọn thư mục lưu; thư mục gợi ý tránh đè dữ liệu công ty khác (`DGVC_DATA_<MST>`). Dữ liệu cũ không bị xóa.
 - **Bộ cài**: trang chọn thư mục cài đặt (kiểm tra ghi được trước khi chép file).
+
+### Chuyển máy và tự cập nhật
+
+- **Tệp → Xuất / Nhập danh sách công ty…**: file JSON chỉ có tên, MST, đơn vị, thư mục dữ liệu (không có giấy phép — giấy phép gắn với máy, máy mới phải xin cấp lại). Sau khi nhập, vào **Đổi công ty…** bấm **Tìm lại thư mục…** cho công ty chưa thấy dữ liệu; thư mục phải đúng đơn vị đã ghi. Sao lưu cả thư mục dữ liệu của từng công ty.
+- **Trợ giúp → Kiểm tra bản cập nhật…** (và tự kiểm tối đa 1 lần/24 giờ, im lặng khi lỗi): hỏi GitHub Releases, tải `DGVC-Setup-<ver>.exe`, so SHA-256 với file `.sha256` cùng bản phát hành, rồi đóng app và cài im lặng (`/S /MODE=update /RELAUNCH`, giữ dữ liệu + giấy phép, mở lại app). Bộ cài chưa ký số nên SHA-256 chỉ chống tải hỏng/sai file. Đặt `DGVC_NO_UPDATE_CHECK=1` để tắt kiểm tự động.

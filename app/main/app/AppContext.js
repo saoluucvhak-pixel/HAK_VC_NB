@@ -204,6 +204,36 @@ class AppContext {
     return Object.values(this._companyMap()).map((c) => ({ ...c, exists: this._hasData(c.dataFolder, c.storage === 'sqlite' || c.storage === 'json' ? c.storage : (fs.existsSync(path.join(c.dataFolder || '', 'dgvc.sqlite')) ? 'sqlite' : 'json')) }))
       .sort((a, b) => String(b.lastOpenedAt).localeCompare(String(a.lastOpenedAt)));
   }
+  /** Xuất sổ công ty để chuyển máy (chỉ tên / MST / thư mục / loại kho — KHÔNG có giấy phép: giấy phép gắn với từng máy, máy mới phải xin cấp lại). */
+  exportCompanies() {
+    return { format: 'dgvc-companies-v1', exportedAt: new Date().toISOString(), companies: Object.values(this._companyMap()).map((c) => ({ mst: c.mst, name: c.name, unitCode: c.unitCode, dataFolder: c.dataFolder, storage: c.storage || '' })) };
+  }
+  /** Nhập sổ công ty (gộp): công ty đã có trên máy giữ nguyên; công ty mới được thêm (thư mục có thể chưa tồn tại — dùng "Tìm lại thư mục"). */
+  importCompanies(doc) {
+    if (!doc || doc.format !== 'dgvc-companies-v1' || !Array.isArray(doc.companies)) throw new AppError('VALIDATION_FAILED', 'Không phải file danh sách công ty của DGVC.');
+    const cfg = this.readConfig(); const map = this._companyMap(cfg); const added = []; const kept = [];
+    for (const c of doc.companies.slice(0, 200)) {
+      const mst = String((c && c.mst) || '').replace(/\D/g, '');
+      if (!/^\d{10}(\d{3})?$/.test(mst) || typeof c.name !== 'string' || typeof c.dataFolder !== 'string' || !c.dataFolder.trim()) throw new AppError('VALIDATION_FAILED', `Dòng công ty không hợp lệ: ${JSON.stringify(c).slice(0, 80)}`);
+      if (map[mst]) { kept.push(mst); continue; }
+      map[mst] = { mst, name: c.name.slice(0, 200), unitCode: String(c.unitCode || '').slice(0, 40), dataFolder: c.dataFolder, storage: c.storage === 'sqlite' || c.storage === 'json' ? c.storage : '', lastOpenedAt: '' };
+      added.push(mst);
+    }
+    this.writeConfig({ ...cfg, companies: map });
+    return { added, kept };
+  }
+  /** Trỏ lại thư mục dữ liệu của một công ty (sau khi chuyển máy / đổi ổ). Thư mục phải có dữ liệu DGVC đúng đơn vị đã ghi. */
+  relinkCompany(mst, folder) {
+    const cfg = this.readConfig(); const map = this._companyMap(cfg); const c = map[mst];
+    if (!c) throw new AppError('NOT_FOUND', 'Công ty này chưa có trong danh sách');
+    const kind = fs.existsSync(path.join(folder, 'dgvc.sqlite')) ? 'sqlite' : fs.existsSync(path.join(folder, 'manifest.json')) ? 'json' : null;
+    if (!kind) throw new AppError('NOT_FOUND', `Thư mục ${folder} không có dữ liệu DGVC`);
+    const manifest = this._readManifest(folder, kind);
+    if (!manifest) throw new AppError('VALIDATION_FAILED', `Không đọc được dữ liệu trong ${folder}`);
+    if (c.unitCode && manifest.unitCode !== c.unitCode) throw new AppError('VALIDATION_FAILED', `Thư mục này là dữ liệu của đơn vị ${manifest.unitCode}, không phải ${c.unitCode} (${c.name}).`);
+    this.writeConfig({ ...cfg, companies: { ...map, [mst]: { ...c, dataFolder: folder, storage: kind } } });
+    return this.companies().find((x) => x.mst === mst);
+  }
   /** Chọn công ty để mở: đặt thư mục dữ liệu đang dùng theo sổ công ty (chưa mở dữ liệu). */
   selectCompany(mst) {
     const c = this.companies().find((x) => x.mst === mst);

@@ -102,10 +102,17 @@ Var ModeNew
 Var ModeUpdate
 Var Upgrade
 Var DirExisted
+Var Relaunch
 
 Function .onInit
   StrCpy $AcceptanceMode 0
+  StrCpy $Relaunch 0
   ${GetParameters} $R0
+  ; /RELAUNCH: cập nhật tự động từ trong phần mềm — cài xong mở lại phần mềm
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R2
+  IfErrors +2 0
+    StrCpy $Relaunch 1
   ClearErrors
   ${GetOptions} $R0 "/ACCEPTANCE" $R1
   IfErrors +2 0
@@ -244,6 +251,8 @@ acceptance_install:
   FileWrite $R0 "1"
   FileClose $R0
 install_done:
+  StrCmp $Relaunch 1 0 +2
+    Exec '"$INSTDIR\DGVC.exe"'
 SectionEnd
 
 Function un.onInit
