@@ -151,7 +151,9 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     const seed = new AppContext({ configFile: cfgFile, licenseCompany: () => parseCompany(L.COMPANIES.DH) });
     await seed.init({ mode: 'NEW', dataFolder: mdata, unitCode: 'DH' }); seed.close();
     const hakqn = licensedEnv({ issuer, unit: 'HAKQN' });                      // giấy phép của công ty KHÁC với dữ liệu
-    app = await launch(mhome, hakqn.env); w = await activation(app);
+    app = await launch(mhome, hakqn.env);
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = (...a) => a[a.length - 1].buttons.length - 1; });   // người dùng chọn "Hủy" khi được hỏi tạo dữ liệu mới
+    w = await activation(app);
     assert.match(await w.textContent('#reason'), /HOÀNG ANH KHÔI QUẢNG NAM|Hoàng Anh Khôi Quảng Nam/); assert.match(await w.textContent('#reason'), /MST 4000956057.*MST 4000858740.*Mã số thuế không giống nhau/s);
     assert.equal(await mainWindow(app, 800), null, 'không mở app khi giấy phép khác công ty của dữ liệu');
     const mreq = await request(w);
@@ -252,6 +254,56 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     app = await launch(nhome, nenv.env); assert.ok(await mainWindow(app));
     assert.equal((await grab(app)).filter((m) => /Thông tin công ty đã cập nhật/.test(m.title || '')).length, 0, 'lần mở sau không báo lại'); await closeApp(app);
     log('dữ liệu chưa có MST: nhận MST theo giấy phép và báo người dùng một lần');
+  }
+
+  // 15. Nhiều công ty trên một máy: màn "Chọn công ty" lúc mở, mở đúng thư mục dữ liệu đã lưu khi cấp phép (giấy phép từng công ty lưu riêng)
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const mhome = sandbox(); const mcfg = path.join(mhome, 'userData', 'dgvc-config.json');
+    let cur = L.COMPANIES.DH;
+    const mctx = new AppContext({ configFile: mcfg, licenseCompany: () => require('../main/licensing/company').parseCompany(cur) });
+    await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataDH'), unitCode: 'DH', loginMode: 'SINGLE' }); mctx.detachData();
+    cur = L.COMPANIES.HAKQN; await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataQN'), unitCode: 'HAKQN', loginMode: 'SINGLE' }); mctx.close();
+    const menv = licensedEnv({ issuer, unit: 'DH' });
+    licensedEnv({ issuer, unit: 'HAKQN', dir: path.join(menv.dir, 'licenses', L.COMPANIES.HAKQN.MST.replace(/\D/g, '')) });   // giấy phép HAKQN đã lưu riêng
+    app = await launch(mhome, menv.env);
+    const pw = async (ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const x = app.windows().find((y) => y.url().endsWith('company-picker/index.html')); if (x) return x; await new Promise((r) => setTimeout(r, 150)); } return null; };
+    let pk = await pw(); assert.ok(pk, 'máy có 2 công ty → hiện màn chọn công ty'); pk.setDefaultTimeout(15000);
+    assert.equal(await pk.evaluate(() => typeof window.dgvc), 'undefined');
+    await pk.locator('.company').first().waitFor();
+    const rows = await pk.locator('.company').allTextContents();
+    assert.equal(rows.length, 2); assert.ok(rows.some((r) => /Đại Hiệp.*đang dùng/.test(r) && r.includes('dataDH'))); assert.ok(rows.some((r) => /Quảng Nam.*còn hạn/.test(r) && r.includes('dataQN')));
+    await pk.locator('.company', { hasText: 'Quảng Nam' }).getByRole('button', { name: 'Mở' }).click();
+    assert.ok(await mainWindow(app), 'chọn công ty → mở cửa sổ làm việc');
+    const st = await (await mainWindow(app)).evaluate(() => window.dgvc.api('setup.status', {}, ''));
+    assert.equal(st.data.unitCode, 'HAKQN'); assert.equal(st.data.dataFolder, path.join(mhome, 'dataQN'));
+    await closeApp(app);
+    assert.equal(JSON.parse(fs.readFileSync(mcfg, 'utf8')).dataFolder, path.join(mhome, 'dataQN'));
+    log('nhiều công ty: màn chọn công ty, giấy phép từng công ty lưu riêng, mở đúng thư mục dữ liệu');
+  }
+
+  // 16. Giấy phép của công ty KHÁC dữ liệu đang có: hỏi, chọn "Tạo dữ liệu mới" → màn khởi tạo theo giấy phép, thư mục gợi ý không đè dữ liệu cũ
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const xhome = sandbox(); const xcfg = path.join(xhome, 'userData', 'dgvc-config.json');
+    const xctx = new AppContext({ configFile: xcfg, licenseCompany: () => require('../main/licensing/company').parseCompany(L.COMPANIES.DH), documentsDir: path.join(xhome, 'Documents') });
+    await xctx.init({ mode: 'NEW', dataFolder: path.join(xhome, 'Documents', 'DGVC_DATA'), unitCode: 'DH', loginMode: 'SINGLE' }); xctx.close();
+    const xenv = licensedEnv({ issuer, unit: 'HAKQN' });   // giấy phép đang lưu là của công ty khác dữ liệu
+    app = await launch(xhome, xenv.env);
+    await app.evaluate(({ dialog }) => { globalThis.__q = []; dialog.showMessageBoxSync = (...a) => { globalThis.__q.push(a[a.length - 1]); return 0; }; });   // chọn nút đầu: "Tạo dữ liệu mới cho công ty này"
+    w = await activation(app);
+    assert.match(await w.textContent('#reason'), /Mã số thuế không giống nhau/);
+    const rq = await request(w); await w.fill('#response', L.responseCode(issuer, rq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
+    await pickFile(app, writeFile('x-qn.haksetup', L.setupFile(issuer, rq, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
+    const xm = await mainWindow(app); assert.ok(xm, 'sau khi chọn tạo mới: mở màn khởi tạo');
+    const q = await app.evaluate(() => globalThis.__q); assert.equal(q.length, 1); assert.match(q[0].message, /Quảng Nam.*4000956057/s); assert.deepEqual(q[0].buttons, ['Tạo dữ liệu mới cho công ty này', 'Hủy']);
+    const xs = (await xm.evaluate(() => window.dgvc.api('setup.status', {}, ''))).data;
+    assert.equal(xs.initialized, false); assert.equal(xs.licenseCompany.taxCode, '4000956057');
+    assert.equal(xs.defaultDataFolder, path.join(xhome, 'Documents', 'DGVC_DATA_4000956057'), 'thư mục gợi ý riêng, không đè dữ liệu công ty cũ');
+    await xm.getByRole('heading', { name: /Bước 1/ }).waitFor(); assert.match(await xm.locator('.box').first().textContent(), /Quảng Nam.*4000956057.*Chọn thư mục lưu/s);
+    await closeApp(app);
+    const xc = JSON.parse(fs.readFileSync(xcfg, 'utf8')); assert.ok(!xc.dataFolder); assert.equal(Object.keys(xc.companies).join(), '4000858740');
+    log('giấy phép khác công ty: hỏi → tạo dữ liệu mới theo giấy phép, thư mục gợi ý riêng, dữ liệu cũ còn nguyên trong sổ công ty');
   }
 
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng

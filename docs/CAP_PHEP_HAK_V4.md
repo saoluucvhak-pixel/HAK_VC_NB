@@ -82,3 +82,11 @@ Test dùng khóa thử, **không** dùng khóa HAK. Bản phát hành bỏ qua m
 
 - Cùng HTML quản trị thật + khóa riêng HAK: cấp cho DGVC, nạp trong Setup và trong app, mở lại sau khởi động.
 - Mã máy trên Windows thật (PowerShell/CIM) và DPAPI; chạy workflow *Release (Windows)* trên commit đã có CI xanh để nghiệm thu bộ cài.
+
+## Nhiều công ty trên một máy (bản kế tiếp, chưa phát hành)
+
+- **Sổ công ty** (`companies` trong `dgvc-config.json`): mỗi mã số thuế một thư mục dữ liệu; ghi tự động khi cấp phép / tạo / mở dữ liệu. Bản cài cũ tự dựng sổ từ `licenseBinding`.
+- **Giấy phép theo công ty**: mỗi lần kích hoạt, giấy phép còn hiệu lực được lưu thêm (DPAPI) trong `%LOCALAPPDATA%\HAK\DGVC\licenses\<MST>\`. Đổi công ty khi giấy phép đó còn hạn thì không phải xin cấp lại.
+- **Mở app**: máy có từ 2 công ty → màn "Chọn công ty làm việc" (tên, MST, thư mục dữ liệu, tình trạng giấy phép). Menu **Tệp → Đổi công ty…** mở lại màn này.
+- **Nạp giấy phép của công ty khác dữ liệu đang mở**: hỏi "Mở dữ liệu có sẵn của công ty này" (nếu máy đã có) / "Tạo dữ liệu mới cho công ty này" / "Hủy". Tạo mới → màn khởi tạo cố định công ty theo giấy phép, chọn thư mục lưu; thư mục gợi ý tránh đè dữ liệu công ty khác (`DGVC_DATA_<MST>`). Dữ liệu cũ không bị xóa.
+- **Bộ cài**: trang chọn thư mục cài đặt (kiểm tra ghi được trước khi chép file).

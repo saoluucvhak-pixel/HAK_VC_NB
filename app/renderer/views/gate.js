@@ -50,7 +50,8 @@
           const inp = h('input', { value: s.dataFolder, 'aria-label': 'Thư mục dữ liệu' });
           const mode = h('select', {}, h('option', { value: 'NEW' }, 'Tạo dữ liệu mới cho máy này'), h('option', { value: 'ATTACH' }, 'Dùng thư mục dữ liệu có sẵn (cài lại máy / chuyển máy)'));
           mode.value = s.mode;
-          box.append(h('h2', {}, 'Bước 1 — Thư mục dữ liệu'), h('p', { class: 'muted small' }, 'Mặc định Documents\\DGVC_DATA. Có thể chọn ổ D: để an toàn khi cài lại Windows.'),
+          box.append(h('h2', {}, 'Bước 1 — Thư mục dữ liệu'), ...(st.licenseCompany ? [h('p', { class: 'notice small', role: 'note' }, `Tạo dữ liệu cho ${st.licenseCompany.name} (MST ${st.licenseCompany.taxCode}) theo giấy phép HAK vừa nạp. Chọn thư mục lưu dữ liệu của công ty này; thư mục gợi ý đã tránh trùng dữ liệu công ty khác trên máy.`)] : []),
+            h('p', { class: 'muted small' }, 'Mặc định Documents\\DGVC_DATA. Có thể chọn ổ D: để an toàn khi cài lại Windows.'),
             h('label', { class: 'field' }, h('span', {}, 'Cách khởi tạo'), mode),
             h('label', { class: 'field' }, h('span', {}, 'Thư mục'), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: async () => { const p = await D.pickFolder('Chọn thư mục dữ liệu'); if (p) inp.value = p; } }, 'Chọn ổ khác…'))),
             h('div', { class: 'foot btns', style: { marginTop: '16px', justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', onclick: async () => {

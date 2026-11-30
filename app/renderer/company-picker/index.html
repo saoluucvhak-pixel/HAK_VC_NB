@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Chọn công ty làm việc</title>
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<main>
+  <h1>Chọn công ty làm việc</h1>
+  <p id="note" class="notice" hidden></p>
+  <p class="muted">Mỗi công ty có thư mục dữ liệu riêng (đã lưu khi cấp phép). Chọn công ty để mở đúng dữ liệu.</p>
+  <div id="list" role="list"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div class="row end">
+    <button id="new" type="button" class="secondary">Thêm công ty khác (nhập giấy phép)…</button>
+    <button id="close" type="button" class="secondary">Thoát</button>
+  </div>
+</main>
+<script src="picker.js"></script>
+</body>
+</html>

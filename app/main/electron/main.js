@@ -16,12 +16,14 @@ const { createLicenseUpdate } = require('./licenseUpdate');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 const { LicenseError } = require('../licensing/protocol');
 const { formatChange } = require('../licensing/company');
+const { pickCompany } = require('./companyPicker');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
 if (process.env.DGVC_USER_DATA) app.setPath('userData', process.env.DGVC_USER_DATA);
 const documentsDir = () => process.env.DGVC_DOCUMENTS || app.getPath('documents');
 // Setup gọi `DGVC.exe --enroll-install` để xin kích hoạt; chế độ này không mở dữ liệu nên không dùng khóa một bản chạy (và phải trả mã thoát ≠ 0 khi không kích hoạt được).
+const CHOOSE_COMPANY = process.argv.includes('--choose-company'); // menu Tệp → Đổi công ty… khởi động lại app với cờ này
 const ENROLL_INSTALL = process.argv.includes('--enroll-install');
 // Setup truyền --mode=new (cài mới: công ty theo giấy phép) hoặc --mode=update (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có); thiếu = update (chặt hơn)
 const ENROLL_MODE = ((process.argv.find((a) => a.startsWith('--mode=')) || '--mode=update').slice(7) === 'new') ? 'new' : 'update';
@@ -125,19 +127,57 @@ async function enrollForSetup() {
   return true;
 }
 
+const dateVi = (sec) => new Date(sec * 1000).toLocaleDateString('vi-VN');
+
+/**
+ * Chọn công ty làm việc lúc mở app (khi máy có ≥ 2 công ty có dữ liệu, hoặc người dùng chọn "Đổi công ty…").
+ * Mỗi công ty nhớ thư mục dữ liệu đã lưu khi cấp phép; giấy phép của công ty được lưu riêng nên còn hạn thì mở ngay, hết hạn / chưa có thì xin nạp.
+ * Trả false khi người dùng thoát; true khi đã đặt xong công ty (hoặc đã tách dữ liệu để tạo mới theo giấy phép vừa nạp).
+ */
+async function chooseCompany(force) {
+  const list = ctx.companies();
+  if (!force && list.length < 2) return true;
+  for (;;) {
+    const cur = gate.company(); const exp = (gate.manager.check() || {}).expiresAt;
+    const items = list.map((c) => { const same = !!cur && cur.mstKey === c.mst; const a = same ? { ok: true, expiresAt: exp } : gate.archived(c.mst);
+      return { mst: c.mst, name: c.name, dataFolder: c.dataFolder, exists: c.exists, current: same, license: a.ok ? 'ok' : 'need', expires: a.ok ? dateVi(a.expiresAt) : '' }; });
+    const pick = await pickCompany({ BrowserWindow, ipcMain, items });
+    if (!pick) return false;
+    if (pick.action === 'new') {
+      if (!(await gate.reactivate('Nạp giấy phép của công ty muốn thêm. Dữ liệu của công ty khác trên máy được giữ nguyên.'))) continue;
+      const c = gate.company(); gate.archiveCurrent();
+      const have = ctx.companies().find((x) => x.mst === c.mstKey && x.exists);
+      if (have) { ctx.selectCompany(have.mst); startupNotices.push({ type: 'info', title: 'Công ty đã có dữ liệu', message: `"${have.name}" đã có dữ liệu trên máy nên phần mềm mở dữ liệu đó.`, detail: `Thư mục: ${have.dataFolder}` }); }
+      else ctx.detachData();   // chưa có dữ liệu → màn khởi tạo theo đúng giấy phép vừa nạp (công ty cố định, chọn thư mục lưu)
+      return true;
+    }
+    const target = list.find((c) => c.mst === pick.mst);
+    if (!cur || cur.mstKey !== target.mst) {
+      if (!gate.useArchived(target.mst)) {
+        const accept = (company) => { if (company.mstKey !== target.mst) throw new LicenseError(`Giấy phép này cấp cho "${company.TenCty}" (MST ${company.MST}), không phải "${target.name}" (MST ${target.mst}).`, 'LICENSE_COMPANY_MISMATCH'); };
+        if (!(await gate.reactivate(`Giấy phép của "${target.name}" (MST ${target.mst}) đã hết hạn hoặc chưa có trên máy này. Nạp giấy phép mới để mở dữ liệu của công ty.`, accept))) continue;
+        gate.archiveCurrent();
+      }
+    }
+    ctx.selectCompany(target.mst);
+    return true;
+  }
+}
+
 app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
     if (ENROLL_INSTALL) { app.exit(await enrollForSetup() ? 0 : 1); return; }
     if (!(await gate.ensure())) { app.exit(1); return; }
+    try { gate.archiveCurrent(); } catch (e) { log('license-archive', e); }
   } catch (e) {
     log('license-gate', e);
     dialog.showErrorBox('Không kiểm tra được giấy phép', `${(e && e.message) || String(e)}\n\nPhần mềm không mở khi chưa xác minh được giấy phép.`);
     app.exit(1); return;
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
+    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => { app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] }); app.quit(); } }, { type: 'separator' }, { role: 'quit', label: 'Thoát' }] },
     { label: 'Xem', submenu: [{ role: 'zoomIn', label: 'Phóng to' }, { role: 'zoomOut', label: 'Thu nhỏ' }, { role: 'resetZoom', label: 'Cỡ chuẩn' }, { role: 'togglefullscreen', label: 'Toàn màn hình' },
       ...(process.env.DGVC_DEVTOOLS ? [{ role: 'toggleDevTools' }] : [])] },
     { label: 'Trợ giúp', submenu: [{ label: 'Thông tin giấy phép', click: () => {
@@ -146,6 +186,7 @@ app.whenReady().then(async () => {
     } }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
   ]));
   ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir(), licenseCompany: () => gate.company() });
+  try { if (!(await chooseCompany(CHOOSE_COMPANY))) { app.exit(0); return; } } catch (e) { log('choose-company', e); dialog.showErrorBox('Không chọn được công ty', e.message); app.exit(1); return; }
   const st = ctx.status();
   if (st.initialized) {
     try { ctx.open(); } catch (e) {
@@ -166,8 +207,23 @@ app.whenReady().then(async () => {
       } catch (e) {
         if (e.code !== 'LICENSE_COMPANY_MISMATCH') { log('license-bind', e); dialog.showErrorBox('Không đối chiếu được công ty', `${e.message}\n\nPhần mềm không mở khi chưa đối chiếu được giấy phép với dữ liệu.`); app.exit(1); return; }
         log('license-company-mismatch', e.message);
-        const accept = (company) => { const why = ctx.companyMismatch(company); if (why) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH'); };
+        // Giấy phép của công ty khác dữ liệu đang mở: cho chọn Mở dữ liệu có sẵn của công ty đó (nếu có) / Tạo dữ liệu mới theo giấy phép / Hủy
+        let choice = null;
+        const accept = (company) => {
+          const why = ctx.companyMismatch(company); if (!why) return;
+          const reg = ctx.companies().find((c) => c.mst === company.mstKey && c.exists);
+          const buttons = reg ? ['Mở dữ liệu có sẵn của công ty này', 'Tạo dữ liệu mới', 'Hủy'] : ['Tạo dữ liệu mới cho công ty này', 'Hủy'];
+          const r = dialog.showMessageBoxSync({ type: 'question', buttons, defaultId: 0, cancelId: buttons.length - 1, title: 'Giấy phép của công ty khác',
+            message: `Giấy phép cấp cho "${company.TenCty}" (MST ${company.MST}) khác với dữ liệu đang mở.`,
+            detail: `${why}\n\n${reg ? `Máy đã có dữ liệu của công ty này tại ${reg.dataFolder}.\n` : ''}Chọn "Tạo dữ liệu mới" để lập dữ liệu mới đúng theo giấy phép (bạn chọn thư mục lưu ở bước sau). Dữ liệu đang có không bị xóa.` });
+          if (r === buttons.length - 1) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH');
+          choice = reg && r === 0 ? 'existing' : 'new';
+        };
         if (!(await gate.reactivate(e.message, accept))) { app.exit(1); return; }
+        gate.archiveCurrent();
+        const lic = gate.company();
+        if (choice === 'existing') { ctx.selectCompany(lic.mstKey); ctx.open(); continue; }
+        if (choice === 'new') { ctx.detachData(); break; }   // màn khởi tạo: công ty cố định theo giấy phép, người dùng chọn thư mục lưu
       }
     }
   }
