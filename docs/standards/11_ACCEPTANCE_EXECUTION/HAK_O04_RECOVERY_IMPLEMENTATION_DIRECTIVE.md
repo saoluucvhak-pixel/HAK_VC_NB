@@ -1,0 +1,34 @@
+# HAK GROUP — O04: CHỈ ĐẠO TRIỂN KHAI RECOVERY V1.0 VÀ CUTOVER
+Ngày 02/12/2026. Áp dụng cả 7 ứng dụng và License Center. Chỉ đạo triển khai phát triển/QA; không phải chứng nhận R0–R6, không phải phê duyệt trust policy/wire production hoặc phát hành. Thay cách diễn đạt "chờ O04 rồi mới làm" trong prompt cũ; giữ Master và các gate.
+
+## 1. Kiến trúc thống nhất
+HAKR1 request, HAKRA1 response; purpose RESET_ADMIN_PASSWORD; Ed25519, domain riêng khỏi V4. Giữ HAK4/HAKA4/.haksetup cho kích hoạt/gia hạn, Product ID, App ID, public key ghim và binding hiện hành. Không dùng HAKA4 activation làm quyền reset mới; không mật khẩu chung, tài khoản bí mật hoặc bypass.
+COMPANY_ADMIN chỉ reset đúng tài khoản quản trị công ty. INSTALL_ADMIN chỉ reset credential nội bộ bản cài nếu có. BAOCAONGAY Windows Authentication không reset mật khẩu Windows hoặc bypass SID/CredUI; RC-47 N/A chỉ khi chứng minh không có credential nội bộ tương ứng. Không thay role/account mode/license/MST/dữ liệu/công thức hoặc cấp quyền nghiệp vụ mới.
+
+## 2. Vòng đời QA thống nhất
+Pending 24h, response 15 phút, grant tối đa 5 phút không vượt hạn response; clock skew tối đa 60s. Không kéo dài TTL vì restart/reload. Một pending hiệu lực mỗi scope/account; request mới vô hiệu request cũ bền vững. Response dùng một lần. Clock/journal mất hoặc hỏng fail closed. Grant chỉ đổi credential đích, không cấp admin session. Kiểm tra lại scope/account/binding/expiry tại commit.
+
+## 3. Hợp đồng kỹ thuật và nguồn chung
+Nhóm phụ trách License Center xây dựng một HAK_RECOVERY_PROTOCOL_SPEC_V1.0 duy nhất: cố định prefix, UTF-8, canonical serialization, base64url, domain byte/phân cách, SHA-256 requestHash, schema/version, duplicate/unknown fields, size limits, timestamp UTC, CSPRNG, quy tắc từ chối. Request/response bind product, machine/install theo adapter đã xác minh, scope, accountId ổn định, companyId/MST đầy đủ khi COMPANY_ADMIN, nonce/requestId, requestHash, thời hạn, responseId. Request tự khai không chứng minh quyền. Không nhận trust key từ payload. Giữ nguyên khóa ghim V4; chính sách khóa Recovery thống nhất sau threat model và review, không tự thêm trust key production. Không tự thiết kế wire khác giữa các app. Thiếu contract chung chỉ chặn interoperability cuối, không chặn credential/session/journal/UI/migration/negative tests.
+
+## 4. License Center
+Bổ sung tab Recovery: parse HAKR1, xác minh product/capability, hiển thị phạm vi và thông tin tự khai, đối chiếu quyền người xin qua kênh độc lập, re-auth signer/vault, xác nhận binding/scope/account/hạn, ký HAKRA1, tự verify, ghi journal/ledger phát hành bền trước export. Không ký nếu chưa xác minh quyền/capability hoặc lỗi ledger. Không lưu password/private key/full response trong log; không suy diễn client đã reset offline. QA dùng khóa thử riêng; giữ RC1 V4 golden, vault legacy và fingerprint. Không yêu cầu người dùng giao private key/vault/password cho Agent hoặc CI.
+
+## 5. Tích hợp app
+Quên mật khẩu → tạo request trong trusted main/native → nhập response → verify → đổi mật khẩu hai lần → commit → login lại. Không tin role/scope/accountId do renderer tự khai. Không cấp session chỉ vì verify thành công. Sau commit: credential cũ vô hiệu, consume bền, xóa lockout đúng tài khoản, revoke session đích, audit. Giữ credential/KDF legacy tương thích; không hạ KDF hoặc tự clone account. Recovery khi license hết hạn không gia hạn hoặc bypass quyền. Kiểm caller/frame, context, grant và expiry tại mọi endpoint.
+Journal PREPARED → VERIFIED → STAGED → COMMITTING → COMMITTED → CLEANED; khóa liên tiến trình, snapshot credential được bảo vệ, commit credential cùng consume hoặc journal bảo đảm atomic semantics. Trước commit rollback giữ credential cũ; sau commit roll-forward consume/revoke, không replay. Hỏng journal fail closed. Backup nghiệp vụ không ghi đè auth/license/clock/recovery state. Test crash từng pha, full disk, audit/journal failure, concurrent submit, restart.
+
+## 6. Cutover bắt buộc
+M0 inventory legacy theo SHA/path/line; xác định activation-as-reset, account scope, pending, clock, journal và production reachability. Giữ bản production hiện hành không đổi khi phát triển.
+M1 triển khai Recovery mới trên nhánh development/QA bằng test key; kiểm tài khoản cũ vẫn login, migration có nguồn gốc và idempotent, không tự reset lockout/credential.
+M2 sau khi issuer/verifier mới hoạt động đầy đủ trong QA, thử candidate tắt quyền reset bằng HAKA4 activation, giữ activation/renew V4. Pending cũ có kế hoạch xử lý không biến activation thành grant mới. Kiểm người mất toàn bộ quyền admin vẫn có đường hỗ trợ hợp lệ bằng Recovery mới.
+M3 kiểm upgrade từ installer production thực tế, rollback/downgrade không hồi sinh response consumed hoặc ghi đè credential mới; fail closed nếu downgrade không an toàn. Không xóa đường phục hồi hợp lệ duy nhất trước khi cơ chế thay thế được nghiệm thu.
+M4 production chỉ khi contract/trust/cutover đã review và duyệt, R0–R6, G0–G5 áp dụng có bằng chứng, artifact không chứa test key/QA bypass, quyền phát hành riêng. HAKR1 production vẫn OFF trước gate. Không tự merge/tag/sign/publish.
+
+## 7. Phân công và đầu ra
+Nhóm License Center chịu trách nhiệm một nguồn chuẩn: HAK_RECOVERY_PROTOCOL_SPEC_V1.0.md, HAK_RECOVERY_THREAT_MODEL.md, HAK_RECOVERY_TEST_VECTORS.json, HAK_RECOVERY_COMPATIBILITY_MATRIX.md, HAK_RECOVERY_MIGRATION_STANDARD.md, issuer/verifier tham chiếu và product capability registry. Chưa có nhóm/đầu mối được xác nhận thì Staff lập packet để chủ repo chỉ định; không tự giả mạo phân công hoặc dừng các phần độc lập.
+Mỗi Agent app xác minh HEAD, kế thừa code/test, tích hợp adapter thực tế vào login/native/credential/session/journal/clock; không viết module độc lập vô tận. Được chủ động sửa code/refactor/schema/migration/test trong phạm vi phát triển/QA, bảo toàn nghiệp vụ và quyền hiện hữu. Không cần xin phép từng sửa kỹ thuật. Bàn giao từng lát cắt với exact SHA, focused tests, review sớm; full CI tại checkpoint tích hợp. Chỉ hỏi chủ sở hữu quyết định chính sách hoặc quyền production thực sự còn thiếu.
+
+## 8. Nghiệm thu và xử lý blocker
+RC-01–60 và R0–R6: golden crypto, invalid encoding/key/domain/signature/binding, expiry/replay/clock/race/crash/rollback, credential/session, issuer thực tế ↔ verifier thực tế từng app bằng test key, V4 compatibility, upgrade/rollback production và full CI exact SHA. Không bỏ assertion, không coi mock/QA là production PASS. N/A có bằng chứng, không đếm trùng test. Cập nhật progress/manifest/matrix/evidence hiện hữu, không tạo báo cáo trùng.
+O04 tách trạng thái: development/QA được giao thực hiện ngay; shared wire/trust contract đang cần hoàn thiện/review, production/cutover activation còn BLOCKED cho đến khi đạt gate và có phê duyệt riêng. Không ghi BLOCKED toàn bộ Recovery. Mỗi blocker nêu dependency, evidence, phần đã làm, bước tiếp theo và điều kiện đóng; tiếp tục phần độc lập. Giữ nguyên các ngoại lệ từng app, không tự bump version, không merge/release trái quyền.
