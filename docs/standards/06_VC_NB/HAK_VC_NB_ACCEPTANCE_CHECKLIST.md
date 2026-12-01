@@ -247,3 +247,7 @@ Repo: ... | Branch: ... | SHA: ... | PR: ... | Phiên bản nguồn/đích: ... 
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | Bằng chứng đúng SHA | NOT_RUN | — |
 
 Tổng 210 mục, 150 TC/LC/VCNB và 60 RC dự thảo. Mọi mục chưa chạy độc lập: NOT_RUN; recovery phụ thuộc giao thức chính thức ghi BLOCKED khi đánh giá. CI hiện hữu chỉ là baseline tham chiếu. Ghi SHA, OS, lệnh, fixture, expected/actual, log/artifact, thời điểm và lý do N/A/BLOCKED; gate G0–G5 theo Development V1.0.
+
+
+## Cập nhật thực thi 02/12/2026
+Đọc [Execution Master](../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](../11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md), [Data Ownership](../11_ACCEPTANCE_EXECUTION/HAK_DATA_OWNERSHIP_STANDARD.md). O04 development/QA thực hiện ngay; wire/trust/cutover production review riêng, production OFF trước gate. Chủ động sửa code/schema/migration tương thích, scoped review, focused test, full CI checkpoint; chỉ chặn dependency thật. Giữ ID/expected checklist gốc. Giữ com.hakgroup.dgvc, vn.hakgroup.dgvc, ADMIN/KE_TOAN/XEM và canUnlock theo policy hiện hữu. Giữ .dgvc trao đổi đối tác khác MST hợp lệ, không nhầm với restore backup khác MST. Bảo toàn công thức vận chuyển, giá, nhiên liệu, MISA nếu có, kỳ chốt và dữ liệu lịch sử. Windows NSIS.

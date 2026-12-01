@@ -1,3 +1,10 @@
+# HAK_VC_NB — Bộ bàn giao hợp nhất V3.3 (02/12/2026)
+
+Đọc đầu tiên [Prompt hợp nhất](HAK_AGENT_MASTER_PROMPT_CONSOLIDATED.md), [Execution Master](11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md). Issue [#86](https://github.com/saoluucvhak-pixel/HAK_VC_NB/issues/86). Master gốc, Recovery DRAFT, RC1 giữ để truy vết. Phụ lục 06_VC_NB, checkpoint lịch sử phải refresh. Không checkout nhánh tài liệu thay code. Giữ com.hakgroup.dgvc, vn.hakgroup.dgvc, ADMIN/KE_TOAN/XEM và canUnlock theo policy hiện hữu. Giữ .dgvc trao đổi đối tác khác MST hợp lệ, không nhầm với restore backup khác MST. Bảo toàn công thức vận chuyển, giá, nhiên liệu, MISA nếu có, kỳ chốt và dữ liệu lịch sử. Windows NSIS.
+
+---
+## README lịch sử
+
 # Bàn giao Agent VC_NB — V3.3 — Issue #86
 
 Đọc toàn bộ 01_MASTER, 04_RECOVERY_DRAFT, 06_VC_NB, 10_LICENSE_CENTER. 11 file nguồn chung khớp blob SHA với FSC commit 203ea17ff50e43312d45e9d649f4e8a1c0915dd8; 4 phụ lục VC_NB kiểm đọc lại nội dung. Inventory evidence/SOURCE_TREE_SNAPSHOTS.json gồm 643 tracked file tại main 8e5339ed0a2e30d87811e92b44e6aa4b5f61a928, không phải audit nội dung hoặc test. Production 1.12.0, không PR mở tại checkpoint; refresh remote. Target 1.13.0 chỉ đề xuất, không tự tăng version.
