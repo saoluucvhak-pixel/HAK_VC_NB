@@ -1,0 +1,20 @@
+# HAK DATA OWNERSHIP — hướng dẫn thực thi V1.0
+Bổ sung Group Master V3.3 (CompanyContext, trusted authorization, default deny), không thay Master, schema hoặc quyền nghiệp vụ. Áp dụng cả 7 app theo kiến trúc thực tế; riêng XH giữ ngoại lệ B1 đã duyệt.
+
+## 1. Phân loại và inventory bắt buộc
+Không bắt buộc mọi bảng có company_id. Kiểm kê 100% bảng, collection, view, file, cache, draft, index, report và dữ liệu dẫn xuất. Mỗi đối tượng có đúng chính sách phạm vi đã xác minh:
+- OWNER_DIRECT: owner qua khóa công ty được trusted layer xác minh.
+- OWNER_INHERITED: owner qua chuỗi cha–con/FK hoặc binding kho vật lý đã xác minh. Với kho tách riêng, context + databaseId + MST + canonical path xác minh trước mở DB là căn cứ owner cấp kho, không cần thêm company_id từng bảng. Với shared store B1 không dùng binding cấp kho để cấp quyền mọi dòng.
+- SHARED_REFERENCE: chỉ danh mục thực sự dùng chung có căn cứ nghiệp vụ và phê duyệt, tách quyền đọc/sửa; thiếu company_id không phải bằng chứng.
+- SYSTEM_INTERNAL: metadata hệ thống chỉ endpoint trusted có quyền hẹp, không cấp toàn kho cho admin công ty hoặc Install Admin.
+- OWNER_UNKNOWN: chưa đủ bằng chứng; mặc định từ chối truy cập nghiệp vụ, kể cả admin công ty. Giữ nguyên dữ liệu, kiểm kê và đưa vào quy trình xác minh riêng; không tự gán, xóa, chuyển công ty hoặc làm mất lịch sử.
+
+## 2. Enforcement
+Trusted layer tự lấy immutable CompanyContext/session, không tin owner/company_id/MST/role do renderer khai. Kiểm cả read/list/search/count/aggregate/join/report/export/print/import/create/update/delete/bulk/backup/restore/cache/background task; không raw SQL hoặc API toàn kho cho renderer. Owner và permission là hai điều kiện độc lập, đều phải đạt. Truy vấn theo ID, FK, parent và child phải xác minh cùng owner; orphan, chain mơ hồ, cycle, parent/child khác owner, null hoặc binding lỗi thì deny có mã lỗi/audit đã lọc. Không tiết lộ sự tồn tại hoặc tổng số dữ liệu công ty khác. Không lấy MST đối tác làm MST chủ hồ sơ. Khi create/import, owner lấy từ context đã xác thực và parent hợp lệ; không nhận owner tự khai. Update/reparent/bulk phải kiểm cả trước/sau trong cùng transaction, tránh TOCTOU, rollback nếu sai. Không tự chuyển owner. Recheck context sau await; chặn callback/session cũ khi đổi công ty. Shared-reference có allowlist và quyền riêng; không biến bảng không rõ owner thành shared. Backup/restore kiểm scope, product/MST/databaseId/manifest/hash, không xuất toàn kho cho admin công ty; backup quản trị toàn hệ thống nếu đã được phê duyệt phải là luồng riêng và không cấp quyền nghiệp vụ.
+
+## 3. Migration
+Khảo sát schema/foreign keys và quan hệ logic trước thay đổi. Bảng lịch sử chưa rõ owner: lập danh sách đếm/hash, nguồn gốc, lý do, đề xuất xác minh; không tự suy diễn owner theo tên/MST đối tác hoặc công ty đang đăng nhập. Chỉ thay schema/binding khi có căn cứ, migration idempotent, snapshot, journal, rollback và đối chiếu golden. Không ép thêm company_id đại trà. Không coi B1 là cô lập vật lý. Trường hợp shared-reference/ownership mâu thuẫn nghiệp vụ chưa duyệt ghi BLOCKED riêng; tiếp tục phần đã xác định.
+
+## 4. Hồ sơ và kiểm thử
+Duy trì HAK_DATA_OWNERSHIP_MATRIX.md và HAK_DATA_OWNERSHIP_MANIFEST.json hoặc tài liệu tương đương có đầy đủ trường: object/table, PK/FK, classification, ownerResolver/chain, binding source, read/write permissions, entrypoints, exception approval, migration, test IDs, status, SHA/evidence. Không tạo hồ sơ trùng. Inventory phải đối chiếu schema runtime và toàn bộ đường gọi, không chỉ danh sách bảng thủ công.
+G1/G2 test bắt buộc: direct/inherited đúng owner; cùng ID khác công ty; direct ID lookup; orphan/null/cycle/parent mismatch; forged owner/role; reparent/bulk/import sai; shared-reference read/write; system/unknown deny; join/count/report/export không rò; backup/restore scope; async race và A→B→C→A thật; kho tách vật lý sai binding không mở. Test theo kiến trúc và giải trình N/A. Golden trước/sau, exact SHA, lệnh, OS, fixture, expected/actual/log. Không PASS dựa trên UI filter/mock/CI cũ. Không tự đổi Product ID/key/HAK V4/phiên bản/quyền/công thức; HAKR1 production BLOCKED; không merge/release khi thiếu gate hoặc phê duyệt.
