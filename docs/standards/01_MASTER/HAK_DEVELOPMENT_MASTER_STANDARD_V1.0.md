@@ -1,0 +1,31 @@
+# HAK DEVELOPMENT MASTER STANDARD V1.0
+
+Ban hành 01/12/2026 — quy chuẩn triển khai cho Coding Agent và lập trình viên. Dùng cùng Group V3.3, License V1.1. Không thay thế yêu cầu nghiệp vụ hoặc bảo mật.
+
+## 1. Quyền hạn và phạm vi
+- Mỗi nhiệm vụ xác định repo, base branch/SHA, target version, phạm vi, quyền write/push/PR/merge/release riêng. Mặc định chỉ khảo sát và build/test an toàn; không tự cấp quyền. Không đụng working tree chưa commit, repo ngoài phạm vi, production hay secret. Nếu được phép commit/push, dùng nhánh riêng; PR draft trong khi chưa đủ gate. Không force-push hoặc rewrite lịch sử không được phép.
+- Agent chủ động quyết định các việc đã được quy định và triển khai trong quyền hạn; không hỏi lại chi tiết đã có. Nếu blocker thực sự (protocol, thiếu quyền, dữ liệu, môi trường, thay đổi nghiệp vụ), ghi rõ phần bị chặn, tác động, phương án, tiếp tục phần độc lập. Không giả lập thao tác hoặc cam kết nền không có công cụ.
+
+## 2. Checkpoint và bằng chứng
+- Tạo/cập nhật HAK_IMPLEMENTATION_MANIFEST.md hoặc JSON, HAK_CONFORMANCE_REPORT.md, HAK_PROGRESS.md, DATABASE_MIGRATION.md, USER_GUIDE.md, CHANGELOG.md và tài liệu license phù hợp. Tái sử dụng file hiện có. Không lưu dữ liệu thật, khóa, token, mật khẩu, log nhạy cảm.
+- HAK_PROGRESS.md gồm mục tiêu, branch/base/head SHA đã xác minh, PR, phạm vi quyền, bảng yêu cầu và test, baseline, lỗi còn mở, CI run ID/SHA, artifact, quyết định kiến trúc, bước tiếp theo có thể thực hiện. Khi tiếp tục, đọc checkpoint và kiểm tra trạng thái remote/working tree; không đoán, không làm lại phần đã đạt. Nếu không có quyền ghi checkpoint vào repo, bàn giao bản ngoài với SHA.
+- Trạng thái yêu cầu: NOT_STARTED, IMPLEMENTED, PARTIAL, BLOCKED, FAIL, PASS, N/A, DEFERRED. PASS chỉ có lệnh/fixture/expected/actual/môi trường/SHA/log hoặc artifact thật; N/A phải có lý do và bằng chứng; DEFERRED chỉ cho phạm vi được phê duyệt, không dùng để bỏ P0/P1. Không báo số commit là độ hoàn thành.
+
+## 3. Trình tự thực thi
+1. Khảo sát stack, entrypoints, schema, data roots, auth, license, helper, installer, scripts, workflow, test coverage; xác minh Product ID/app ID thật. Điền manifest, ma trận yêu cầu, phân loại rủi ro.
+2. Baseline test trước thay đổi; ghi lỗi sẵn có và chứng cứ, không tự coi baseline lỗi là chấp nhận. Sao lưu fixture, không chạy migration trên production.
+3. Triển khai theo dependency: context/registry/lock/journal → auth/permissions → license/clock → DB/backup/migration → Launcher/lifecycle → nghiệp vụ/UI → installer/acceptance. Giữ kiến trúc và mô hình nghiệp vụ bản địa; adapter chung theo semantics. Ưu tiên sửa root cause, tránh duplicate hệ thống.
+4. Mỗi nhóm thay đổi có regression test, negative test, fault injection nếu liên quan transaction; chạy syntax/lint/unit và integration phù hợp trước commit. Review diff, bảo mật, secret, data loss, compatibility. Commit có nội dung rõ; push theo quyền. Không thay test cũ để che lỗi; nếu expectation đổi theo chuẩn, giữ invariant cũ, giải thích thay đổi.
+5. Full CI theo SHA ổn định; gom commit có logic trước full run, không spam push/cancel. Chạy test trọng điểm trước; full matrix theo nền tảng thực. Tách job quality/unit/security, focused E2E, full E2E, installer/upgrade và production artifact. Có timeout từng test và job, báo cáo từng suite, upload log/artifact cả khi lỗi; không dùng continue-on-error cho gate bắt buộc. Không cắt suite chỉ để xanh. Runner/hạ tầng lỗi phân biệt code failure; retry có lý do và ghi ID.
+6. Đọc kết quả thật; CI pending/in_progress/cancelled/skipped không phải PASS. Kiểm tra workflow/required checks trên exact head SHA; không dùng CI SHA cũ để nghiệm thu. Khi log chưa có, báo không truy cập được, không đoán. Khi CI chạy lâu, làm phần độc lập ngoài SHA đang kiểm thử hoặc chờ bằng công cụ hỗ trợ; không khẳng định làm nền nếu không có quyền/công cụ.
+
+## 4. Gate bắt buộc
+- G0: manifest và baseline đầy đủ; phạm vi/approvals rõ; mapping TC/LC và yêu cầu repo.
+- G1: unit/integration security, permission, context, data integrity, crypto compatibility, negative test, concurrency/fault injection đạt.
+- G2: E2E app thật ≥3 công ty, role, switch/relaunch, backup/restore, expiry/renew/recovery theo policy; test dữ liệu và mẫu in nghiệp vụ không hồi quy. Mock không thay E2E. CapPhep ↔ app dùng test key; recovery thiếu protocol là BLOCKED.
+- G3: bộ cài production liền trước → candidate trên môi trường sạch và các bản nguồn còn hỗ trợ; kiểm tra install/update/repair/uninstall/reinstall theo policy, dữ liệu và license giữ đúng. QA và production phân tách; scan artifact, không bypass trong production; không ký/phát hành nếu chưa được phép.
+- G4: full CI xanh đúng SHA, không còn P0/P1 áp dụng chưa đạt, không có lỗi bảo mật/dữ liệu nghiêm trọng, tài liệu rollback và acceptance đầy đủ. N/A có lý do; không coi skip là PASS.
+- G5: merge chỉ nếu được chủ repo cấp quyền rõ ràng, G0–G4 đạt, branch bảo vệ/required reviews/checks đáp ứng. Kiểm tra merge base mới và chạy lại nếu SHA thay đổi theo policy; xác minh main sau merge. Release/tag/sign/publish là quyền riêng, không suy ra từ quyền merge. Không tự sửa branch protection để vượt gate.
+
+## 5. Bàn giao
+Báo cáo tiếng Việt: SHA/PR, những gì thực sự sửa, test đã chạy và kết quả, dữ liệu/crypto bất biến, blocker, rollback, bước tiếp theo. DONE chỉ khi gate áp dụng đều đạt; nếu chưa thì PARTIAL/BLOCKED. Không gọi release-ready nếu thiếu test installer hoặc recovery bắt buộc. Sử dụng Checklist và Manifest Template đi kèm.
