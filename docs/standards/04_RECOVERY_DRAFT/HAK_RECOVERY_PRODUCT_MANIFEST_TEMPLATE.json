@@ -1,0 +1,22 @@
+{
+  "status": "DRAFT",
+  "protocolApproved": false,
+  "productId": null,
+  "appId": null,
+  "repo": null,
+  "sha": null,
+  "issuerFingerprint": null,
+  "bindingPolicy": null,
+  "capabilities": {
+    "companyAdmin": null,
+    "installAdmin": null,
+    "osAuth": null
+  },
+  "wireSpec": null,
+  "clockPolicy": null,
+  "kdf": null,
+  "journal": null,
+  "goldenVectors": [],
+  "evidence": [],
+  "notes": "null = unverified; no secrets or production licenses"
+}
