@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "NOT_STARTED",
+  "repository": {
+    "url": null,
+    "baseBranch": null,
+    "baseSha": null,
+    "workBranch": null,
+    "headSha": null,
+    "pullRequest": null,
+    "sourceVersion": null,
+    "targetVersion": null
+  },
+  "permissions": {
+    "commit": false,
+    "push": false,
+    "pullRequest": false,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": null,
+    "productId": null,
+    "appId": null,
+    "userData": null,
+    "databaseIdStrategy": null
+  },
+  "runtime": {
+    "stack": null,
+    "versions": {},
+    "platforms": [],
+    "nativeHelpers": []
+  },
+  "storage": {
+    "dataRoots": [],
+    "dbEngine": null,
+    "schemaVersions": [],
+    "registry": null,
+    "accountStore": null,
+    "audit": null,
+    "backup": [],
+    "cacheTempDrafts": [],
+    "browserStorage": [],
+    "integrationTokenStores": [],
+    "canonicalPathPolicy": null,
+    "lockPolicy": null
+  },
+  "license": {
+    "protocol": null,
+    "issuerPublicFingerprint": null,
+    "bindingPolicy": null,
+    "clockPolicy": null,
+    "capabilities": {
+      "activation": null,
+      "renewal": null,
+      "recoveryCompany": null,
+      "recoveryInstall": null
+    },
+    "lockedFields": [],
+    "expiryPolicy": null,
+    "goldenFixtures": []
+  },
+  "auth": {
+    "installAdmin": null,
+    "roles": [],
+    "kdf": null,
+    "lockout": null,
+    "stepUp": null,
+    "endpointPermissions": []
+  },
+  "migration": {
+    "supportedSources": [],
+    "previousProductionInstaller": null,
+    "journal": null,
+    "rollback": null
+  },
+  "build": {
+    "commands": {},
+    "installer": null,
+    "ciWorkflows": [],
+    "qaProductionSeparation": null
+  },
+  "business": {
+    "invariants": [],
+    "reports": [],
+    "integrations": [],
+    "appSpecificTests": []
+  },
+  "evidence": {
+    "baseline": [],
+    "requirements": [],
+    "tests": [],
+    "ciRuns": [],
+    "artifacts": []
+  },
+  "progress": {
+    "blockers": [],
+    "decisions": [],
+    "nextAction": null
+  },
+  "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
+}
