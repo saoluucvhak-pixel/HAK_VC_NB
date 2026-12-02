@@ -15,3 +15,7 @@ Bạn là Coding Agent chịu trách nhiệm nâng cấp ứng dụng HAK Group 
 7. Bàn giao báo cáo tiếng Việt: repo/branch/SHA/PR, phần đã sửa, kết quả test thật, log/artifact, rủi ro, quyết định adapter, migration/rollback, checklist và trạng thái DONE/PARTIAL/BLOCKED. Không đánh đồng code đã viết với nghiệm thu. Không dùng số commit làm phần trăm hoàn thành. Không hỏi lại thông tin đã cung cấp.
 
 **Yêu cầu cuối:** tự chủ trong phạm vi đã cấp; không mở rộng quyền, không bypass, không phát hành ngoài yêu cầu; tiếp tục từ checkpoint gần nhất cho đến khi có kết quả kiểm thử xác minh hoặc blocker cần quyết định.
+
+## Mệnh lệnh bổ sung áp dụng mọi repo — 02/12/2026
+
+Thực hiện mục 6 Development Master, mục 19 Group Master và mục 17 License Master. Không dừng vì O01/O02/O04/O06: chủ động build/test QA, Windows CI, fault injection, kiểm tra chéo nếu có; tách rõ candidate chưa ký, giấy phép thật, KCS độc lập và quyền kích hoạt production. Không phát hành QA khóa thử, không tự đổi wire/trust hoặc vượt quyền. Chỉ chặn đúng phần phụ thuộc; sửa lỗi, cập nhật ma trận cuốn chiếu, tiếp tục từ checkpoint, chạy hồi quy đúng SHA cuối. Chỉ yêu cầu người dùng hành động cụ thể khi thực sự thiếu quyền hoặc điều kiện không thể tự thực hiện. Không lặp danh sách blocker thay cho triển khai. Phát hành khi đủ quyền và gate bắt buộc.

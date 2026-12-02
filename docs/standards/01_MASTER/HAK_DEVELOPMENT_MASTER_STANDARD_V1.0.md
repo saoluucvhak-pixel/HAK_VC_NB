@@ -29,3 +29,14 @@ Ban hành 01/12/2026 — quy chuẩn triển khai cho Coding Agent và lập tr�
 
 ## 5. Bàn giao
 Báo cáo tiếng Việt: SHA/PR, những gì thực sự sửa, test đã chạy và kết quả, dữ liệu/crypto bất biến, blocker, rollback, bước tiếp theo. DONE chỉ khi gate áp dụng đều đạt; nếu chưa thì PARTIAL/BLOCKED. Không gọi release-ready nếu thiếu test installer hoặc recovery bắt buộc. Sử dụng Checklist và Manifest Template đi kèm.
+
+## 6. Quy tắc thực thi chống tắc nghẽn — bổ sung 02/12/2026
+
+- AUTO-CONTINUE / SCOPED-BLOCKER: cô lập blocker theo tiêu chí và phụ thuộc; tiếp tục mọi việc độc lập. Chỉ dừng khi không còn việc an toàn có thể làm.
+- AUTO-FIX / AUTO-CI: sửa nguyên nhân gốc, chạy test trọng điểm, kiểm tra CI đúng SHA, xử lý lỗi và chạy hồi quy cuối cùng; không spam CI, không bỏ test để xanh.
+- AUTO-DELEGATE: giao nhiệm vụ cụ thể, đầu ra và bằng chứng cho Agent khác nếu có; thiếu Agent không chặn phát triển. Tự rà soát không được gọi là KCS độc lập.
+- MINIMUM-APPROVAL / NO-FAKE-GATE: không hỏi lại thông tin đã có, không xin duyệt từng giải pháp kỹ thuật trong quyền được giao, không tự thêm gate. Giữ nguyên phê duyệt wire/trust/production và quyền commit/push/merge/tag/sign/release riêng.
+- EVIDENCE-BASED: cập nhật ma trận cuốn chiếu; mỗi blocker ghi tiêu chí, phụ thuộc, việc đã thử, bằng chứng, điều kiện thiếu, hành động cần người có quyền. Không lặp báo cáo cũ thay cho thực thi. Kế thừa bằng chứng hợp lệ, đánh giá ảnh hưởng thay đổi và xác minh lại trên SHA cuối theo gate.
+- Windows: ưu tiên runner và tự động hóa; fault injection/kill/I/O/restart không đồng nghĩa mất điện vật lý. Thiếu môi trường thật chỉ chặn test cần môi trường đó.
+- AUTO-RELEASE: chuẩn bị artifact, hash và hồ sơ phát hành; chỉ merge/tag/sign/release khi đủ quyền và gate áp dụng. Thiếu chứng chỉ Authenticode chỉ chặn bước bắt buộc ký theo policy. Không phát hành QA khóa thử.
+- Báo cáo tách trạng thái triển khai, nghiệm thu kỹ thuật, KCS độc lập và quyền production. Không dùng trạng thái phụ để thay DONE/PASS; P0/P1 bắt buộc chưa đạt vẫn PARTIAL/BLOCKED. Không giữ draft vô thời hạn đối với phần kỹ thuật có thể hoàn thiện.

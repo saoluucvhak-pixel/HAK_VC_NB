@@ -461,3 +461,15 @@ Nguồn bài học: triển khai thử HAK_APP_FSC V3.9.0, PR #119, cùng các y
 ## Lịch sử cập nhật V3.3
 
 Giữ nội dung nghiệp vụ và các test kế thừa; bổ sung TC-57–TC-72 và quy chuẩn triển khai V1.0. Ban hành chuẩn không đồng nghĩa phê duyệt giao thức mới hoặc xác nhận FSC đã đạt. Phụ lục C là lịch sử quyết định; các yêu cầu trong phần chính được dùng làm chuẩn triển khai, nhưng các thay đổi protocol/trust/production vẫn cần quyết định riêng.
+
+## 19. Điều phối không tắc nghẽn — bổ sung 02/12/2026
+
+Áp dụng chung cho mọi repo HAK. BLOCKED chỉ chặn tiêu chí, thao tác hoặc gate phụ thuộc trực tiếp, không đình chỉ các nhóm việc độc lập. Agent tự sửa lỗi, kiểm thử, cập nhật bằng chứng và tiếp tục trong quyền đã cấp. Không tự tạo cổng duyệt mới. Các điều kiện bảo mật, quyền production và Definition of Done vẫn giữ nguyên.
+
+- O01: kiểm thử issuer/verifier và nâng cấp bằng fixture, khóa thử hợp lệ; chuẩn bị riêng candidate production ghim public key chính thức đã xác minh. Thiếu giấy phép thật hoặc bộ cài nguồn thật chỉ chặn test tương ứng; không coi build ghim khóa thử là production được phép phân phối.
+- O02: dùng Windows Runner để kiểm thử cài đặt, nâng cấp, gỡ cài đặt, dữ liệu và UI có thể tự động hóa. Chỉ yêu cầu thao tác thủ công khi có tiêu chí thực sự không thể tự động hóa.
+- O04: hoàn thành phần recovery đã được phép và thử nghiệm cách ly; giao thức/trust chưa duyệt chỉ thiết kế hoặc thử trong phạm vi QA đã được phép. Không bật recovery production hoặc thay đổi wire/trust trái quyền.
+- O06: ưu tiên KCS độc lập nếu có. Nếu thiếu, thực hiện tự rà soát và hồi quy bổ sung, ghi rõ chưa KCS độc lập; chỉ chặn gate thực sự yêu cầu KCS độc lập.
+- Authenticode: chỉ bắt buộc nếu policy phân phối, nền tảng hoặc yêu cầu repo quy định. Thiếu chứng chỉ vẫn build/test candidate chưa ký và ghi SHA-256, không coi hash là chữ ký hoặc cho phép phát hành trái policy.
+- Kiểm thử mất điện: fault injection, kill tiến trình, lỗi I/O và restart tại từng pha journal/cutover; ghi riêng bằng chứng mô phỏng và kiểm thử vật lý, không thay thế tiêu chí vật lý bắt buộc.
+- Bản draft: hoàn thiện và kiểm thử đến mức có thể, chỉ giữ chặn đúng bước phê duyệt/phát hành còn thiếu. Phân biệt hoàn thành triển khai, nghiệm thu kỹ thuật, KCS độc lập và quyền phát hành; không đánh đồng với DONE.

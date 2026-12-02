@@ -1,5 +1,5 @@
 # HAK GROUP — ĐIỂM VÀO THỰC THI HỢP NHẤT V3.3
-Revision tài liệu 02/12/2026. Không phải phiên bản ứng dụng mới; không sửa nội dung Master gốc. Đọc tài liệu này trước mọi prompt cũ. Đây là hướng dẫn diễn giải thực thi trong phạm vi đã giao, không cấp quyền release/merge/production mới.
+Revision tài liệu 02/12/2026. Không phải phiên bản ứng dụng mới; Master gốc đã có revision bổ sung chống tắc nghẽn ngày 02/12/2026. Đọc tài liệu này trước mọi prompt cũ. Đây là hướng dẫn diễn giải thực thi trong phạm vi đã giao, không cấp quyền release/merge/production mới.
 
 ## 1. Thứ tự và nguồn áp dụng
 Master gốc 01_MASTER (6 file), phụ lục đúng app, 04_RECOVERY_DRAFT (4 file), License Center RC1 (10_LICENSE_CENTER), evidence và README vẫn là nguồn truy vết. Áp dụng bổ sung 11_ACCEPTANCE_EXECUTION: BLOCKER_RESOLUTION, PRODUCTION_UPGRADE_PROTOCOL, WINDOWS_MANUAL_ACCEPTANCE, E2E_MULTI_COMPANY_STANDARD, TASK_DRAIN_STANDARD, DATA_OWNERSHIP_STANDARD, RECOVERY_MIGRATION_STANDARD, INDEPENDENT_REVIEW_STANDARD, OWNER_APPROVAL_CHECKLIST, O04_RECOVERY_IMPLEMENTATION_DIRECTIVE và APP_EXECUTION_HANDOFF nếu có. Không lấy prompt lịch sử làm lý do chờ toàn bộ dự án. Trong phạm vi cách thực thi, chỉ đạo hợp nhất này và O04 chi phối cách đọc các câu cũ "chờ phê duyệt rồi mới tích hợp"; không sửa chuẩn bảo mật/ngoại lệ nghiệp vụ. Nếu mâu thuẫn thực sự với Master hoặc quyết định chủ sở hữu, ghi rõ và trình đúng phần đó, không tự hạ chuẩn.
@@ -21,3 +21,6 @@ Một backlog/HAK_PROGRESS, implementation manifest, conformance/matrix, evidenc
 
 ## 7. Mệnh lệnh
 Đọc prompt hợp nhất riêng app và phụ lục; chọn phần thiếu có dependency đã sẵn sàng, sửa tích hợp thật, chạy test, commit và cập nhật checkpoint. Tiếp tục phần độc lập. Không tạo thêm prompt thay cho thực thi. Đọc Issue giao việc để nhận quyết định mới nhất, không checkout nhánh tài liệu đè code.
+
+## 8. Revision chống tắc nghẽn 02/12/2026
+Đọc cùng mục 19 Group, mục 17 License, mục 6 Development đã cập nhật trong 01_MASTER. Thiếu O01/O02/O04/O06 chỉ chặn thao tác/gate phụ thuộc; tiếp tục toàn bộ công việc độc lập. Authenticode chỉ bắt buộc khi policy áp dụng yêu cầu. QA khóa thử, candidate production, xác minh giấy phép thật, kiểm thử mất điện vật lý, KCS độc lập và quyền phát hành phải ghi riêng; không thay thế bằng chứng bắt buộc. O04 development/QA theo chỉ đạo được cấp; production OFF cho tới đủ điều kiện và quyền. Hoàn thiện draft tới mức có thể, không xin duyệt từng quyết định kỹ thuật đã được giao quyền. Không tạo gate mới, không báo PASS giả.

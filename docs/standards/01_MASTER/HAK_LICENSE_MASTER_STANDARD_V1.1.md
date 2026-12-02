@@ -165,3 +165,7 @@ Giữ offline và V4; MST làm định danh; 90 ngày mặc định; 5 phút t�
 | LC-46 | Renewal thất bại ở từng pha ghi license/metadata | Giữ license cũ, DB và pending nhất quán |
 | LC-47 | Issuer và verifier khác phiên bản | Golden V4 vẫn đạt; capability không hỗ trợ bị chặn |
 | LC-48 | Thiếu/khôi phục clock trên máy đã kích hoạt | Fail closed theo policy; không giả vờ chống snapshot toàn máy tuyệt đối |
+
+## 17. Tách kiểm thử cấp phép khỏi phê duyệt production — bổ sung 02/12/2026
+
+Agent chủ động kiểm thử CapPhep/issuer/verifier bằng khóa thử và fixture hợp lệ; hoàn thiện các luồng cấp, gia hạn, phục hồi đã được phép, kiểm tra tương thích ngược và chống replay. Không yêu cầu khóa bí mật thật trong repo hoặc CI. QA ghim khóa thử phải tách biệt và không phân phối như production. Candidate production chỉ dùng trust/public key chính thức đã xác minh; thiếu giấy phép thật chỉ chặn nghiệm thu tương ứng. Không tự đổi wire, trust, Product ID hoặc kích hoạt HAKR1/HAKRA1 production nếu chưa được duyệt. Tiếp tục các việc độc lập trong khi chờ quyết định. HTML quản trị draft phải được sửa lỗi, kiểm thử và chuẩn bị bàn giao; giữ giới hạn phát hành hiện hành. Authenticode chỉ là gate nếu policy áp dụng yêu cầu; ghi rõ candidate chưa ký và SHA-256, không coi hash là chữ ký. Không hạ yêu cầu LC hoặc khai PASS thiếu bằng chứng.

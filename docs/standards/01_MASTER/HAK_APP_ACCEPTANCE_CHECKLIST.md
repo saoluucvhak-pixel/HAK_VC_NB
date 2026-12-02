@@ -158,3 +158,7 @@ ID; commit SHA; môi trường OS/runtime; lệnh; fixture ID không nhạy cả
 ## Kết luận
 
 Chọn DONE / PARTIAL / BLOCKED sau kiểm tra tất cả gate. G5 chỉ áp dụng nếu có quyền merge; quyền release/tag/sign độc lập. Không phát hành tự động. Liệt kê blocker và rủi ro, người/phạm vi cần quyết định, rollback và bước tiếp theo.
+
+## Quy tắc xử lý blocker — bổ sung 02/12/2026
+
+Áp dụng mục 6 Development Master, mục 19 Group Master và mục 17 License Master. Với mỗi BLOCKED ghi phạm vi/gate phụ thuộc, việc đã thử, bằng chứng, điều kiện còn thiếu và hành động cần thiết; tiếp tục tiêu chí độc lập. Ghi riêng kết quả QA khóa thử, candidate production, giấy phép thật, Windows tự động/thủ công, fault injection/mất điện vật lý, tự rà soát/KCS độc lập, Authenticode (nếu policy yêu cầu), quyền kích hoạt và phát hành. Không chuyển thiếu bằng chứng thành PASS/N/A; giữ nguyên gate bắt buộc. Cập nhật ma trận cuốn chiếu và kiểm tra lại SHA cuối.
