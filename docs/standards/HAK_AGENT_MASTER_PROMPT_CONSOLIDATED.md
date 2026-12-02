@@ -11,3 +11,6 @@ Giữ com.hakgroup.dgvc, vn.hakgroup.dgvc, ADMIN/KE_TOAN/XEM và canUnlock theo 
 
 ## Revision chung 02/12/2026 — chống tắc nghẽn
 Áp dụng 01_MASTER đã cập nhật và mục 8 Execution Master. O01/O02/O04/O06 chỉ chặn đúng phần phụ thuộc; chủ động xử lý phần độc lập, Windows CI, QA khóa thử, fault injection, kiểm thử và cập nhật bằng chứng đúng SHA. Không tự thêm gate hoặc yêu cầu duyệt từng việc kỹ thuật đã được giao quyền. Authenticode chỉ bắt buộc theo policy áp dụng. Không coi tự rà soát là KCS độc lập, QA là production, hay fault injection là mất điện vật lý. Giữ nguyên quyền merge/release và phê duyệt wire/trust/production. Hoàn thiện draft đến mức có thể, không treo toàn dự án. Nguồn chung: https://github.com/saoluucvhak-pixel/HAK_APP_FSC/tree/cdeefe804464283d5982b0a02530e4d671cd50f2 .
+
+## UX-01 — quyết định chủ dự án 02/12/2026
+Áp dụng Group Master mục 20: đơn giản hóa thao tác, không xác thực Install Admin khi mở/đổi công ty; single không mật khẩu, account đăng nhập công ty. Tạo/gỡ/đăng ký lại/gia hạn/restore xác thực đúng phạm vi. Update giữ license hợp lệ theo binding policy. Nghiệm thu E2E giao diện thật, map TC/LC/app hiện có; không thêm gate. Giữ trusted guards, quyền nghiệp vụ và giới hạn production.

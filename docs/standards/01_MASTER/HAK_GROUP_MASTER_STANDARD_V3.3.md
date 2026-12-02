@@ -473,3 +473,24 @@ Giữ nội dung nghiệp vụ và các test kế thừa; bổ sung TC-57–TC-7
 - Authenticode: chỉ bắt buộc nếu policy phân phối, nền tảng hoặc yêu cầu repo quy định. Thiếu chứng chỉ vẫn build/test candidate chưa ký và ghi SHA-256, không coi hash là chữ ký hoặc cho phép phát hành trái policy.
 - Kiểm thử mất điện: fault injection, kill tiến trình, lỗi I/O và restart tại từng pha journal/cutover; ghi riêng bằng chứng mô phỏng và kiểm thử vật lý, không thay thế tiêu chí vật lý bắt buộc.
 - Bản draft: hoàn thiện và kiểm thử đến mức có thể, chỉ giữ chặn đúng bước phê duyệt/phát hành còn thiếu. Phân biệt hoàn thành triển khai, nghiệm thu kỹ thuật, KCS độc lập và quyền phát hành; không đánh đồng với DONE.
+
+## 20. UX-01 — Quyết định chủ dự án 02/12/2026: đơn giản hóa thao tác người dùng
+
+Áp dụng chung 7 app, làm rõ mục 06–08, 10–14. Không cần duyệt lại quyết định UX này; không hạ bảo mật hoặc thay quyền production.
+
+| Thao tác | Xác thực |
+|---|---|
+| Mở phần mềm, xem Launcher, chọn công ty | Không; chỉ metadata tối thiểu |
+| Mở công ty một người (single/direct đã duyệt) | Không nhập mật khẩu; vẫn kiểm license/binding/clock/dữ liệu |
+| Mở công ty chế độ tài khoản | Đăng nhập công ty |
+| Đổi công ty đã đăng ký | Không xác thực Install Admin; đăng nhập công ty đích nếu account |
+| Tạo công ty | Install Admin; xác minh license trước commit |
+| Gỡ/đăng ký lại | Install Admin và admin hồ sơ hoặc quyền single/recovery theo chuẩn; giữ dữ liệu |
+| Gia hạn | Admin hồ sơ step-up hoặc Install Admin trong single theo policy |
+| Nâng cấp/sửa chữa thông thường | Giữ install ID/license hợp lệ theo binding policy; không cấp lại chỉ vì đổi version |
+| Restore | Admin hồ sơ step-up hoặc Install Admin trong single; xác minh nguồn/phạm vi |
+| Quên mật khẩu | CapPhep đúng scope/capability được duyệt; HAKR1 QA ngay, production giữ giới hạn |
+
+Cài lần đầu: Setup → thiết lập Install Admin một lần bằng credential riêng hoặc xác thực OS đáng tin đã duyệt → HAK4/HAKA4/.haksetup → chọn thư mục data/backup → single/account → commit → mở công ty. Không bắt xác thực Windows bổ sung nếu credential riêng đạt chuẩn. Không tự cấp quyền từ SID/tên Windows. Bootstrap legacy theo mục 08. Mở bình thường qua Launcher, chọn sẵn mặc định/gần nhất nhưng không tự mở. Tạo công ty lấy tên/MST/trường khóa từ license xác minh, kiểm trùng kể cả tombstone; commit registry cuối. Đổi công ty: Lưu/Bỏ/Hủy chỉ khi có nội dung chưa lưu; drain, flush/close, revoke, relaunch về Launcher tự động; không ép thoát. Registry/databaseId/journal/lock/cache/token là xử lý nội bộ, không bắt người dùng thao tác. Không fallback DB trắng/legacy khi context sai, không tự gán MST. Giữ ownership, backup, trusted authorization, quyền nghiệp vụ riêng và ngoại lệ B1 XUATHANG.
+
+Nghiệm thu E2E giao diện thật: tạo A/B/C qua license thử, single/account, đổi A→B→C→A có bản nháp/tác vụ, sai quyền, gia hạn, gỡ/đăng ký lại, upgrade tương tác và silent từ production liền trước. Kiểm không prompt thừa và không mất guard; map bằng chứng TC/LC/app hiện có, không thêm gate hay đếm trùng. Test tạo sẵn registry/argv không đủ E2E giao diện. Không thay wire/trust/production/release; tiếp tục phần độc lập theo mục 19.
