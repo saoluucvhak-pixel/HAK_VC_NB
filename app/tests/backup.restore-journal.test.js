@@ -46,3 +46,18 @@ for (const kind of storageKinds()) {
     context.close();
   });
 }
+
+test('journal có nội dung trước restore bị hỏng: dừng trước khi thay dữ liệu', (t) => {
+  const { beginRestore, recoverRestore } = require('../main/repo/RestoreJournal');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-restore-corrupt-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  createStorage(root, { installCode: 'DH', unitCode: 'DH' }, 'json');
+  const store = newStore(root, {}, 'json').open();
+  try { beginRestore(root, store, []); } finally { store.close(); }
+  const pending = path.join(root, '.dgvc-restore-journal');
+  fs.appendFileSync(path.join(pending, 'previous', 'manifest.json'), '\nmutated');
+  const current = fs.readFileSync(path.join(root, 'manifest.json'));
+  assert.throws(() => recoverRestore(root, 'json', { ownRestore: true }), { code: 'INTEGRITY_ERROR' });
+  assert.deepEqual(fs.readFileSync(path.join(root, 'manifest.json')), current);
+  assert.ok(fs.existsSync(path.join(pending, 'pending.json')));
+});

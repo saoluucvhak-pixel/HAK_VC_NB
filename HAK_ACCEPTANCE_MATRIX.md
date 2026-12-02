@@ -44,7 +44,7 @@
 | TC-27 | Build NSIS -WX | Không lỗi/cảnh báo nếu dùng NSIS | NOT_RUN | — |
 | TC-28 | Silent install/argv/log | Không lộ credential, không bypass setup | NOT_RUN | — |
 | TC-29 | Regression nghiệp vụ | Baseline và test mới đạt; tổng số liệu khớp | PARTIAL | Golden JSON và SQLite; cần đủ fixture và evidence SHA cuối. |
-| TC-30 | Windows sạch: new/update/uninstall/reinstall | Dữ liệu giữ, license theo policy | NOT_RUN | — |
+| TC-30 | Windows sạch: new/update/uninstall/reinstall | Dữ liệu giữ, license theo policy | PARTIAL | Windows đã thêm kiểm cài lại. Chờ log đúng SHA và nâng cấp với giấy phép production. |
 | TC-31 | Launcher chưa auth, entry thao tác license | Từ chối mutation | NOT_RUN | — |
 | TC-32 | Single và chuyển account mode | Step-up; không có đường bypass | NOT_RUN | — |
 | TC-33 | Reset mật khẩu A bằng recovery B | Từ chối; không đổi mode | NOT_RUN | — |
@@ -79,7 +79,7 @@
 | TC-62 | Backup thành công, lỗi, hàng đợi nhiều tác vụ | Tuần tự; chỉ tail hiện tại xóa busy; thử lại và đổi công ty được | NOT_RUN | — |
 | TC-63 | Crash trong migration account và lockout | Không clone credential; không tự reset; replay an toàn | NOT_RUN | — |
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | Cùng khóa hoặc từ chối; check-only không mutate | NOT_RUN | — |
-| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | NOT_RUN | — |
+| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | Electron cục bộ ĐH→HAKQN→HAK→ĐH xác nhận tiến trình, kho, tài khoản, token; còn roles, draft và backup. |
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | PARTIAL | Đã thêm smoke bộ cài thật. Dữ liệu production đã cấp phép cần issuer. |
 | TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | NOT_RUN | — |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | NOT_RUN | — |
@@ -203,7 +203,7 @@
 | RC-20 | HAKA4 thông thường dùng để reset | Từ chối | NOT_RUN | — |
 | RC-21 | Request hết hạn | Từ chối | NOT_RUN | — |
 | RC-22 | Response hết hạn | Từ chối | NOT_RUN | — |
-| RC-23 | Response phát lại | Từ chối | NOT_RUN | — |
+| RC-23 | Response phát lại | Từ chối | PARTIAL | Verifier tham chiếu QA từ chối phản hồi đã tiêu thụ; chưa nghiệm thu trong DGVC. |
 | RC-24 | Request cũ sau khi tạo request mới | Từ chối | NOT_RUN | — |
 | RC-25 | Hai lần submit đồng thời | Chỉ một giao dịch hợp lệ | NOT_RUN | — |
 | RC-26 | Lùi đồng hồ | Xử lý theo clock policy | NOT_RUN | — |
@@ -215,8 +215,8 @@
 | RC-32 | Mật khẩu cũ sau reset | Không còn hoạt động | NOT_RUN | — |
 | RC-33 | Mật khẩu mới không hợp lệ | Không commit | NOT_RUN | — |
 | RC-34 | Xác nhận mật khẩu không khớp | Không commit | NOT_RUN | — |
-| RC-35 | Crash trước commit | Credential cũ được bảo toàn | NOT_RUN | — |
-| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | NOT_RUN | — |
+| RC-35 | Crash trước commit | Credential cũ được bảo toàn | PARTIAL | Journal tham chiếu QA giữ credential cũ trước COMMITTING; cần adapter thực. |
+| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | Journal tham chiếu QA roll-forward sau COMMITTING; cần adapter thực. |
 | RC-37 | Lỗi ghi journal | Không mutation không kiểm soát | NOT_RUN | — |
 | RC-38 | Hết dung lượng | Rollback an toàn | NOT_RUN | — |
 | RC-39 | Journal hỏng | Fail closed | NOT_RUN | — |
@@ -237,7 +237,7 @@
 | RC-54 | Lỗi ghi sổ phát hành | Không báo thành công | NOT_RUN | — |
 | RC-55 | Golden fixture HAK V4 | Vẫn tương thích | NOT_RUN | — |
 | RC-56 | Issuer mới, verifier chưa hỗ trợ | Capability bị chặn | NOT_RUN | — |
-| RC-57 | E2E License Center ↔ app | Đạt bằng khóa test | NOT_RUN | — |
+| RC-57 | E2E License Center ↔ app | Đạt bằng khóa test | PARTIAL | Đã thử oracle Ed25519 từ nguồn ghim. HTML issuer chung chưa đăng ký capability DGVC. |
 | RC-58 | Production artifact | Không bypass hoặc khóa test | NOT_RUN | — |
 | RC-59 | Nâng cấp từ bản production trước | Credential/license/dữ liệu giữ nguyên | NOT_RUN | — |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | Bằng chứng đúng SHA | NOT_RUN | — |

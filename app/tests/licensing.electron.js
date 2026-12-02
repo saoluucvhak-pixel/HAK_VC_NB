@@ -256,30 +256,61 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     log('dữ liệu chưa có MST: nhận MST theo giấy phép và báo người dùng một lần');
   }
 
-  // 15. Nhiều công ty trên một máy: màn "Chọn công ty" lúc mở, mở đúng thư mục dữ liệu đã lưu khi cấp phép (giấy phép từng công ty lưu riêng)
+  // 15. Ba công ty, mỗi công ty một tiến trình, tài khoản và kho dữ liệu.
   {
     const { AppContext } = require('../main/app/AppContext');
+    const { parseCompany } = require('../main/licensing/company');
     const mhome = sandbox(); const mcfg = path.join(mhome, 'userData', 'dgvc-config.json');
-    let cur = L.COMPANIES.DH;
-    const mctx = new AppContext({ configFile: mcfg, licenseCompany: () => require('../main/licensing/company').parseCompany(cur) });
-    await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataDH'), unitCode: 'DH', loginMode: 'SINGLE' }); mctx.detachData();
-    cur = L.COMPANIES.HAKQN; await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataQN'), unitCode: 'HAKQN', loginMode: 'SINGLE' }); mctx.close();
+    const units = ['DH', 'HAKQN', 'HAK'];
+    const account = (unit) => ({ username: `qa.${unit.toLowerCase()}`, password: `FixturePassword-${unit}-2026` });
+    let current;
+    const mctx = new AppContext({ configFile: mcfg, licenseCompany: () => parseCompany(current) });
+    for (const unit of units) {
+      current = L.COMPANIES[unit];
+      await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, unit), unitCode: unit, loginMode: 'ACCOUNT', account: account(unit) });
+      mctx.detachData();
+    }
+    mctx.selectCompany('4000858740');
     const menv = licensedEnv({ issuer, unit: 'DH' });
-    licensedEnv({ issuer, unit: 'HAKQN', dir: path.join(menv.dir, 'licenses', L.COMPANIES.HAKQN.MST.replace(/\D/g, '')) });   // giấy phép HAKQN đã lưu riêng
-    app = await launch(mhome, menv.env);
-    const pw = async (ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const x = app.windows().find((y) => y.url().endsWith('company-picker/index.html')); if (x) return x; await new Promise((r) => setTimeout(r, 150)); } return null; };
-    let pk = await pw(); assert.ok(pk, 'máy có 2 công ty → hiện màn chọn công ty'); pk.setDefaultTimeout(15000);
-    assert.equal(await pk.evaluate(() => typeof window.dgvc), 'undefined');
-    await pk.locator('.company').first().waitFor();
-    const rows = await pk.locator('.company').allTextContents();
-    assert.equal(rows.length, 2); assert.ok(rows.some((r) => /Đại Hiệp.*đang dùng/.test(r) && r.includes('dataDH'))); assert.ok(rows.some((r) => /Quảng Nam.*còn hạn/.test(r) && r.includes('dataQN')));
-    await pk.locator('.company', { hasText: 'Quảng Nam' }).getByRole('button', { name: 'Mở' }).click();
-    assert.ok(await mainWindow(app), 'chọn công ty → mở cửa sổ làm việc');
-    const st = await (await mainWindow(app)).evaluate(() => window.dgvc.api('setup.status', {}, ''));
-    assert.equal(st.data.unitCode, 'HAKQN'); assert.equal(st.data.dataFolder, path.join(mhome, 'dataQN'));
-    await closeApp(app);
-    assert.equal(JSON.parse(fs.readFileSync(mcfg, 'utf8')).dataFolder, path.join(mhome, 'dataQN'));
-    log('nhiều công ty: màn chọn công ty, giấy phép từng công ty lưu riêng, mở đúng thư mục dữ liệu');
+    for (const unit of units.slice(1)) {
+      licensedEnv({ issuer, unit, dir: path.join(menv.dir, 'licenses', L.COMPANIES[unit].MST.replace(/\D/g, '')) });
+    }
+    const picker = async () => {
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        const found = app.windows().find((window) => window.url().endsWith('company-picker/index.html'));
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      throw new Error('Không thấy màn chọn công ty');
+    };
+    const pids = new Set();
+    let previousToken;
+    for (const unit of [...units, units[0]]) {
+      app = await launch(mhome, menv.env);
+      const pid = app.process().pid;
+      assert.ok(!pids.has(pid), 'mỗi lần mở có tiến trình riêng');
+      pids.add(pid);
+      const pk = await picker();
+      assert.equal(await pk.evaluate(() => typeof window.dgvc), 'undefined');
+      await pk.locator('.company').first().waitFor();
+      assert.equal(await pk.locator('.company').count(), 3);
+      const company = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
+      await company.getByRole('button', { name: 'Mở' }).click();
+      const mw = await mainWindow(app);
+      assert.ok(mw);
+      const api = (action, payload, token) => mw.evaluate((p) => window.dgvc.api(...p), [action, payload, token]);
+      const st = await api('setup.status', {});
+      assert.deepEqual([st.data.unitCode, st.data.dataFolder], [unit, path.join(mhome, unit)]);
+      if (previousToken) assert.equal((await api('auth.me', {}, previousToken)).ok, false, 'token từ tiến trình trước hết hiệu lực');
+      const session = await api('auth.login', account(unit));
+      assert.equal(session.ok, true, JSON.stringify(session.error));
+      assert.equal(session.data.user.username, account(unit).username);
+      previousToken = session.data.token;
+      await closeApp(app);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(mcfg, 'utf8')).dataFolder, path.join(mhome, 'DH'));
+    log('ba công ty: ĐH → HAKQN → HAK → ĐH, kho/tài khoản riêng, token tiến trình trước bị từ chối');
   }
 
   // 16. Giấy phép của công ty KHÁC dữ liệu đang có: hỏi, chọn "Tạo dữ liệu mới" → màn khởi tạo theo giấy phép, thư mục gợi ý không đè dữ liệu cũ

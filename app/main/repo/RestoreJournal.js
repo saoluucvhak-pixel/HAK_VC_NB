@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,6 +17,28 @@ function recoverablePaths(kind, sidecars) {
   return [...allowed(kind), ...sidecars];
 }
 
+function digestSaved(target, flush = false) {
+  const digest = crypto.createHash('sha256');
+  const buffer = Buffer.alloc(128 * 1024);
+  function visit(file, relative) {
+    const stat = fs.lstatSync(file);
+    if (!stat.isDirectory() && !stat.isFile()) throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục chứa kiểu tệp không hợp lệ.');
+    digest.update(JSON.stringify([relative, stat.isDirectory() ? 'dir' : 'file', stat.isFile() ? stat.size : 0]));
+    if (stat.isDirectory()) {
+      for (const name of fs.readdirSync(file).sort()) visit(path.join(file, name), path.join(relative, name));
+      return;
+    }
+    const fd = fs.openSync(file, flush ? 'r+' : 'r');
+    try {
+      if (flush) fs.fsyncSync(fd);
+      let size;
+      while ((size = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) digest.update(buffer.subarray(0, size));
+    } finally { fs.closeSync(fd); }
+  }
+  visit(target, '');
+  return digest.digest('hex');
+}
+
 function beginRestore(root, store, sidecars) {
   const dir = path.join(root, NAME);
   fs.mkdirSync(dir, { mode: 0o700 });
@@ -23,15 +46,17 @@ function beginRestore(root, store, sidecars) {
     const backup = path.join(dir, 'previous');
     fs.mkdirSync(backup);
     const entries = recoverablePaths(store.storageKind, sidecars);
+    const fingerprints = {};
     for (const name of entries) {
       const source = path.join(root, name);
       if (!fs.existsSync(source)) continue;
       const target = path.join(backup, name);
       if (name === 'dgvc.sqlite') store.snapshotDbTo(target);
       else fs.cpSync(source, target, { recursive: true });
+      fingerprints[name] = digestSaved(target, true);
     }
     const state = { format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, host: os.hostname(),
-      saved: entries.filter((name) => fs.existsSync(path.join(backup, name))) };
+      saved: Object.keys(fingerprints), fingerprints };
     writeAtomic(path.join(dir, 'pending.json'), Buffer.from(JSON.stringify(state)));
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -75,11 +100,11 @@ function recoverRestore(root, kind, { ownRestore = false } = {}) {
   let state;
   try { state = JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8')); }
   catch { throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không đọc được. Giữ lại kho để kiểm tra.'); }
-  const { format, kind: savedKind, sidecars, pid, host, saved } = state || {};
+  const { format, kind: savedKind, sidecars, pid, host, saved, fingerprints } = state || {};
   const entries = Array.isArray(sidecars) && sidecars.every((name) => SIDECARS.includes(name))
     ? recoverablePaths(kind, sidecars) : [];
   if (format !== FORMAT || savedKind !== kind || !entries.length || !Number.isSafeInteger(pid) || pid <= 0
-      || typeof host !== 'string' || !Array.isArray(saved) || saved.some((name) => !entries.includes(name))
+      || typeof host !== 'string' || !Array.isArray(saved) || saved.some((name) => !entries.includes(name) || !/^[a-f0-9]{64}$/.test(fingerprints?.[name] || ''))
       || !allowed(kind).filter((name) => name !== 'journal').every((name) => saved.includes(name))) {
     throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không hợp lệ. Giữ lại kho để kiểm tra.');
   }
@@ -92,7 +117,10 @@ function recoverRestore(root, kind, { ownRestore = false } = {}) {
   }
   const previous = path.join(dir, 'previous');
   for (const name of saved) {
-    if (!fs.existsSync(path.join(previous, name))) throw new AppError('INTEGRITY_ERROR', 'Thiếu bản trước khôi phục.');
+    const source = path.join(previous, name);
+    if (!fs.existsSync(source) || digestSaved(source) !== fingerprints[name]) {
+      throw new AppError('INTEGRITY_ERROR', 'Bản trước khôi phục thiếu hoặc không còn nguyên vẹn.');
+    }
   }
   if (kind === 'sqlite') {
     for (const suffix of ['-wal', '-shm']) fs.rmSync(path.join(root, 'dgvc.sqlite' + suffix), { force: true });

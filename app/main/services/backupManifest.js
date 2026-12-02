@@ -8,11 +8,12 @@ const { version } = require('../../package.json');
 const NAME = 'backup-manifest-v2.json';
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const fail = (message) => { throw new AppError('INTEGRITY_ERROR', message); };
-const safeName = (name) => !/[\\:\x00-\x1f]/.test(name) && name.split('/').every((part) => part && part !== '.' && part !== '..' && !/[. ]$/.test(part));
+const reservedName = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+const safeName = (name) => !/[\\:\x00-\x1f]/.test(name) && name.split('/').every((part) => part && part !== '.' && part !== '..' && !/[<>"|?*]/.test(part) && !/[. ]$/.test(part) && !reservedName.test(part));
 
 function payload(zip) {
   const seen = new Set();
-  const files = {};
+  const files = Object.create(null);
   for (const entry of zip.getEntries()) {
     if (entry.isDirectory) continue;
     const name = entry.entryName;

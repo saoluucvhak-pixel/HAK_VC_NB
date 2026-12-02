@@ -21,6 +21,7 @@ const { SCHEMA, decodeRows, relOf } = require('../repo/JsonStore');
 const { beginRestore, finishRestore, recoverRestore, reopenDuringRestore } = require('../repo/RestoreJournal');
 const { STORAGE_USER_VERSION } = require('../repo/SqliteStore');
 const { normalizeMst } = require('../licensing/company');
+const { PRODUCT } = require('../licensing/product');
 const { addManifest, verifyManifest, safeName } = require('./backupManifest');
 
 function identity(manifest, taxCode) {
@@ -188,7 +189,7 @@ class BackupService {
       const zip = new AdmZip(path.join(dir, name));
       const meta = JSON.parse(zip.readAsText('backup-manifest-v2.json'));
       const mst = normalizeMst(this.store.get('DON_VI', this.store.unitCode)?.tax_code);
-      return meta.version === 2 && meta.productId === 'com.hakgroup.dgvc'
+      return meta.version === 2 && meta.productId === PRODUCT
         && meta.databaseId === this.store.databaseId && meta.fullMst === mst;
     } catch { return false; }
   }
@@ -335,6 +336,7 @@ class BackupService {
     const problem = !sameUnit ? `Sao lưu của đơn vị ${manifest.unitCode}, bản cài này là ${this.store.unitCode} — không khôi phục được`
       : kindHere === 'json' && storageFormat === 'sqlite' ? 'Bản sao lưu này là của kho SQLite — không khôi phục vào kho JSON (xuất ngược SQLite → JSON trước)' : this._ownershipProblem(source);
     return { file, storageFormat, unitCode: manifest.unitCode, installId: manifest.installId, dataVersion: manifest.dataVersion, createdAt: info.createdAt || '', kind: info.kind || '', note: info.note || '',
+      manifestVersion: zip.getEntry('backup-manifest-v2.json') ? 2 : 1,
       sameInstall, sameUnit, canRestore: !problem, problem, needsOtherInstallConfirm: sameUnit && !sameInstall,
       subcontractFiles: sidecar ? sidecar.counts[SUB] : null, archiveFiles: sidecar ? sidecar.counts[ARC] : null,
       subcontractNote: sidecar ? `Dữ liệu Thuê vận chuyển: ${sidecar.counts[SUB]} tệp; năm lưu trữ: ${sidecar.counts[ARC]} tệp (sẽ thay các thư mục hiện có)` : 'Bản sao lưu này chưa có dữ liệu Thuê vận chuyển và năm lưu trữ (tạo trước 1.9.5): giữ nguyên các dữ liệu đó đang có' };

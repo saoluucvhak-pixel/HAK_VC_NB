@@ -54,7 +54,8 @@
     if (!i.canRestore) { D.modal({ title: 'Không khôi phục được file này', body: h('div', {}, h('p', {}, i.problem), h('p', { class: 'small mono' }, file)), actions: [{ label: 'Đóng', primary: true, run: () => true }] }); return; }
     const reason = await D.confirm({ title: 'Khôi phục từ file', danger: true, reason: true, okLabel: 'Khôi phục',
       message: `File: ${file}\nĐơn vị ${i.unitCode} · phiên bản dữ liệu ${i.dataVersion}${i.createdAt ? ` · lập lúc ${D.dt(i.createdAt)}` : ''} · ${i.storageFormat === 'sqlite' ? 'kho SQLite' : 'kho JSON'}.\n`
-        + (i.needsOtherInstallConfirm ? 'Đây là bản sao lưu của MỘT MÁY KHÁC cùng đơn vị: khôi phục sẽ thay TOÀN BỘ dữ liệu và mã bản cài của máy này. ' : '')
+        + (i.needsOtherInstallConfirm ? 'Bản sao lưu đến từ kho khác cùng đơn vị. Chỉ tiếp tục nếu bạn xác nhận đúng nguồn. ' : '')
+        + (i.manifestVersion === 1 ? 'Bản sao lưu cũ chưa có Manifest V2. Kiểm tra nguồn tệp trước khi xác nhận.\n' : '')
         + (i.subcontractNote ? `${i.subcontractNote}.\n` : '')
         + 'APP sao lưu an toàn hiện trạng trước khi thay.' });
     if (!reason) return;

@@ -118,11 +118,17 @@ try {
     }
     $candidateVersion = (Get-Content (Join-Path $PSScriptRoot '../package.json') -Raw | ConvertFrom-Json).version
     Check-ProductionApp $candidateVersion
-    $uninstaller = Join-Path $installDir 'Go-cai-dat.exe'
-    $process = Start-Process -FilePath $uninstaller -ArgumentList '/S', "_?=$installDir" -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $installDir 'DGVC.exe'))) { throw 'Gỡ production candidate không đạt' }
-    if ((Get-FileHash -LiteralPath $canary -Algorithm SHA256).Hash -ne $before) { throw 'Bộ cài đã đổi tệp thử ngoài thư mục chương trình' }
-    'PRODUCTION INSTALL/UPGRADE/UNINSTALL SMOKE OK — không mở dữ liệu trước khi kích hoạt'
+    function Uninstall-ProductionCandidate {
+      $uninstaller = Join-Path $installDir 'Go-cai-dat.exe'
+      $process = Start-Process -FilePath $uninstaller -ArgumentList '/S', "_?=$installDir" -WindowStyle Hidden -Wait -PassThru
+      if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $installDir 'DGVC.exe'))) { throw 'Gỡ production candidate không đạt' }
+      if ((Get-FileHash -LiteralPath $canary -Algorithm SHA256).Hash -ne $before) { throw 'Bộ cài đã đổi tệp thử ngoài thư mục chương trình' }
+    }
+    Uninstall-ProductionCandidate
+    Install-TestApp $Installer
+    Check-ProductionApp $candidateVersion
+    Uninstall-ProductionCandidate
+    'PRODUCTION INSTALL/UPGRADE/UNINSTALL/REINSTALL SMOKE OK — chỉ mở cổng kích hoạt'
     return
   }
   $env:DGVC_TEST_HOME = Join-Path $TestRoot 'Dữ liệu nâng cấp'
