@@ -25,8 +25,8 @@
 | TC-08 | Update/repair thông thường | Giữ ID/license nếu policy cho phép | NOT_RUN | — |
 | TC-09 | IPC/native gọi thẳng bằng entry/view | Default deny và audit | PARTIAL | Kiểm cửa sổ/khung chính; cần bao phủ principal và audit. |
 | TC-10 | Disable/xóa/hạ quyền admin cuối | LAST_ADMIN_PROTECTED | NOT_RUN | — |
-| TC-11 | Restore khác MST | Từ chối; DB không đổi | NOT_RUN | — |
-| TC-12 | Restore khác product | Từ chối; DB không đổi | NOT_RUN | — |
+| TC-11 | Restore khác MST | Từ chối; DB không đổi | PARTIAL | Kiểm MST chủ kho trước khi thay dữ liệu, JSON và SQLite. Thiếu E2E/fault injection. |
+| TC-12 | Restore khác product | Từ chối; DB không đổi | PARTIAL | Thử product sai trong Manifest V2 bị từ chối trước khi restore. Thiếu E2E. |
 | TC-13 | Crash từng pha migration | Resume/rollback nhất quán | NOT_RUN | — |
 | TC-14 | Crash từng pha renewal | Không mở trạng thái nửa commit | NOT_RUN | — |
 | TC-15 | Migration lặp lại | Không trùng hồ sơ/record | NOT_RUN | — |
@@ -48,8 +48,8 @@
 | TC-31 | Launcher chưa auth, entry thao tác license | Từ chối mutation | NOT_RUN | — |
 | TC-32 | Single và chuyển account mode | Step-up; không có đường bypass | NOT_RUN | — |
 | TC-33 | Reset mật khẩu A bằng recovery B | Từ chối; không đổi mode | NOT_RUN | — |
-| TC-34 | Gói backup hỏng/traversal/schema mới | Từ chối trước swap | NOT_RUN | — |
-| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | NOT_RUN | — |
+| TC-34 | Gói backup hỏng/traversal/schema mới | Từ chối trước swap | PARTIAL | Manifest V2 kiểm schema, đường dẫn, kích thước và hash. Còn các ca journal/crash. |
+| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | PARTIAL | JSON và SQLite: khác databaseId yêu cầu xác nhận dù cùng installId. |
 | TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | NOT_RUN | — |
 | TC-37 | Move qua volume, crash giữa copy | Nguồn còn nguyên; registry nhất quán | NOT_RUN | — |
 | TC-38 | Hai tiến trình truy cập cùng DB | Chặn ghi đồng thời ngoài policy | NOT_RUN | — |
@@ -60,8 +60,8 @@
 | TC-43 | Worker timeout khi switch | Không ép thoát/không báo thành công | PARTIAL | Timeout unit giữ tác vụ và thử lại; cần E2E. |
 | TC-44 | Quản trị bản cài không có admin hồ sơ | Không truy cập nghiệp vụ công ty | NOT_RUN | — |
 | TC-45 | Khác MST đối tác trên phiếu cân | Nhập hợp lệ trong context; không nhầm owner binding | NOT_RUN | — |
-| TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | NOT_RUN | — |
-| TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | NOT_RUN | — |
+| TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | PARTIAL | Giữ credential hiện có qua restore trong các ca chuẩn; còn kiểm đủ clock/lockout/session. |
+| TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | PARTIAL | Khóa API giữa phiên hiện hữu có smoke và thêm kiểm theo timer; còn E2E theo SHA cuối. |
 | TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | NOT_RUN | — |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | Smoke quy trình hiện hữu với QA. Cần đối chiếu O04. |
 | TC-50 | Quên mật khẩu quản trị bản cài | Recovery đúng phạm vi; không cấp quyền nghiệp vụ công ty | NOT_RUN | — |

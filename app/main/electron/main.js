@@ -19,6 +19,7 @@ const { formatChange } = require('../licensing/company');
 const { pickCompany } = require('./companyPicker');
 const updater = require('../update/updater');
 const { fromMainFrame, TaskDrain } = require('./lifecycle');
+const { expiryNotice } = require('../licensing/expiryNotice');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -319,11 +320,33 @@ app.whenReady().then(async () => {
   ipcMain.on('client-log', (event, msg) => { if (fromMainFrame(event, win) && typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
   createWindow();
   setTimeout(() => { for (const n of startupNotices.splice(0)) { if (win && !win.isDestroyed()) dialog.showMessageBox(win, n).catch(() => {}); } }, 1800);
-  // nhắc gia hạn: giấy phép còn ≤ 14 ngày (hết hạn là app khóa; gia hạn = HAK cấp lại mã + file ở CapPhep)
-  setTimeout(() => { try {
-    const r = gate.manager.check(); const days = r.ok ? Math.floor((r.expiresAt * 1000 - Date.now()) / 86400000) : null;
-    if (r.ok && days <= 14 && win && !win.isDestroyed()) dialog.showMessageBox(win, { type: 'warning', title: 'Giấy phép sắp hết hạn', message: `Giấy phép HAK còn ${days} ngày (đến ${new Date(r.expiresAt * 1000).toLocaleDateString('vi-VN')}).`, detail: 'Liên hệ HAK để được cấp lại giấy phép trước khi hết hạn. Sau khi hết hạn phần mềm sẽ yêu cầu kích hoạt lại; dữ liệu không bị ảnh hưởng.' });
-  } catch (e) { log('license-expiry-notice', e); } }, 2500);
+  let showingExpiryNotice = false;
+  function checkExpiry() {
+    if (!win || win.isDestroyed() || tasks.draining) return;
+    try {
+      const license = gate.manager.check();
+      if (!license.ok) {
+        gate.lockOut(license.message);
+        return;
+      }
+      if (showingExpiryNotice) return;
+      const mst = license.config.mstKey;
+      const config = ctx.readConfig();
+      const notices = config.licenseExpiryNotices || {};
+      const notice = expiryNotice(license, Date.now(), notices[mst]);
+      if (!notice) return;
+      ctx.writeConfig({ ...config, licenseExpiryNotices: { ...notices, [mst]: notice } });
+      showingExpiryNotice = true;
+      const until = new Date(notice.expiresAt * 1000).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+      dialog.showMessageBox(win, { type: 'warning', title: 'Giấy phép sắp hết hạn',
+        message: `Giấy phép HAK còn ${notice.days} ngày, hết hạn lúc ${until} (giờ Việt Nam).`,
+        detail: 'Liên hệ HAK để gia hạn giấy phép trước khi hết hạn.' })
+        .catch((error) => log('license-expiry-notice', error))
+        .finally(() => { showingExpiryNotice = false; });
+    } catch (error) { log('license-expiry-notice', error); }
+  }
+  setTimeout(checkExpiry, 2500);
+  setInterval(checkExpiry, 60000).unref();
   // tự kiểm bản mới tối đa 1 lần / 24 giờ (im lặng khi không có mạng / không có bản mới)
   setTimeout(() => { try {
     const f = path.join(app.getPath('userData'), 'update-check.json'); let last = 0; try { last = JSON.parse(fs.readFileSync(f, 'utf8')).at || 0; } catch { /* chưa kiểm */ }

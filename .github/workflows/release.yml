@@ -91,7 +91,7 @@ jobs:
         run: node tools/make-qa-license-policy.js --github-env
       - name: Dựng bộ cài nghiệm thu (NSIS /WX, có khóa thử)
         run: |
-          npm run dist:win:dir
+          npm run dist:win:dir -- --publish never
           if ($LASTEXITCODE -ne 0) { throw 'Không đóng gói được bản Electron QA' }
           makensis /WX /V2 /INPUTCHARSET UTF8 installer/dgvc.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS QA không đạt' }
@@ -107,7 +107,7 @@ jobs:
           Remove-Item -Recurse -Force dist
           node tools/assert-no-qa-policy.js
           if ($LASTEXITCODE -ne 0) { throw 'Còn chính sách kiểm thử trong bản phát hành' }
-          npm run dist:win:dir
+          npm run dist:win:dir -- --publish never
           if ($LASTEXITCODE -ne 0) { throw 'Không đóng gói được bản Electron production' }
           makensis /WX /V2 /INPUTCHARSET UTF8 installer/dgvc.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS production không đạt' }

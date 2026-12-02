@@ -14,4 +14,4 @@ const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 const pub = publicKey.export({ format: 'jwk' }).x;
 fs.writeFileSync(path.join(__dirname, '../main/licensing/qa-policy.json'), JSON.stringify({ qa: true, publicKey: pub }) + '\n');
 const priv = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
-if (process.argv.includes('--github-env') && process.env.GITHUB_ENV) { fs.appendFileSync(process.env.GITHUB_ENV, `DGVC_QA_ISSUER_PRIVATE=${priv}\n`); console.log('Đã ghi qa-policy.json và DGVC_QA_ISSUER_PRIVATE (khóa thử, chỉ cho nghiệm thu).'); } else console.log(priv);
+if (process.argv.includes('--github-env') && process.env.GITHUB_ENV) { console.log(`::add-mask::${priv}`); fs.appendFileSync(process.env.GITHUB_ENV, `DGVC_QA_ISSUER_PRIVATE=${priv}\n`); console.log('Đã ghi qa-policy.json và DGVC_QA_ISSUER_PRIVATE (khóa thử, chỉ cho nghiệm thu).'); } else console.log(priv);

@@ -65,3 +65,40 @@ test('Bản sao lưu của máy KHÁC cùng đơn vị cần xác nhận (E_OTHE
   const r = await a.bs.restore({ file: zb, reason: 'thay máy', user: U, allowOtherInstall: true });
   assert.equal(r.store.installId, 'INS-MAY-B'); r.store.close();
 });
+
+for (const kind of require('../main/repo/createStore').storageKinds()) {
+  test(`[${kind}] Manifest V2 kiểm định danh, MST và digest trước khi thay dữ liệu`, async (t) => {
+    const a = await install('DH', { kind, installId: 'INS-CUNG-MA' });
+    const b = await install('DH', { kind, installId: 'INS-CUNG-MA' });
+    t.after(() => { a.store.close(); b.store.close(); });
+    const bs = new BackupService(a.store, { reopen: (root) => newStore(root, {}, kind).open() });
+    const other = new BackupService(b.store);
+    const { file } = await other.backup({ kind: 'manual', user: U });
+    const AdmZip = require('adm-zip');
+    const zip = new AdmZip(file);
+    const entry = 'backup-manifest-v2.json';
+    const manifest = JSON.parse(zip.readAsText(entry));
+    assert.equal(manifest.productId, 'com.hakgroup.dgvc');
+    assert.equal(manifest.databaseId, b.store.databaseId);
+    assert.notEqual(manifest.databaseId, a.store.databaseId);
+    assert.equal(bs.inspect({ file }).needsOtherInstallConfirm, true);
+    await assert.rejects(bs.restore({ file, reason: 'thử', user: U }), (e) => e.details?.code === 'E_OTHER_INSTALL');
+    const before = a.store.dataVersion;
+    for (const changed of [
+      { productId: 'com.hakgroup.other' },
+      { files: { ...manifest.files, 'backup-info.json': { size: 0, sha256: 'x' } } }
+    ]) {
+      const bad = path.join(tmp('v2'), 'bad.zip');
+      zip.updateFile(entry, Buffer.from(JSON.stringify({ ...manifest, ...changed })));
+      zip.writeZip(bad);
+      assert.throws(() => bs.inspect({ file: bad }), { code: 'INTEGRITY_ERROR' });
+    }
+    await b.store.transaction((tx) => {
+      tx.update('DON_VI', b.store.unitCode, { tax_code: '0401447476-001' });
+    }, { user: 'test' });
+    const wrongOwner = await other.backup({ kind: 'manual', user: U });
+    assert.match(bs.inspect({ file: wrongOwner.file }).problem, /Mã số thuế/);
+    await assert.rejects(bs.restore({ file: wrongOwner.file, reason: 'thử', user: U, allowOtherInstall: true }), /Mã số thuế/);
+    assert.equal(a.store.dataVersion, before);
+  });
+}

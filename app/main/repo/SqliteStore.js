@@ -163,7 +163,7 @@ class SqliteStore extends JsonStore {
   }
 
   /** Tạo thư mục dữ liệu mới (rỗng) với kho SQLite. */
-  static create(root, { installCode, unitCode, installId, appVersion = '0.1.0' }) {
+  static create(root, { installCode, unitCode, installId, databaseId = crypto.randomUUID(), appVersion = '0.1.0' }) {
     const dbp = path.join(root, DB_FILE);
     if (fs.existsSync(dbp)) throw new AppError('STORAGE_ERROR', `Thư mục đã có dữ liệu: ${root}`);
     for (const d of ['backups/daily', 'backups/monthly', 'backups/manual', 'exports', 'logs']) fs.mkdirSync(path.join(root, d), { recursive: true });
@@ -172,7 +172,7 @@ class SqliteStore extends JsonStore {
       db.exec('PRAGMA journal_mode=WAL');
       db.exec('BEGIN');
       for (const ddl of buildDdl()) db.exec(ddl);
-      const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+      const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, databaseId, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
         installCode, unitCode, createdAt: nowIso(), appVersion, dataVersion: 0, lastBackupAt: null, sequences: {}, storage: 'sqlite' };
       db.prepare('INSERT INTO "_meta" ("key","value") VALUES (?,?)').run('manifest', JSON.stringify(manifest));
       db.prepare('INSERT OR REPLACE INTO "_meta" ("key","value") VALUES (?,?)').run('index_sig', crypto.createHash('sha256').update(indexDdl().join('\n')).digest('hex'));
