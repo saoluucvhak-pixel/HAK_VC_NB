@@ -14,3 +14,6 @@ Giữ com.hakgroup.dgvc, vn.hakgroup.dgvc, ADMIN/KE_TOAN/XEM và canUnlock theo 
 
 ## UX-01 — quyết định chủ dự án 02/12/2026
 Áp dụng Group Master mục 20: đơn giản hóa thao tác, không xác thực Install Admin khi mở/đổi công ty; single không mật khẩu, account đăng nhập công ty. Tạo/gỡ/đăng ký lại/gia hạn/restore xác thực đúng phạm vi. Update giữ license hợp lệ theo binding policy. Nghiệm thu E2E giao diện thật, map TC/LC/app hiện có; không thêm gate. Giữ trusted guards, quyền nghiệp vụ và giới hạn production.
+
+## AUTO-ENV — chỉ đạo chung 02/12/2026
+Áp dụng Development Master mục 7: tự thiết lập dependency/runtime đúng lockfile; chuyển test không chạy được trong sandbox sang runner phù hợp; chủ động CI trong quyền hạn, không publish ngoài ý muốn. Không dừng vì thiếu Playwright/Electron; không coi đóng gói/hash là nghiệm thu; kiểm artifact cuối và upgrade thực tế, ghi đúng SHA. Chỉ giữ blocker ngoài quyền sau khi thử phương án khả thi, tiếp tục phần độc lập. Giữ UX-01 và mọi gate bảo mật/phát hành.
