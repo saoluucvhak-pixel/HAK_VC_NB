@@ -7,3 +7,4 @@ __pycache__/
 
 # Chính sách kiểm thử cấp phép — chỉ CI nghiệm thu sinh, không bao giờ commit
 app/main/licensing/qa-policy.json
+app/main/licensing/recovery-qa-policy.json

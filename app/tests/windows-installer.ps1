@@ -77,8 +77,11 @@ const { loadOfficialIssuerKey } = require('./main/licensing/issuerKey');
   assert.equal(require('./package.json').build.appId, 'vn.hakgroup.dgvc', 'App ID của nguồn đóng gói');
   assert.match(read('main/licensing/product.js'), /PRODUCT: 'com\.hakgroup\.dgvc'/);
   const files = asar.listPackage(archive).map((name) => name.split(path.sep).join('/'));
-  assert.ok(!files.some((name) => /(?:^|\/)(?:qa-policy\.json|make-qa-license-policy\.js)(?:$|\/)|\.(?:hakkey|haksetup|haklic)$/i.test(name)),
+  assert.ok(!files.some((name) => /(?:^|\/)(?:(?:recovery-)?qa-policy\.json|make-qa-license-policy\.js)(?:$|\/)|\.(?:hakkey|haksetup|haklic)$/i.test(name)),
     'ASAR production chứa policy, công cụ hoặc tệp giấy phép chỉ dùng cho thử nghiệm');
+  if (process.env.DGVC_EXPECTED_VERSION && process.env.DGVC_REQUIRE_INSTALL_ADMIN === '1') {
+    assert.ok(fs.existsSync(path.join(archive + '.unpacked', 'main', 'native', 'InstallAuth.cs')), 'Thiếu bộ xác thực SID trong candidate');
+  }
   const installedKey = JSON.parse(read('main/licensing/HAK-PublicKey.jwk'));
   assert.deepEqual([installedKey.kty, installedKey.crv, installedKey.x], ['OKP', 'Ed25519', loadOfficialIssuerKey()]);
   assert.ok(!Object.hasOwn(installedKey, 'd'), 'Khóa đóng gói phải chỉ có thành phần công khai');
@@ -117,7 +120,8 @@ try {
       throw 'ASAR sau khi cài đè không khớp bản production candidate vừa đóng gói'
     }
     $candidateVersion = (Get-Content (Join-Path $PSScriptRoot '../package.json') -Raw | ConvertFrom-Json).version
-    Check-ProductionApp $candidateVersion
+    $env:DGVC_REQUIRE_INSTALL_ADMIN = '1'
+    try { Check-ProductionApp $candidateVersion } finally { Remove-Item Env:DGVC_REQUIRE_INSTALL_ADMIN -ErrorAction SilentlyContinue }
     function Uninstall-ProductionCandidate {
       $uninstaller = Join-Path $installDir 'Go-cai-dat.exe'
       $process = Start-Process -FilePath $uninstaller -ArgumentList '/S', "_?=$installDir" -WindowStyle Hidden -Wait -PassThru

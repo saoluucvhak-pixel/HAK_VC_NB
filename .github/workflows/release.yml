@@ -55,6 +55,9 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Biên dịch bộ xác thực Windows
+        shell: powershell
+        run: Add-Type -Path (Resolve-Path 'main/native/InstallAuth.cs')
       - run: npm ci
       - name: Lấy mã bản trước để kiểm thử nâng cấp có dữ liệu
         uses: actions/checkout@v4

@@ -63,7 +63,7 @@
 | TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | PARTIAL | Giữ credential hiện có qua restore trong các ca chuẩn; còn kiểm đủ clock/lockout/session. |
 | TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | PARTIAL | Khóa API giữa phiên hiện hữu có smoke và thêm kiểm theo timer; còn E2E theo SHA cuối. |
 | TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | NOT_RUN | — |
-| TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | Smoke quy trình hiện hữu với QA. Cần đối chiếu O04. |
+| TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | Có smoke V4 và adapter O04 QA nối credential DGVC. Còn issuer chính thức và recovery khi giấy phép hết hạn. |
 | TC-50 | Quên mật khẩu quản trị bản cài | Recovery đúng phạm vi; không cấp quyền nghiệp vụ công ty | NOT_RUN | — |
 | TC-51 | Recovery sai product/install/request/tài khoản hoặc phạm vi | Từ chối, không thay đổi auth | NOT_RUN | — |
 | TC-52 | Recovery hết hạn, giả mạo hoặc phát lại | Từ chối; mỗi yêu cầu chỉ dùng một lần | NOT_RUN | — |
@@ -216,7 +216,7 @@
 | RC-33 | Mật khẩu mới không hợp lệ | Không commit | NOT_RUN | — |
 | RC-34 | Xác nhận mật khẩu không khớp | Không commit | NOT_RUN | — |
 | RC-35 | Crash trước commit | Credential cũ được bảo toàn | PARTIAL | Journal tham chiếu QA giữ credential cũ trước COMMITTING; cần adapter thực. |
-| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | Journal tham chiếu QA roll-forward sau COMMITTING; cần adapter thực. |
+| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | SHA credential thay đổi cùng audit ở giao dịch thật. Test QA JSON/SQLite chặn replay qua phiên adapter mới; còn fault injection theo pha. |
 | RC-37 | Lỗi ghi journal | Không mutation không kiểm soát | NOT_RUN | — |
 | RC-38 | Hết dung lượng | Rollback an toàn | NOT_RUN | — |
 | RC-39 | Journal hỏng | Fail closed | NOT_RUN | — |
@@ -237,7 +237,7 @@
 | RC-54 | Lỗi ghi sổ phát hành | Không báo thành công | NOT_RUN | — |
 | RC-55 | Golden fixture HAK V4 | Vẫn tương thích | NOT_RUN | — |
 | RC-56 | Issuer mới, verifier chưa hỗ trợ | Capability bị chặn | NOT_RUN | — |
-| RC-57 | E2E License Center ↔ app | Đạt bằng khóa test | PARTIAL | Đã thử oracle Ed25519 từ nguồn ghim. HTML issuer chung chưa đăng ký capability DGVC. |
+| RC-57 | E2E License Center ↔ app | Đạt bằng khóa test | PARTIAL | Issuer Ed25519 tham chiếu nối adapter DGVC QA. HTML License Center chung chưa đăng ký capability DGVC. |
 | RC-58 | Production artifact | Không bypass hoặc khóa test | NOT_RUN | — |
 | RC-59 | Nâng cấp từ bản production trước | Credential/license/dữ liệu giữ nguyên | NOT_RUN | — |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | Bằng chứng đúng SHA | NOT_RUN | — |

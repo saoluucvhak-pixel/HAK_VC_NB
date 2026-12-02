@@ -59,7 +59,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
-  function activate(reason, accept) {
+  function activate(reason, accept, beforeImport) {
     return new Promise((resolve) => {
       const info = manager.begin();
       const win = new BrowserWindow({ width: 600, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: `Kích hoạt ${DISPLAY_NAME}`, backgroundColor: '#F5F7FA',
@@ -67,6 +67,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
         webPreferences: { preload: path.join(__dirname, 'activation-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
       win.removeMenu();
       let done = false;
+      let importing = false;
       const own = (e) => fromMainFrame(e, win);
       const handlers = {
         'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason }; },
@@ -76,18 +77,23 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
           try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
         },
         'license:import': async (e) => {
-          if (!own(e)) return { ok: false, message: 'Không hợp lệ.' };
-          const pick = await dialog.showOpenDialog(win, { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
-          if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+          if (!own(e) || importing || done) return { ok: false, message: 'Không thể nạp file lúc này.' };
+          importing = true;
           try {
+            const pick = await dialog.showOpenDialog(win, { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
+            if (!own(e) || pick.canceled || !pick.filePaths[0]) return { ok: false };
             const size = fs.statSync(pick.filePaths[0]).size;
             if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
-            manager.importFile(fs.readFileSync(pick.filePaths[0]), { accept });
+            const bytes = fs.readFileSync(pick.filePaths[0]);
+            const authorized = beforeImport ? await beforeImport() : null;
+            if (!own(e)) return { ok: false };
+            manager.importFile(bytes, { accept: (company, opened) => { authorized?.(); accept?.(company, opened); } });
             try { const c = manager.company(); const rec = manager.store.load(); if (c && rec) archiveStore(c.mstKey).save(rec.session, rec.authorization); } catch (e) { log('license-archive', e.message); }
             done = true;
-            setTimeout(() => win.close(), 600);
+            setTimeout(() => { if (!win.isDestroyed()) win.close(); }, 600);
             return { ok: true };
           } catch (err) { log('license-import', err.message); return { ok: false, message: err.message }; }
+          finally { importing = false; }
         }
       };
       const closeNow = (e) => { if (own(e)) win.close(); };
@@ -118,7 +124,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
     enrollInstall(accept) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept); },
     /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
-    reactivate(reason, accept) { return activate(reason, accept); },
+    reactivate(reason, accept, beforeImport) { return activate(reason, accept, beforeImport); },
     /** Lưu giấy phép đang dùng (đã hợp lệ) vào kho theo công ty; gọi sau mỗi lần kích hoạt / mở app. */
     archiveCurrent() {
       const c = manager.company(); if (!c) return false;

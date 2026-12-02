@@ -53,6 +53,9 @@
       "!**/*.test.js"
     ],
     "asar": true,
+    "asarUnpack": [
+      "main/native/**"
+    ],
     "win": {
       "target": [
         {

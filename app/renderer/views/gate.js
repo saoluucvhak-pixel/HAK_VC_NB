@@ -122,6 +122,31 @@
   };
 
 
+  async function forgotAdminQa(username) {
+    const qa = window.dgvc.recoveryQa;
+    const started = await qa.begin(username);
+    if (!started.ok) { D.toast(started.message, 'err'); return; }
+    const request = h('textarea', { readonly: true, rows: 3, 'aria-label': 'Mã yêu cầu HAKR1' });
+    request.value = started.request;
+    const response = h('textarea', { rows: 4, maxlength: 4096, 'aria-label': 'Mã phản hồi HAKRA1', spellcheck: false });
+    const password = h('input', { type: 'password', autocomplete: 'new-password' });
+    const confirm = h('input', { type: 'password', autocomplete: 'new-password' });
+    const status = h('p', { role: 'status', 'aria-live': 'polite' });
+    D.modal({
+      title: 'Khôi phục quản trị O04 · QA',
+      body: h('div', { class: 'stack' }, h('label', {}, 'Mã yêu cầu HAKR1', request),
+        h('label', {}, 'Mã phản hồi HAKRA1', response), h('label', {}, 'Mật khẩu mới', password),
+        h('label', {}, 'Nhập lại mật khẩu', confirm), status),
+      actions: [{ label: 'Hủy', run: () => true }, { label: 'Đặt mật khẩu mới', primary: true, run: async () => {
+        const result = await qa.reset({ username, response: response.value.trim(), password: password.value, confirmPassword: confirm.value });
+        password.value = ''; confirm.value = '';
+        if (!result.ok) { status.textContent = result.message; return false; }
+        D.toast('Đã đặt mật khẩu mới. Hãy đăng nhập lại.', 'ok');
+        return true;
+      } }],
+    });
+  }
+
   /**
    * Quên mật khẩu quản trị → phục hồi bằng giấy phép HAK v4: yêu cầu HAK4. mới → HAKA4 + file .haksetup (xác minh ở tiến trình main) → đặt mật khẩu mới.
    * Tài khoản và dữ liệu giữ nguyên; nhật ký AUTH_RESET_BY_LICENSE.
@@ -129,6 +154,8 @@
   const forgotAdmin = async ({ st, userInput, onDone }) => {
     const R = window.dgvc && window.dgvc.recovery;
     if (!R) { D.toast('Khôi phục bằng giấy phép chỉ có trong bản cài Windows', 'err'); return; }
+    const qa = await window.dgvc.recoveryQa?.status();
+    if (qa?.enabled) return forgotAdminQa(userInput.value.trim() || st.singleUserName || '');
     const legacy = st.loginMode === 'LEGACY';
     const info = await R.begin();
     if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
