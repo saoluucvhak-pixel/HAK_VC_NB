@@ -6,6 +6,7 @@
  * MỘT BẢN CÀI CHO MỌI NHÀ MÁY (chốt 25/09/2026): lúc khởi tạo người dùng chọn đơn vị của máy này
  * (HAK / HAKQN / ĐH / CNHAK …); danh mục đi kèm bản cài (resources/catalog) dùng chung cho mọi đơn vị.
  */
+const { hasPendingRestore, pendingRestoreKind } = require('../repo/RestoreJournal');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -150,6 +151,8 @@ class AppContext {
     const cfg = this.readConfig();
     if (cfg.storage === 'sqlite' || cfg.storage === 'json') return cfg.storage;
     const f = cfg.dataFolder || '';
+    const pendingKind = pendingRestoreKind(f);
+    if (pendingKind) return pendingKind;
     if (f && fs.existsSync(path.join(f, 'manifest.json'))) return 'json'; // bản cài cũ chưa nâng cấp
     if (f && fs.existsSync(path.join(f, 'dgvc.sqlite'))) return 'sqlite';
     return this.defaultStorage; // bản cài mới
@@ -207,7 +210,7 @@ class AppContext {
     if (reason) throw new AppError('LICENSE_COMPANY_MISMATCH', reason);
   }
 
-  _hasData(folder, kind) { return !!folder && fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json')); }
+  _hasData(folder, kind) { return !!folder && (hasPendingRestore(folder) || fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json'))); }
   catalog() { return JSON.parse(fs.readFileSync(this.catalogFile, 'utf8')); }
 
   /** Đơn vị chọn được khi khởi tạo (mọi đơn vị trong danh mục đi kèm, kèm hợp đồng mà đơn vị là 1 bên). */
@@ -352,7 +355,7 @@ class AppContext {
     const manifest = exists ? this._readManifest(folder, kind) : null;
     const auth = this.store && this.svc.auth;
     const loginMode = auth?.settings().mode || null;
-    return { initialized: exists && !!manifest, dataFolder: folder, defaultDataFolder: this.suggestFolder(), installId: manifest && manifest.installId,
+    return { initialized: exists && (!!manifest || hasPendingRestore(folder)), dataFolder: folder, defaultDataFolder: this.suggestFolder(), installId: manifest && manifest.installId,
       installCode: manifest && manifest.installCode, unitCode: manifest && manifest.unitCode, schemaVersion: manifest && manifest.schemaVersion,
       loginMode, usersNeedPassword: auth?.usersNeedPassword() || [],
       firstAdminOpen: loginMode === 'LEGACY' && auth.firstAdminOpen(), singleUserName: auth?.singleUserName() || '',

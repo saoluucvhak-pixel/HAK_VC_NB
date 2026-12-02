@@ -230,7 +230,7 @@ const ROUTES = {
 };
 
 class Router {
-  constructor(ctx, { host = {}, log = () => {} } = {}) { this.ctx = ctx; this.host = { ...DEFAULT_HOST, ...host }; this.log = log; }
+  constructor(ctx, { host = {}, log = () => {} } = {}) { this.ctx = ctx; this.host = { ...DEFAULT_HOST, ...host }; this.log = log; this.activeRequests = 0; this.restoring = false; }
 
   rolesOf(action) { const r = ROUTES[action]; return r ? (r[0] || specRoles[action] || A) : null; }
 
@@ -238,6 +238,8 @@ class Router {
     const t0 = Date.now(); const requestId = crypto.randomBytes(6).toString('hex');
     const meta = () => ({ requestId, durationMs: Date.now() - t0, dataVersion: this.ctx.store ? this.ctx.store.dataVersion : null,
       archiveMounted: this.ctx.store ? this.ctx.store.mountedYears() : [] });
+    let admitted = false;
+    const restore = action === 'data.restore';
     try {
       const route = ROUTES[action]; if (!route) throw new AppError('NOT_FOUND', `Không có chức năng ${action}`);
       const roles = this.rolesOf(action);
@@ -250,6 +252,12 @@ class Router {
         session = { ...this.ctx.svc.auth.check(token), token };
         if (!roles.includes(session.user.role)) throw new AppError('FORBIDDEN', `Vai trò ${session.user.role} không dùng được chức năng này`);
       }
+      if (this.restoring || (restore && this.activeRequests)) {
+        throw new AppError('DATA_LOCKED', 'Kho đang có tác vụ. Vui lòng thử lại sau.');
+      }
+      if (restore) this.restoring = true;
+      this.activeRequests += 1;
+      admitted = true;
       // bản 1.2.5: tra cứu / báo cáo theo khoảng ngày (hoặc kỳ) chạm năm đã lưu trữ → tự mở năm đó ở chế độ chỉ xem
       if (session && this.ctx.svc.archive && payload && (payload.dateFrom || payload.dateTo || payload.periodId || (payload.params && (payload.params.dateFrom || payload.params.dateTo || payload.params.periodId)))) {
         await this.ctx.svc.archive.ensureFor(payload.params && typeof payload.params === 'object' ? { ...payload, ...payload.params } : payload);
@@ -266,6 +274,11 @@ class Router {
       const code = e.code && typeof e.code === 'string' && !/^E[A-Z]+$/.test(e.code) ? e.code : 'INTERNAL';
       if (code === 'INTERNAL') this.log('error', action, `requestId=${requestId}`, e);
       return { ok: false, data: null, error: { code, message: code === 'INTERNAL' ? `Lỗi hệ thống (mã ${requestId}): ${e.message}` : e.message, details: e.details || null }, warnings: [], meta: meta() };
+    } finally {
+      if (admitted) {
+        this.activeRequests -= 1;
+        if (restore) this.restoring = false;
+      }
     }
   }
 }

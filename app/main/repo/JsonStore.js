@@ -6,6 +6,7 @@
  *  - Ghi: CHỈ qua transaction(fn) — hàng đợi tuần tự, sao chép khi ghi, kiểm schema + ràng buộc, rồi journal 2 pha.
  * Chỉ lớp này biết dữ liệu là file JSON (đổi kho lưu = thay lớp này).
  */
+const { recoverRestore } = require('./RestoreJournal');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -85,6 +86,7 @@ class JsonStore {
   open({ takeoverStaleLock = false } = {}) {
     this._acquireLock(takeoverStaleLock);
     try {
+      recoverRestore(this.root, 'json');
       this.recovered = this.journal.recover();
       const mp = path.join(this.root, 'manifest.json');
       if (!fs.existsSync(mp)) throw new AppError('INTEGRITY_ERROR', 'Không có manifest.json — không phải thư mục dữ liệu DGVC');

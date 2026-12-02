@@ -24,3 +24,10 @@
 | Kỳ tính theo kho | KY_TINH, TRANSPORT_CALCULATION, TRANSPORT_DETAIL, FUEL_DETAIL, BKVC_LINE, CALC_RUN | Kiểm snapshot đã chốt, số liệu, liên kết và xuất báo cáo trước/sau migration. |
 | Bảo mật/cấu hình theo kho | USERS, AUDIT_LOG, CONFIG, license từng công ty và trạng thái phiên | Kiểm reset, cache, lockout và clock. Phân biệt backup cấp quản trị với gói nghiệp vụ. |
 | Đầu ra và trạng thái thực thi | Backup, archive, file xuất, browser storage, cache, draft, phiên và hàng đợi tác vụ | Cần E2E A→B→C→A, kiểm scope file và dữ liệu còn lại sau restart. |
+
+## Checkpoint tiếp theo ngày 02/12/2026
+
+- Repo DGVC giữ Product ID `com.hakgroup.dgvc`, App ID `vn.hakgroup.dgvc`, bản production v1.12.0 và tài sản nâng cấp ghim theo SHA-256 nêu trên.
+- CI tại `2541ef65a9d963d82def78ad0c727388fb1b48d3` đạt đủ 5 job. Windows [lần chạy đầu](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46870809250) chặn đúng khi NSIS /WX phát hiện trùng chuỗi MUI. Đã đưa ghi đè chuỗi vào macro cho từng trang và kiểm biên dịch /WX cục bộ với payload giả.
+- `node --test app/tests/backup.*.test.js app/tests/storage.*.test.js app/tests/spec.roles-sync.test.js app/tests/licensing.expiry-notice.test.js` đạt 79/79 ca trên Linux. Dùng kho tạm JSON/SQLite, giờ giả lập và tiến trình con dừng giữa lúc thay tệp. Đã đối chiếu MST/schema/product/databaseId, từ chối tệp sửa, mở lại kho trước restore và bảo toàn thông tin đăng nhập hiện hành. Chưa kiểm hết các pha crash hoặc đầy đĩa.
+- Backup ZIP mới ghi Manifest V2 với hash, kích thước và nguồn gốc. Kho mới có UUID riêng. Kho cũ dùng định danh tương thích `legacy:<installId>`; gói khác kho cần xác nhận và MST không xác minh được bị chặn khi kho hiện hành có MST. Chỉ xoay vòng gói V2 thuộc đúng kho và MST.

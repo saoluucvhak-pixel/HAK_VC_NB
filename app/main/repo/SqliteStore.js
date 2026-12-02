@@ -11,6 +11,7 @@
  * SQLite KHÔNG tính tiền: làm tròn, cộng, nhân đều ở engine JS.
  * Chưa làm ở giai đoạn này (có kế hoạch ở GĐ 2): BackupService/changeFolder cho SQLite (hiện chép thô tệp JSON), khóa ngoại SQL, bảng _request, lease thay .lock.
  */
+const { recoverRestore } = require('./RestoreJournal');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -185,6 +186,7 @@ class SqliteStore extends JsonStore {
   open({ takeoverStaleLock = false } = {}) {
     this._acquireLock(takeoverStaleLock);
     try {
+      if (this.dbFile === DB_FILE) recoverRestore(this.root, 'sqlite');
       const dbp = path.join(this.root, this.dbFile);
       if (!fs.existsSync(dbp)) throw new AppError('INTEGRITY_ERROR', `Không có ${this.dbFile} — không phải thư mục dữ liệu DGVC (SQLite)`);
       this.recovered = null;
