@@ -72,7 +72,7 @@ const { loadOfficialIssuerKey } = require('./main/licensing/issuerKey');
   const exe = process.env.DGVC_EXECUTABLE;
   const home = process.env.DGVC_TEST_HOME;
   const archive = path.join(path.dirname(exe), 'resources', 'app.asar');
-  const read = (name) => asar.extractFile(archive, name).toString('utf8');
+  const read = (name) => asar.extractFile(archive, path.join(...name.split('/'))).toString('utf8');
   assert.equal(JSON.parse(read('package.json')).version, process.env.DGVC_EXPECTED_VERSION);
   assert.equal(require('./package.json').build.appId, 'vn.hakgroup.dgvc', 'App ID của nguồn đóng gói');
   assert.match(read('main/licensing/product.js'), /PRODUCT: 'com\.hakgroup\.dgvc'/);
