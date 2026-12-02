@@ -47,8 +47,8 @@ function reopenDuringRestore(root, reopen) {
 
 function finishRestore(root) {
   const dir = path.join(root, NAME);
-  // Dấu commit/rollback được ghi trước khi xóa bản trước đó.
-  writeAtomic(path.join(dir, 'finished'), Buffer.from('1'));
+  // Chuyển trạng thái trước khi dọn để lần mở sau không chạy rollback sau commit.
+  fs.renameSync(path.join(dir, 'pending.json'), path.join(dir, 'finished'));
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* dọn ở lần mở sau */ }
 }
 
