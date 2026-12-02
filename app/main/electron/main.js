@@ -307,7 +307,7 @@ app.whenReady().then(async () => {
   // Sửa thông tin pháp lý = cập nhật từ giấy phép (HAKA4 + file .haksetup mới, cùng mã số thuế): xong thì lấy lại thông tin pháp lý theo giấy phép
   createLicenseUpdate({ ipcMain, dialog, clipboard, tasks, getWindow: () => win, manager: gate.manager, checkCompany: (company) => ctx.companyMismatch(company), log,
     afterImport: async () => { const b = await ctx.bindCompany(); return { synced: !!b.synced, changes: (b.changes || []).map(formatChange), unit: ctx.dataCompany() }; } });
-  router = new Router(ctx, { host: { ...host(), trackBackground: (action, run) => tasks.track(action, run), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
+  router = new Router(ctx, { host: { ...host(), trackBackground: (action, run) => tasks.track(action, run), withRecoveryTicket: recovery.withTicket }, log });
   ipcMain.handle('api', (event, action, payload, token) => {
     if (!fromMainFrame(event, win) || tasks.draining) {
       return { ok: false, data: null, error: { code: 'FORBIDDEN', message: tasks.draining

@@ -6,7 +6,7 @@ Checkpoint kỹ thuật cho issue [#86](https://github.com/saoluucvhak-pixel/HAK
 |---|---|---|
 | NB-P01 | PARTIAL | Registry theo phiên bản, ghi nguyên tử, kiểm MST/lược đồ ở ATTACH trước khi mở ghi. Còn databaseId bền vững, đường dẫn chuẩn hóa, định danh khi startup và phục hồi journal. |
 | NB-P02 | PARTIAL | IPC giới hạn khung chính của đúng cửa sổ. Còn principal theo hồ sơ/context generation, kiểm quyền theo ma trận quản trị và kiểm lại sau toàn bộ ranh giới bất đồng bộ. |
-| NB-P03 | PARTIAL | Recovery hiện hữu và HAK v4 đi qua smoke Electron. O04 cần tích hợp QA, và production cần quy trình issuer/chấp thuận riêng. |
+| NB-P03 | PARTIAL | Recovery hiện hữu và HAK v4 đi qua smoke Electron. Đã bổ sung chống commit đồng thời cho ticket recovery hiện hữu. O04 cần tích hợp QA, và production cần quy trình issuer/chấp thuận riêng. |
 | NB-P04 | PARTIAL | Đã chạy thử nâng cấp tự động JSON→SQLite trong Electron. Còn manifest backup V2, định danh ownership và fault injection đủ các pha restore/rollback. |
 | NB-P05 | PARTIAL | Theo dõi và đợi lời gọi Router, backup tự động, một số IPC native khi đóng, đổi công ty, cập nhật. Còn Lưu/Bỏ/Hủy draft, kiểm đủ tác vụ nền, ownership và E2E A→B→C→A. |
 | NB-P06 | PARTIAL | Chạy bộ đối chiếu nghiệp vụ có sẵn cho JSON và SQLite. Còn đối chiếu đầy đủ từng điều kiện trong phụ lục. |

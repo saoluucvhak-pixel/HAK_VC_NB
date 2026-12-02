@@ -230,7 +230,7 @@ class AuthService {
    * Chỉ đặt lại MẬT KHẨU của tài khoản ADMIN (ACCOUNT: chủ bản cài; LEGACY: ADMIN được chỉ định); tài khoản, vai trò, dữ liệu giữ nguyên.
    * Xóa khóa đăng nhập sai + mã kích hoạt cũ, hủy phiên cũ, ghi nhật ký AUTH_RESET_BY_LICENSE rồi đăng nhập luôn bằng mật khẩu mới.
    */
-  async resetByLicense({ username, newPassword }) {
+  async resetByLicense({ username, newPassword }, onCommit) {
     const { mode, username: owner } = loginSettings(this.store);
     if (mode === 'SINGLE') throw new AppError('FORBIDDEN', 'Chế độ một người không dùng mật khẩu');
     const name = mode === 'ACCOUNT' ? (owner || '') : usernameKey(username);
@@ -238,8 +238,10 @@ class AuthService {
     const u = this._user(name);
     if (!u || !u.is_active) throw new AppError('NOT_FOUND', 'Không có tài khoản quản trị này');
     if (u.role !== 'ADMIN') throw new AppError('FORBIDDEN', 'Chỉ khôi phục mật khẩu tài khoản quản trị (ADMIN)');
-    for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
-    return this._setPassword(u, newPassword, 'AUTH_RESET_BY_LICENSE', mode);
+    return this._setPassword(u, newPassword, 'AUTH_RESET_BY_LICENSE', mode, () => {
+      onCommit?.();
+      for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
+    });
   }
 
   async changePassword({ token, oldPassword, newPassword }) {
@@ -249,7 +251,7 @@ class AuthService {
     return this._setPassword(u, newPassword, 'CHANGE_PASSWORD', s.mode);
   }
 
-  async _setPassword(u, pw, action, mode) {
+  async _setPassword(u, pw, action, mode, onCommit) {
     checkStrength(pw);
     const salt = crypto.randomBytes(16).toString('hex');
     await this.store.transaction((tx) => {
@@ -259,6 +261,7 @@ class AuthService {
       { expectedRowVersion: u.row_version });
       tx.audit(action, 'USERS', u.username);
     }, { user: u.username });
+    onCommit?.();
     if (u.role === 'ADMIN') {
       const ms = this._getMachineState() || {}; const done = Array.isArray(ms.firstAdminInstalls) ? ms.firstAdminInstalls : [];
       const id = this.store.installId;

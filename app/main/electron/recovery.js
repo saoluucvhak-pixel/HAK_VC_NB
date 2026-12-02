@@ -17,6 +17,7 @@ const TICKET_MS = 10 * 60 * 1000;
 function createRecovery({ ipcMain, dialog, clipboard, getWindow, tasks, issuerKey, machine, now = () => Date.now(), log = () => {}, parseConfig = parseCompany, checkCompany = () => null }) {
   const mgr = new LicenseManager({ parseConfig, issuerKey, store: { load: () => null, save() { throw new Error('khôi phục mật khẩu không được ghi giấy phép'); } }, machine, now });
   let request = null; let ticket = null;
+  let committing = false;
   const fromApp = (e) => fromMainFrame(e, getWindow());
   const fail = (err) => ({ ok: false, message: err.message });
 
@@ -41,20 +42,26 @@ function createRecovery({ ipcMain, dialog, clipboard, getWindow, tasks, issuerKe
   };
   for (const [ch, fn] of Object.entries(handlers)) {
     ipcMain.handle(ch, (event, ...args) => {
+      if (committing) return { ok: false, message: 'Đang đặt lại mật khẩu.' };
       if (tasks?.draining) return { ok: false, message: 'Đang đóng phiên làm việc.' };
       const run = () => fn(event, ...args);
       return tasks ? tasks.track(ch, run) : run();
     });
   }
 
-  const valid = (value) => !!(ticket && typeof value === 'string' && value.length === ticket.value.length && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(ticket.value)) && now() < ticket.expires);
+  const valid = (value) => !!(ticket && typeof value === 'string' && /^[0-9a-f]{48}$/.test(value) && crypto.timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(ticket.value, 'hex')) && now() < ticket.expires);
   const deny = () => { const { AppError } = require('../../shared/errors'); throw new AppError('FORBIDDEN', 'Chưa xác minh giấy phép HAK hoặc phiên khôi phục đã hết hạn. Hãy bấm "Quên mật khẩu quản trị" để tạo yêu cầu mới.'); };
 
   return {
-    /** Router kiểm TRƯỚC khi đặt mật khẩu (mật khẩu yếu thì người dùng nhập lại, không mất ticket). */
-    peekTicket(value) { if (!valid(value)) deny(); return { company: ticket.company }; },
-    /** Router gọi SAU khi đặt mật khẩu thành công: ticket chỉ dùng một lần. */
-    consumeTicket(value) { const ok = valid(value); ticket = null; if (!ok) deny(); }
+    async withTicket(value, run) {
+      if (committing || !valid(value)) deny();
+      committing = true;
+      try {
+        return await run({ company: ticket.company }, () => { ticket = null; });
+      } finally {
+        committing = false;
+      }
+    }
   };
 }
 

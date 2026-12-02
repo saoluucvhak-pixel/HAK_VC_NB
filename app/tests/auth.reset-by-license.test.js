@@ -21,7 +21,10 @@ function setup(t, kind, loginMode = 'ACCOUNT') {
   const ctx = new AppContext({ configFile: path.join(home, 'config.json'), defaultStorage: kind });
   t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
   let ticket = 'TICKET-HOP-LE'; const used = [];
-  const host = { peekRecoveryTicket: (v) => { if (v !== ticket) { const e = new Error('Chưa xác minh giấy phép HAK'); e.code = 'FORBIDDEN'; throw e; } }, consumeRecoveryTicket: (v) => { used.push(v); ticket = null; } };
+  const host = { async withRecoveryTicket(v, run) {
+    if (v !== ticket) { const e = new Error('Chưa xác minh giấy phép HAK'); e.code = 'FORBIDDEN'; throw e; }
+    return run({}, () => { used.push(v); ticket = null; });
+  } };
   const r = new Router(ctx, { host });
   return { ctx, r, home, used, init: () => data(r, 'setup.init', { unitCode: 'DH', dataFolder: path.join(home, 'data'), loginMode, ...(loginMode === 'ACCOUNT' ? { account: owner } : {}) }) };
 }
@@ -37,6 +40,7 @@ for (const kind of storageKinds()) {
     assert.equal((await r.handle('auth.resetByLicense', { ticket: 'SAI', newPassword: NEW_PW })).error.code, 'FORBIDDEN');
     assert.equal((await r.handle('auth.resetByLicense', { ticket: 'TICKET-HOP-LE', newPassword: 'yeu' })).error.code, 'VALIDATION_FAILED');
     assert.deepEqual(used, [], 'mật khẩu yếu không được làm mất ticket');
+    assert.equal((await r.handle('auth.me', {}, old.token)).ok, true, 'thất bại trước commit không làm mất phiên đang hoạt động');
     assert.equal((await r.handle('auth.resetByLicense', { ticket: 'TICKET-HOP-LE', username: 'nguoi.khac', newPassword: NEW_PW })).error.code, 'FORBIDDEN');
 
     const s = await data(r, 'auth.resetByLicense', { ticket: 'TICKET-HOP-LE', newPassword: NEW_PW });
@@ -72,7 +76,7 @@ test('main: chuỗi HAK4 → HAKA4 → .haksetup → ticket một lần; không 
   const rec = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: issuer.publicRaw, machine: () => MACHINE, now: () => clock });
   const call = (ch, ...a) => handlers.get(ch)({ sender: webContents, senderFrame: webContents.mainFrame }, ...a);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-rec-')); const put = (bytes) => { nextFile = path.join(dir, `${Math.random()}.haksetup`); fs.writeFileSync(nextFile, bytes); };
-  const denied = (fn) => assert.throws(fn, (e) => e.code === 'FORBIDDEN');
+  const denied = (value) => assert.rejects(rec.withTicket(value, () => assert.fail('ticket bị từ chối')), { code: 'FORBIDDEN' });
 
   assert.equal((await handlers.get('recovery:begin')({ sender: {} })).ok, false, 'chỉ cửa sổ làm việc được gọi');
   const a = await call('recovery:begin'); assert.ok(a.ok && a.request.startsWith('HAK4.') && a.machine === MACHINE);
@@ -89,18 +93,28 @@ test('main: chuỗi HAK4 → HAKA4 → .haksetup → ticket một lần; không 
   for (const bad of [L.setupFile(issuer, a.request), L.setupFile(issuer, b.request, { issuedAt: now - 7200, expiresAt: now - 3600 }), L.setupFile(L.makeIssuer(), b.request)]) {
     put(bad); assert.equal((await call('recovery:verifyFile')).ok, false);
   }
-  denied(() => rec.peekTicket('bat-ky'));
+  await denied('bat-ky');
   put(L.setupFile(issuer, b.request));
   const ok = await call('recovery:verifyFile'); assert.ok(ok.ok && ok.ticket);
-  rec.peekTicket(ok.ticket); rec.peekTicket(ok.ticket);               // kiểm không tiêu thụ
-  denied(() => rec.peekTicket(ok.ticket + 'x'));
-  rec.consumeTicket(ok.ticket); denied(() => rec.peekTicket(ok.ticket)); // dùng một lần
+  await denied(ok.ticket + 'x');
+  await denied('ế'.repeat(ok.ticket.length));
+  await assert.rejects(rec.withTicket(ok.ticket, () => { throw new Error('Mật khẩu yếu'); }), /Mật khẩu yếu/);
+  let finish;
+  const commit = rec.withTicket(ok.ticket, (_, onCommit) => new Promise((resolve) => {
+    finish = (result) => { onCommit(); resolve(result); };
+  }));
+  await denied(ok.ticket);
+  assert.equal((await call('recovery:begin')).ok, false, 'không thay ticket trong lúc đang commit');
+  clock += 11 * 60 * 1000;
+  finish('đã đặt lại mật khẩu');
+  assert.equal(await commit, 'đã đặt lại mật khẩu', 'đã commit thì không báo lỗi do ticket hết hạn trong lúc ghi');
+  await denied(ok.ticket);
   assert.equal((await call('recovery:verifyFile')).ok, false, 'phiên chờ đã hết — phải tạo yêu cầu mới');
 
   // ticket hết hạn sau 10 phút; tạo yêu cầu mới hủy ticket cũ; máy khác bị từ chối
   const c = await call('recovery:begin'); await call('recovery:confirm', L.responseCode(issuer, c.request)); put(L.setupFile(issuer, c.request));
   const t2 = await call('recovery:verifyFile'); assert.ok(t2.ok);
-  clock += 11 * 60 * 1000; denied(() => rec.peekTicket(t2.ticket));
+  clock += 11 * 60 * 1000; await denied(t2.ticket);
   const d = await call('recovery:begin'); await call('recovery:confirm', L.responseCode(issuer, d.request)); put(L.setupFile(issuer, d.request));
-  const t3 = await call('recovery:verifyFile'); await call('recovery:begin'); denied(() => rec.peekTicket(t3.ticket));
+  const t3 = await call('recovery:verifyFile'); await call('recovery:begin'); await denied(t3.ticket);
 });
