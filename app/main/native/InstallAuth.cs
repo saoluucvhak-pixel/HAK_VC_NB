@@ -22,6 +22,7 @@ public static class InstallAuth
     private static readonly Dictionary<string, string> Purposes = new Dictionary<string, string>
     {
         { "install.bootstrap", "đăng ký quản trị bản cài" },
+        { "company.change", "đổi công ty của bản cài" },
         { "company.add", "thêm hồ sơ công ty" },
         { "company.import", "nhập sổ công ty" },
         { "company.relink", "tìm lại thư mục dữ liệu công ty" },

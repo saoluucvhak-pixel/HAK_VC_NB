@@ -77,6 +77,11 @@ test('xuất / nhập sổ công ty để chuyển máy: không mang giấy phé
   // trỏ lại: sai đơn vị bị từ chối, đúng thì nhận
   assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'dataQN')), /đơn vị HAKQN.*DH/);
   assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'khong-co')), (e) => e.code === 'NOT_FOUND');
+  const previous = fs.readFileSync(b.ctx.configFile);
+  await a.ctx.store.transaction((tx) => tx.update('DON_VI', 'DH', { tax_code: '0401447476' }));
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')), { code: 'LICENSE_COMPANY_MISMATCH' });
+  assert.deepEqual(fs.readFileSync(b.ctx.configFile), previous, 'MST khác không làm đổi cấu hình');
+  await a.ctx.store.transaction((tx) => tx.update('DON_VI', 'DH', { tax_code: '4000858740' }));
   const moved = b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')); assert.equal(moved.exists, true);
 });
 

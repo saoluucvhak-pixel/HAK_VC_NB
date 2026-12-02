@@ -6,11 +6,24 @@ const { createHash, createPublicKey } = require('node:crypto');
 const { writeAtomic } = require('../repo/Journal');
 const { AppError } = require('../../shared/errors');
 const { PRODUCT } = require('../licensing/product');
+const { normalizeMst } = require('../licensing/company');
 const wire = require('../licensing/recoveryWire');
 
 const denied = (message) => new AppError('FORBIDDEN', message);
 const capability = 'COMPANY_ADMIN';
 const shortId = (kind, value) => createHash('sha256').update(`dgvc-hakr1-${kind}\0${value}`).digest().subarray(0, 16).toString('base64url');
+
+// Legacy stores have an immutable installId but no UUID in the manifest. Map the
+// legacy identifier only for wire compatibility. Explicit database IDs stay intact.
+function recoveryDatabaseId(store) {
+  const id = store.databaseId;
+  if (!store.installId || id !== `legacy:${store.installId}`) return id;
+  const bytes = Buffer.from(shortId('legacy-database', id), 'base64url');
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 
 function recoveryQaKey(file = path.join(__dirname, '../licensing/recovery-qa-policy.json')) {
   let policy;
@@ -39,9 +52,12 @@ class RecoveryQa {
     if (!this.publicKey || !this.protector.isEncryptionAvailable()) throw denied('Recovery O04 chỉ có trong bản QA được cấu hình.');
     const { license, machine, store, auth } = this.context();
     if (!store || !auth || !machine || !license?.mstKey) throw denied('Không xác minh được giấy phép hoặc hồ sơ hiện tại.');
+    if (normalizeMst(store.get('DON_VI', store.unitCode)?.tax_code) !== license.mstKey) {
+      throw denied('Mã số thuế chủ dữ liệu không khớp giấy phép.');
+    }
     const mst = license.mstKey.replace(/^(\d{10})(\d{3})$/, '$1-$2');
     const target = auth.recoveryTarget(username);
-    const scope = { kind: capability, accountId: target.id, companyId: `mst-${mst}`, databaseId: store.databaseId, mst };
+    const scope = { kind: capability, accountId: target.id, companyId: `mst-${mst}`, databaseId: recoveryDatabaseId(store), mst };
     const env = { product: PRODUCT, machine: shortId('machine', machine), installationId: shortId('install', store.installId),
       companyId: scope.companyId, mst, database: scope.databaseId, accountActive: (account) => account === target.id };
     const file = path.join(this.root, `${target.id}.bin`);

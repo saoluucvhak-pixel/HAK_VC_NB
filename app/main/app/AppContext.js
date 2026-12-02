@@ -34,7 +34,7 @@ const { ReconcileService } = require('../services/ReconcileService');
 const { SubcontractService } = require('../services/SubcontractService');
 const { VehicleKmService } = require('../services/VehicleKmService');
 const { ReportService } = require('../reports/ReportService');
-const { mismatchReason, normalizeMst, OWNED, licenseValues } = require('../licensing/company');
+const { mismatchReason, normalizeMst, validMst, OWNED, licenseValues } = require('../licensing/company');
 
 const CATALOG_FILE = path.join(__dirname, '../../resources/catalog/catalog.json');
 const CATALOG_TABLES = ['DON_VI', 'XE', 'TUYEN_VC', 'HOP_DONG', 'HOP_DONG_XE', 'PRICE_HISTORY', 'CONFIG', 'USERS'];
@@ -168,16 +168,18 @@ class AppContext {
     } catch { return null; }
   }
   /** Xác minh kho gắn vào trước khi Store có thể sửa schema hoặc chạy migration. */
-  _verifyAttachIdentity(folder, kind) {
+  _verifyAttachIdentity(folder, kind, { license = this._license(), knownMst = false, unitCode = '' } = {}) {
     const invalid = (message) => new AppError('INTEGRITY_ERROR', message);
     const verifyManifest = (manifest) => {
       if (manifest?.app !== 'DGVC' || manifest.schemaVersion !== SCHEMA.schemaVersion || !manifest.unitCode) {
         throw invalid('Không xác minh được dữ liệu DGVC và phiên bản lược đồ của thư mục đã chọn.');
       }
+      if (unitCode && manifest.unitCode !== unitCode) {
+        throw new AppError('VALIDATION_FAILED', `Thư mục này là dữ liệu của đơn vị ${manifest.unitCode}, không phải ${unitCode}.`);
+      }
       return manifest;
     };
-    const license = this._license();
-    let row;
+    let row; let manifest;
     try {
       if (kind === 'sqlite') {
         const { DatabaseSync } = require('node:sqlite');
@@ -186,11 +188,11 @@ class AppContext {
           if (db.prepare('PRAGMA user_version').get().user_version > STORAGE_USER_VERSION) {
             throw invalid('Kho SQLite dùng phiên bản mới hơn phiên bản DGVC đang chạy.');
           }
-          const manifest = verifyManifest(JSON.parse(db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest')?.value ?? 'null'));
+          manifest = verifyManifest(JSON.parse(db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest')?.value ?? 'null'));
           if (license) row = db.prepare('SELECT unit_name, tax_code FROM DON_VI WHERE unit_code=?').get(manifest.unitCode);
         } finally { db.close(); }
       } else {
-        const manifest = verifyManifest(this._readManifest(folder, kind));
+        manifest = verifyManifest(this._readManifest(folder, kind));
         if (license) {
           const rel = relOf('DON_VI', null);
           const file = fs.readFileSync(path.join(folder, rel));
@@ -204,10 +206,11 @@ class AppContext {
       if (error instanceof AppError) throw error;
       throw invalid('Không đọc được thông tin định danh của kho dữ liệu đã chọn.');
     }
-    if (!license) return;
-    if (!row) throw invalid('Không xác minh được đơn vị sở hữu của kho dữ liệu.');
+    if (!license) return manifest;
+    if (!row || (knownMst && !validMst(normalizeMst(row.tax_code)))) throw invalid('Không xác minh được đơn vị sở hữu của kho dữ liệu.');
     const reason = mismatchReason(license, { name: row.unit_name, taxCode: row.tax_code });
     if (reason) throw new AppError('LICENSE_COMPANY_MISMATCH', reason);
+    return manifest;
   }
 
   _hasData(folder, kind) { return !!folder && (hasPendingRestore(folder) || fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json'))); }
@@ -314,9 +317,11 @@ class AppContext {
     if (!c) throw new AppError('NOT_FOUND', 'Công ty này chưa có trong danh sách');
     const kind = fs.existsSync(path.join(folder, 'dgvc.sqlite')) ? 'sqlite' : fs.existsSync(path.join(folder, 'manifest.json')) ? 'json' : null;
     if (!kind) throw new AppError('NOT_FOUND', `Thư mục ${folder} không có dữ liệu DGVC`);
-    const manifest = this._readManifest(folder, kind);
-    if (!manifest) throw new AppError('VALIDATION_FAILED', `Không đọc được dữ liệu trong ${folder}`);
-    if (c.unitCode && manifest.unitCode !== c.unitCode) throw new AppError('VALIDATION_FAILED', `Thư mục này là dữ liệu của đơn vị ${manifest.unitCode}, không phải ${c.unitCode} (${c.name}).`);
+    this._verifyAttachIdentity(folder, kind, {
+      license: { mstKey: c.mst, MST: c.mst, TenCty: c.name },
+      knownMst: true,
+      unitCode: c.unitCode,
+    });
     this.writeConfig({ ...cfg, companies: { ...map, [mst]: { ...c, dataFolder: folder, storage: kind } } });
     return this.companies().find((x) => x.mst === mst);
   }

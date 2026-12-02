@@ -73,7 +73,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
         'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason }; },
         'license:copy': (e) => { if (!own(e)) return { ok: false }; try { clipboard.writeText(info.request); return { ok: true }; } catch { return { ok: false }; } },
         'license:confirm': (e, text) => {
-          if (!own(e)) return { ok: false, message: 'Không hợp lệ.' };
+          if (!own(e) || importing || done) return { ok: false, message: 'Không hợp lệ.' };
           try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
         },
         'license:import': async (e) => {
@@ -85,9 +85,9 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
             const size = fs.statSync(pick.filePaths[0]).size;
             if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
             const bytes = fs.readFileSync(pick.filePaths[0]);
-            const authorized = beforeImport ? await beforeImport() : null;
+            const authorized = beforeImport ? await beforeImport(manager.previewFile(bytes)) : null;
             if (!own(e)) return { ok: false };
-            manager.importFile(bytes, { accept: (company, opened) => { authorized?.(); accept?.(company, opened); } });
+            manager.importFile(bytes, { accept: (company, opened) => { accept?.(company, opened); authorized?.(); } });
             try { const c = manager.company(); const rec = manager.store.load(); if (c && rec) archiveStore(c.mstKey).save(rec.session, rec.authorization); } catch (e) { log('license-archive', e.message); }
             done = true;
             setTimeout(() => { if (!win.isDestroyed()) win.close(); }, 600);
@@ -115,14 +115,14 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
   return {
     manager,
     /** Mỗi lần chạy: kiểm lại giấy phép; không đạt thì bắt kích hoạt. true = được mở app. */
-    async ensure() {
+    async ensure(beforeImport) {
       const r = manager.check();
       if (r.ok) return true;
       log('license-check', r.code, r.message);
-      return activate(r.code === 'LICENSE_MISSING' ? null : r.message);
+      return activate(r.code === 'LICENSE_MISSING' ? null : r.message, null, beforeImport);
     },
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
-    enrollInstall(accept) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept); },
+    enrollInstall(accept, beforeImport) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept, beforeImport); },
     /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
     reactivate(reason, accept, beforeImport) { return activate(reason, accept, beforeImport); },
     /** Lưu giấy phép đang dùng (đã hợp lệ) vào kho theo công ty; gọi sau mỗi lần kích hoạt / mở app. */

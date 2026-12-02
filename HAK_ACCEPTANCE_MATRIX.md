@@ -63,7 +63,7 @@
 | TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | PARTIAL | Giữ credential hiện có qua restore trong các ca chuẩn; còn kiểm đủ clock/lockout/session. |
 | TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | PARTIAL | Khóa API giữa phiên hiện hữu có smoke và thêm kiểm theo timer; còn E2E theo SHA cuối. |
 | TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | NOT_RUN | — |
-| TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | Có smoke V4 và adapter O04 QA nối credential DGVC. Còn issuer chính thức và recovery khi giấy phép hết hạn. |
+| TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | Có smoke V4, O04 QA với UUID mới và kho legacy. Còn issuer chính thức và recovery khi giấy phép hết hạn. |
 | TC-50 | Quên mật khẩu quản trị bản cài | Recovery đúng phạm vi; không cấp quyền nghiệp vụ công ty | NOT_RUN | — |
 | TC-51 | Recovery sai product/install/request/tài khoản hoặc phạm vi | Từ chối, không thay đổi auth | NOT_RUN | — |
 | TC-52 | Recovery hết hạn, giả mạo hoặc phát lại | Từ chối; mỗi yêu cầu chỉ dùng một lần | NOT_RUN | — |
@@ -71,7 +71,7 @@
 | TC-54 | Reset khi lockout hoặc license hết hạn | Reset hợp lệ; không bỏ qua kiểm tra license khi mở nghiệp vụ | NOT_RUN | — |
 | TC-55 | Reset thành công, phiên cũ và tài khoản khác | Thu hồi phiên đích; không đổi thông tin tài khoản khác | NOT_RUN | — |
 | TC-56 | E2E app và CapPhep chính thức | Xác minh tương thích recovery; không có mật khẩu chung hoặc bypass | NOT_RUN | — |
-| TC-57 | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | Không ghi/migrate; lỗi phân biệt; không tạo DB trắng | PARTIAL | ATTACH thử schema và MST trước Store; còn startup/migrator. |
+| TC-57 | Đọc DB lỗi, schema lạ hoặc MST sai trước Store/migrator | Không ghi/migrate; lỗi phân biệt; không tạo DB trắng | PARTIAL | Khâu ATTACH và relink kiểm định danh kho trước khi ghi; bài relink khác MST giữ nguyên registry. Còn startup/migrator đầy đủ. |
 | TC-58 | Crash đăng ký mới từng pha registry/license/settings | Khôi phục nhất quán; giữ dữ liệu nguồn và pending hợp lệ | NOT_RUN | — |
 | TC-59 | Migration license legacy, đích tồn tại, lỗi giữa copy và commit | Không ghi đè; giữ nguồn; xác minh bản sao trước commit | NOT_RUN | — |
 | TC-60 | Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh | Chỉ một giao dịch hợp lệ; không commit vào context khác | NOT_RUN | — |
@@ -216,7 +216,7 @@
 | RC-33 | Mật khẩu mới không hợp lệ | Không commit | NOT_RUN | — |
 | RC-34 | Xác nhận mật khẩu không khớp | Không commit | NOT_RUN | — |
 | RC-35 | Crash trước commit | Credential cũ được bảo toàn | PARTIAL | Journal tham chiếu QA giữ credential cũ trước COMMITTING; cần adapter thực. |
-| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | SHA credential thay đổi cùng audit ở giao dịch thật. Test QA JSON/SQLite chặn replay qua phiên adapter mới; còn fault injection theo pha. |
+| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | Checksum credential đổi cùng audit ở giao dịch thật. JSON/SQLite từ chối replay sau khi đóng/mở lại kho; còn fault injection theo pha. |
 | RC-37 | Lỗi ghi journal | Không mutation không kiểm soát | NOT_RUN | — |
 | RC-38 | Hết dung lượng | Rollback an toàn | NOT_RUN | — |
 | RC-39 | Journal hỏng | Fail closed | NOT_RUN | — |

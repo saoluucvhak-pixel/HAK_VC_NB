@@ -16,7 +16,7 @@ const { createRecovery } = require('./recovery');
 const { createLicenseUpdate } = require('./licenseUpdate');
 const { PRODUCT, DISPLAY_NAME } = require('../licensing/product');
 const { LicenseError } = require('../licensing/protocol');
-const { formatChange } = require('../licensing/company');
+const { formatChange, normalizeMst } = require('../licensing/company');
 const { pickCompany } = require('./companyPicker');
 const updater = require('../update/updater');
 const { fromMainFrame, TaskDrain } = require('./lifecycle');
@@ -27,12 +27,12 @@ app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
 if (process.env.DGVC_USER_DATA) app.setPath('userData', process.env.DGVC_USER_DATA);
 const documentsDir = () => process.env.DGVC_DOCUMENTS || app.getPath('documents');
-// Setup gọi `DGVC.exe --enroll-install` để xin kích hoạt; chế độ này không mở dữ liệu nên không dùng khóa một bản chạy (và phải trả mã thoát ≠ 0 khi không kích hoạt được).
+// Setup và app cùng khóa ghi giấy phép và registry theo bản cài.
 const CHOOSE_COMPANY = process.argv.includes('--choose-company'); // menu Tệp → Đổi công ty… khởi động lại app với cờ này
 const ENROLL_INSTALL = process.argv.includes('--enroll-install');
 // Setup truyền --mode=new (cài mới: công ty theo giấy phép) hoặc --mode=update (cập nhật: đối chiếu mã số thuế với dữ liệu hiện có); thiếu = update (chặt hơn)
 const ENROLL_MODE = ((process.argv.find((a) => a.startsWith('--mode=')) || '--mode=update').slice(7) === 'new') ? 'new' : 'update';
-if (!ENROLL_INSTALL && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(ENROLL_INSTALL ? 1 : 0); }
 
 let win = null; let ctx = null; let router = null; let gate = null;
 let installAdmin = null;
@@ -111,7 +111,9 @@ function companyNotice(b) {
 /** Setup gọi: xin kích hoạt. Cập nhật → giấy phép phải cùng mã số thuế với dữ liệu hiện có; Cài mới → công ty theo giấy phép (dữ liệu của công ty khác được tách khỏi bản cài, không xóa). */
 async function enrollForSetup() {
   const probe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
-  const binding = probe.readConfig().licenseBinding;
+  const cfg = probe.readConfig();
+  const binding = cfg.licenseBinding;
+  const assertSetupContext = () => assertInstallProfile(probe, cfg);
   const accept = ENROLL_MODE === 'update' && binding && binding.mst
     ? (company) => { if (company.mstKey !== binding.mst) throw new LicenseError(`Cập nhật phải dùng giấy phép của công ty đang có dữ liệu trên máy: "${binding.name}" (MST ${binding.mst}). Giấy phép này cấp cho "${company.TenCty}" (MST ${company.MST}). Nếu muốn dùng cho công ty mới, chọn "Cài mới".`, 'LICENSE_COMPANY_MISMATCH'); }
     : ENROLL_MODE === 'new' && binding && binding.mst
@@ -124,11 +126,17 @@ async function enrollForSetup() {
         if (r !== 0) throw new LicenseError(`Đã hủy cài mới: giữ nguyên dữ liệu của "${binding.name}" (MST ${binding.mst}). Chọn "Cập nhật" nếu giấy phép này thuộc công ty đó, hoặc nạp giấy phép của công ty đang có dữ liệu.`, 'LICENSE_CANCELLED');
       }
       : undefined;
-  if (!(await gate.enrollInstall(accept))) return false;
+  const authorize = ENROLL_MODE === 'new' && installAdmin && (cfg.dataFolder || binding?.mst)
+    ? (company) => authorizeCompanyChange(company, binding?.mst, assertSetupContext)
+    : undefined;
+  if (!(await gate.enrollInstall(accept, authorize))) return false;
+  assertSetupContext();
   const lic = gate.company();
   if (ENROLL_MODE === 'new' && binding && binding.mst && lic && binding.mst !== lic.mstKey) {
     // cài mới cho công ty khác: gỡ liên kết dữ liệu cũ (thư mục dữ liệu giữ nguyên trên đĩa) để lần mở đầu tạo dữ liệu theo giấy phép mới
-    try { fs.renameSync(probe.configFile, `${probe.configFile}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`); log('install-new-detached', binding.mst, '→', lic.mstKey, binding.dataFolder); } catch (e) { log('install-new-detach', e); }
+    fs.copyFileSync(probe.configFile, `${probe.configFile}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`, fs.constants.COPYFILE_EXCL);
+    probe.detachData();
+    log('install-new-detached', binding.mst, '→', lic.mstKey, binding.dataFolder);
   }
   return true;
 }
@@ -197,6 +205,20 @@ function assertInstallContext() {
 function installStepUp(purpose) {
   if (!installAdmin) return assertInstallContext;
   return installAdmin.stepUp(purpose, assertInstallContext);
+}
+
+function assertInstallProfile(probe, original) {
+  const current = probe.readConfig();
+  if (tasks.draining || current.dataFolder !== original.dataFolder || current.licenseBinding?.mst !== original.licenseBinding?.mst) {
+    throw new Error('Hồ sơ bản cài đã thay đổi. Hãy thử lại.');
+  }
+}
+
+async function authorizeCompanyChange(company, owner, assertContext) {
+  assertContext();
+  if (!installAdmin || company.mstKey === owner) return assertContext;
+  const consume = await installAdmin.stepUp('company.change', assertContext);
+  return () => consume('company.change');
 }
 
 function registerInstallAdminIpc() {
@@ -280,19 +302,27 @@ app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
+    if (process.platform === 'win32') {
+      installAdmin = new InstallAdmin({ file: path.join(app.getPath('userData'), 'install-admin.bin'), protector: safeStorage,
+        verifySid: (purpose) => verifyWindowsSid(purpose, app.isPackaged) });
+    }
     if (ENROLL_INSTALL) { app.exit(await enrollForSetup() ? 0 : 1); return; }
-    if (!(await gate.ensure())) { app.exit(1); return; }
+    let authorize;
+    if (installAdmin) {
+      const probe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
+      const original = probe.readConfig();
+      if (original.licenseBinding?.mst) {
+        authorize = (company) => authorizeCompanyChange(company, original.licenseBinding.mst, () => assertInstallProfile(probe, original));
+      }
+    }
+    if (!(await gate.ensure(authorize))) { app.exit(1); return; }
     try { gate.archiveCurrent(); } catch (e) { log('license-archive', e); }
   } catch (e) {
     log('license-gate', e);
     dialog.showErrorBox('Không kiểm tra được giấy phép', `${(e && e.message) || String(e)}\n\nPhần mềm không mở khi chưa xác minh được giấy phép.`);
     app.exit(1); return;
   }
-  if (process.platform === 'win32') {
-    installAdmin = new InstallAdmin({ file: path.join(app.getPath('userData'), 'install-admin.bin'), protector: safeStorage,
-      verifySid: (purpose) => verifyWindowsSid(purpose, app.isPackaged) });
-    registerInstallAdminIpc();
-  }
+  registerInstallAdminIpc();
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => closeForTransition(() => app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] })) }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
         const r = await dialog.showSaveDialog(win, { title: 'Lưu danh sách công ty (không gồm giấy phép)', defaultPath: path.join(app.getPath('documents'), 'DGVC-danh-sach-cong-ty.json'), filters: [{ name: 'Danh sách công ty DGVC', extensions: ['json'] }] });
@@ -353,7 +383,15 @@ app.whenReady().then(async () => {
           if (r === buttons.length - 1) throw new LicenseError(why, 'LICENSE_COMPANY_MISMATCH');
           choice = reg && r === 0 ? 'existing' : 'new';
         };
-        if (!(await gate.reactivate(e.message, accept))) { app.exit(1); return; }
+        const source = ctx.store;
+        const owner = ctx.dataCompany();
+        const assertStartupContext = () => {
+          if (tasks.draining || ctx.store !== source || ctx.dataCompany()?.taxCode !== owner?.taxCode) {
+            throw new Error('Hồ sơ dữ liệu đã thay đổi. Hãy thử lại.');
+          }
+        };
+        const authorize = installAdmin ? (company) => authorizeCompanyChange(company, normalizeMst(owner?.taxCode), assertStartupContext) : undefined;
+        if (!(await gate.reactivate(e.message, accept, authorize))) { app.exit(1); return; }
         gate.archiveCurrent();
         const lic = gate.company();
         if (choice === 'existing') { ctx.selectCompany(lic.mstKey); ctx.open(); continue; }
