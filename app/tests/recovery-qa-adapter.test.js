@@ -72,3 +72,49 @@ for (const kind of storageKinds()) {
     assert.ok((await ctx.svc.auth.login({ ...user, password: credentials.password })).token);
   });
 }
+
+const failureCases = {
+  json: [['afterFirstNewFile', false], ['afterCommitting', true], ['afterManifestSwap', true]],
+  sqlite: [['audit abort', false]],
+};
+
+for (const kind of storageKinds()) {
+  for (const [point, committed] of failureCases[kind]) {
+    test(`O04 ${kind}: mở lại kho sau lỗi ${point} giữ nhất quán mật khẩu và audit`, async (t) => {
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-o04-fault-'));
+      const ctx = new AppContext({ configFile: path.join(home, 'config.json'), defaultStorage: kind });
+      t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+      await ctx.init({ unitCode: 'DH', dataFolder: path.join(home, 'data'), loginMode: 'ACCOUNT', account: user });
+      const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+      const { issueGrant } = await import('./fixtures/hak-recovery/hakr1-prototype.mjs');
+      const instant = Date.parse('2026-12-03T00:00:00Z');
+      const options = { root: path.join(home, 'pending'), protector, publicKey, clock: () => instant,
+        context: () => ({ store: ctx.store, auth: ctx.svc.auth, machine: 'qa-machine', license: { mstKey: '4000858740' } }) };
+      const original = new RecoveryQa(options);
+      const { request } = original.begin(user.username);
+      const response = issueGrant({ privateKey, now: instant / 1000, ledger: new Map(), approvedProducts: [PRODUCT],
+        capabilities: { [PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, channel: 'QA', reason: 'Kiểm lỗi ghi O04' } }, request);
+      const reset = (adapter) => adapter.reset({ ...credentials, response }, () => {});
+
+      if (kind === 'sqlite') {
+        ctx.store.db.exec("CREATE TRIGGER qa_audit_fail BEFORE INSERT ON AUDIT_LOG WHEN NEW.action = 'AUTH_RESET_BY_RECOVERY_QA' BEGIN SELECT RAISE(ABORT, 'audit fault'); END");
+      } else {
+        ctx.store.journal.fault = (step) => { if (step === point) throw new Error('journal fault'); };
+      }
+      await assert.rejects(reset(original));
+      ctx.close();
+      ctx.open();
+      if (kind === 'sqlite') ctx.store.db.exec('DROP TRIGGER qa_audit_fail');
+      const resumed = new RecoveryQa(options);
+
+      if (!committed) {
+        assert.ok((await ctx.svc.auth.login(user)).token);
+        assert.equal(ctx.store.all('AUDIT_LOG').filter((row) => row.action === 'AUTH_RESET_BY_RECOVERY_QA').length, 0);
+        await reset(resumed);
+      }
+      assert.ok((await ctx.svc.auth.login({ ...user, password: credentials.password })).token);
+      assert.equal(ctx.store.all('AUDIT_LOG').filter((row) => row.action === 'AUTH_RESET_BY_RECOVERY_QA').length, 1);
+      await assert.rejects(reset(resumed), { code: 'FORBIDDEN' });
+    });
+  }
+}

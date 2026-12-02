@@ -215,8 +215,8 @@
 | RC-32 | Mật khẩu cũ sau reset | Không còn hoạt động | NOT_RUN | — |
 | RC-33 | Mật khẩu mới không hợp lệ | Không commit | NOT_RUN | — |
 | RC-34 | Xác nhận mật khẩu không khớp | Không commit | NOT_RUN | — |
-| RC-35 | Crash trước commit | Credential cũ được bảo toàn | PARTIAL | Journal tham chiếu QA giữ credential cũ trước COMMITTING; cần adapter thực. |
-| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | Checksum credential đổi cùng audit ở giao dịch thật. JSON/SQLite từ chối replay sau khi đóng/mở lại kho; còn fault injection theo pha. |
+| RC-35 | Crash trước commit | Credential cũ được bảo toàn | PARTIAL | JSON trước COMMITTING và SQLite lỗi ghi audit giữ mật khẩu cũ, rồi thử lại thành công. Còn thử dừng tiến trình. |
+| RC-36 | Crash sau commit | Không replay; credential mới giữ nguyên | PARTIAL | JSON thử lỗi sau COMMITTING và đổi manifest, mở lại có một audit, mật khẩu mới và mã cũ bị từ chối. Còn thử dừng tiến trình. |
 | RC-37 | Lỗi ghi journal | Không mutation không kiểm soát | NOT_RUN | — |
 | RC-38 | Hết dung lượng | Rollback an toàn | NOT_RUN | — |
 | RC-39 | Journal hỏng | Fail closed | NOT_RUN | — |

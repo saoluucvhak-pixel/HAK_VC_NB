@@ -14,7 +14,7 @@ Ngày bàn giao 02/12/2026 giờ Việt Nam. Thời điểm tiếp tục theo y�
 
 - Mốc `a000a38` đã qua 5 job CI và smoke Windows trên cùng SHA. Lượt dựng dùng `publish=false`. Bằng chứng này thuộc mốc bàn giao. [Run và artifact](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46930366268)
 - Setup và app cùng khóa theo bản cài. Đường nạp giấy phép khác MST cho hồ sơ Windows đã có kiểm HAK v4 trước khi yêu cầu xác thực SID, kiểm lại hồ sơ ở bước lưu và giữ sổ công ty khi tách kho. Cập nhật cùng MST giữ đường cấp phép hiện hành. Đã thêm ca Windows từ chối đổi khi chưa đăng ký SID. Windows CredUI với tài khoản thật, bootstrap ngay lúc cài lần đầu và các quyền nhạy cảm khác còn phải nghiệm thu.
-- Relink kiểm lược đồ, mã đơn vị và MST từ kho chỉ đọc trước khi ghi registry. O04 QA ánh xạ `legacy:<installId>` sang UUID ổn định cho wire mà không thay dữ liệu, kiểm MST của chủ kho theo giấy phép và kiểm replay sau khi đóng/mở lại kho. Còn cần quy trình recovery khi giấy phép hết hạn, bằng chứng thử lỗi theo pha và License Center QA hỗ trợ DGVC.
+- Relink kiểm lược đồ, mã đơn vị và MST từ kho chỉ đọc trước khi ghi registry. O04 QA ánh xạ `legacy:<installId>` sang UUID ổn định cho wire mà không thay dữ liệu, kiểm MST của chủ kho theo giấy phép và kiểm replay sau khi đóng/mở lại kho. Đã thêm thử lỗi ghi ngay trước/sau COMMITTING và sau đổi manifest trên JSON, lỗi ghi audit trên SQLite, đối chiếu trạng thái sau mở lại. Còn recovery khi giấy phép hết hạn, thử dừng tiến trình và License Center QA hỗ trợ DGVC.
 
 ## Việc cần sửa và nâng cấp
 
