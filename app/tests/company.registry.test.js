@@ -79,3 +79,68 @@ test('xuất / nhập sổ công ty để chuyển máy: không mang giấy phé
   assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'khong-co')), (e) => e.code === 'NOT_FOUND');
   const moved = b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')); assert.equal(moved.exists, true);
 });
+
+test('sổ công ty đọc được cấu hình cũ, ghi phiên bản và từ chối ghi đè cấu hình hỏng', async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-validation-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, 'dgvc-config.json');
+  const target = path.join(home, 'data');
+  const ctx = new AppContext({ configFile: file, defaultStorage: 'json' });
+  assert.deepEqual(ctx.readConfig(), {});
+  fs.writeFileSync(file, JSON.stringify({ dataFolder: target }));
+  ctx.writeConfig(ctx.readConfig());
+  assert.deepEqual(ctx.readConfig(), { dataFolder: target, companyRegistryVersion: 1 });
+  assert.equal(fs.existsSync(`${file}.tmp`), false);
+  for (const invalid of ['{', '[]', '{"companyRegistryVersion":2}', '{"companies":{"123":null}}']) {
+    fs.writeFileSync(file, invalid);
+    assert.throws(() => ctx.companies(), { code: 'VALIDATION_FAILED' });
+    assert.throws(() => ctx.writeConfig({}), { code: 'VALIDATION_FAILED' });
+    await assert.rejects(ctx.init({ dataFolder: target, unitCode: 'DH' }), { code: 'VALIDATION_FAILED' });
+    assert.equal(fs.readFileSync(file, 'utf8'), invalid);
+    assert.equal(fs.existsSync(target), false);
+  }
+});
+
+test('nhập sổ công ty chỉ chấp nhận đúng dạng MST và bảo toàn số 0 đầu', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-mst-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const ctx = new AppContext({ configFile: path.join(home, 'dgvc-config.json') });
+  const document = (...companies) => ({ format: 'dgvc-companies-v1', companies });
+  const row = (mst) => ({ mst, name: 'Công ty kiểm thử', dataFolder: path.join(home, 'data') });
+  const valid = row('0401447476-001');
+  for (const invalid of ['0401447476/001', 'A0401447476-001', '0401 447476-001', 401447476001]) {
+    assert.throws(() => ctx.importCompanies(document(valid, row(invalid))), { code: 'VALIDATION_FAILED' });
+    assert.deepEqual(ctx.companies(), []);
+  }
+  assert.deepEqual(ctx.importCompanies(document(valid)), { added: ['0401447476001'], kept: [] });
+  assert.equal(ctx.exportCompanies().companies[0].mst, '0401447476001');
+});
+
+for (const kind of storageKinds()) {
+  test(`gắn kho khác MST hoặc khác schema bị từ chối trước khi mở Store (${kind})`, async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-preopen-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const source = new AppContext({ configFile: path.join(home, 'source.json'), defaultStorage: kind, licenseCompany: () => C('DH') });
+    const folder = path.join(home, 'source-data');
+    await source.init({ dataFolder: folder, unitCode: 'DH' });
+    source.close();
+    const target = new AppContext({ configFile: path.join(home, 'target.json'), defaultStorage: kind, licenseCompany: () => C('HAKQN') });
+    let opened = false;
+    target.open = () => { opened = true; };
+    await assert.rejects(target.init({ mode: 'ATTACH', dataFolder: folder }), { code: 'LICENSE_COMPANY_MISMATCH' });
+    assert.equal(opened, false);
+    assert.equal(fs.existsSync(target.configFile), false);
+    assert.equal(fs.existsSync(path.join(folder, '.lock')), false);
+
+    if (kind === 'sqlite') {
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(folder, 'dgvc.sqlite'));
+      try { db.exec('PRAGMA user_version=9999'); } finally { db.close(); }
+    } else {
+      const file = path.join(folder, 'manifest.json');
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), schemaVersion: 9999 }));
+    }
+    await assert.rejects(target.init({ mode: 'ATTACH', dataFolder: folder }), { code: 'INTEGRITY_ERROR' });
+    assert.equal(opened, false);
+  });
+}

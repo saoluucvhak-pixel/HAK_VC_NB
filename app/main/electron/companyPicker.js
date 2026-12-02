@@ -1,4 +1,5 @@
 'use strict';
+const { fromMainFrame } = require('./lifecycle');
 /**
  * Màn "Chọn công ty" lúc mở app: liệt kê các công ty có dữ liệu trên máy (kèm thư mục đã lưu khi cấp phép) để người dùng chọn công ty làm việc.
  * Trả { action:'open', mst } | { action:'new' } | null (đóng cửa sổ).
@@ -12,7 +13,7 @@ function pickCompany({ BrowserWindow, ipcMain, items, relink, title = 'Chọn c�
       webPreferences: { preload: path.join(__dirname, 'company-picker-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
     win.removeMenu();
     let result = null;
-    const own = (e) => e.sender === win.webContents;
+    const own = (e) => fromMainFrame(e, win);
     ipcMain.handle('companyPicker:list', (e) => (own(e) ? { items, note } : null));
     ipcMain.handle('companyPicker:choose', (e, choice) => {
       if (!own(e) || !choice) return false;

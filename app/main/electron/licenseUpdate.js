@@ -1,4 +1,5 @@
 'use strict';
+const { fromMainFrame } = require('./lifecycle');
 /**
  * "Sửa thông tin pháp lý" = ĐỀ NGHỊ CẬP NHẬT TỪ GIẤY PHÉP: thông tin pháp lý (tên, MST, địa chỉ, SĐT, nhà máy) chỉ đổi khi HAK sửa ở CapPhep và cấp lại
  * mã HAKA4 + file .haksetup. Luồng: begin (yêu cầu HAK4. mới) → confirm (HAKA4) → importFile (.haksetup: đúng yêu cầu chờ, đúng máy, còn hạn,
@@ -8,9 +9,9 @@
 const fs = require('node:fs');
 const { MAX_FILE_BYTES, LicenseError } = require('../licensing/protocol');
 
-function createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow, manager, checkCompany, afterImport, log = () => {} }) {
+function createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow, tasks, manager, checkCompany, afterImport, log = () => {} }) {
   let request = null;
-  const fromApp = (e) => { const w = getWindow(); return !!(w && !w.isDestroyed() && e.sender === w.webContents); };
+  const fromApp = (e) => fromMainFrame(e, getWindow());
   const fail = (err) => ({ ok: false, message: err.message });
   const handlers = {
     'licenseUpdate:begin': (e) => { if (!fromApp(e)) return fail(new Error('Không hợp lệ.')); request = manager.begin(); return { ok: true, ...request }; },
@@ -19,7 +20,7 @@ function createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow, manager, c
     'licenseUpdate:importFile': async (e) => {
       if (!fromApp(e)) return fail(new Error('Không hợp lệ.'));
       const pick = await dialog.showOpenDialog(getWindow(), { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
-      if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+      if (!fromApp(e) || pick.canceled || !pick.filePaths[0]) return { ok: false };
       try {
         const size = fs.statSync(pick.filePaths[0]).size;
         if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
@@ -30,7 +31,13 @@ function createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow, manager, c
       } catch (err) { log('license-update', err.message); return fail(err); }
     }
   };
-  for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, fn);
+  for (const [ch, fn] of Object.entries(handlers)) {
+    ipcMain.handle(ch, (event, ...args) => {
+      if (tasks?.draining) return { ok: false, message: 'Đang đóng phiên làm việc.' };
+      const run = () => fn(event, ...args);
+      return tasks ? tasks.track(ch, run) : run();
+    });
+  }
 }
 
 module.exports = { createLicenseUpdate };

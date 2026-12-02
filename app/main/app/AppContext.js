@@ -11,6 +11,9 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createStorage, newStore, storageKinds } = require('../repo/createStore');
+const { sha256, writeAtomic } = require('../repo/Journal');
+const { SCHEMA, decodeRows, relOf } = require('../repo/JsonStore');
+const { STORAGE_USER_VERSION } = require('../repo/SqliteStore');
 // Loại kho của bản cài lấy từ cấu hình máy (dgvc-config.json: storage). Mặc định 'json'; chỉ trình di chuyển (migrateStorage) mới đặt 'sqlite'. Không đọc biến môi trường.
 const { AppError } = require('../../shared/errors');
 const { AuthService, ownerAccount } = require('../services/AuthService');
@@ -35,6 +38,26 @@ const { mismatchReason, normalizeMst, OWNED, licenseValues } = require('../licen
 const CATALOG_FILE = path.join(__dirname, '../../resources/catalog/catalog.json');
 const CATALOG_TABLES = ['DON_VI', 'XE', 'TUYEN_VC', 'HOP_DONG', 'HOP_DONG_XE', 'PRICE_HISTORY', 'CONFIG', 'USERS'];
 const APP_VERSION = require('../../package.json').version;
+const COMPANY_REGISTRY_VERSION = 1;
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isRegistryMst = (value) => typeof value === 'string' && /^\d{10}(?:-?\d{3})?$/.test(value);
+
+function validateRegistry(config) {
+  if (!isObject(config)) throw new AppError('VALIDATION_FAILED', 'Cấu hình DGVC phải là một đối tượng JSON.');
+  const { companyRegistryVersion, companies } = config;
+  if (companyRegistryVersion !== undefined && companyRegistryVersion !== COMPANY_REGISTRY_VERSION) {
+    throw new AppError('VALIDATION_FAILED', 'Phiên bản sổ công ty không được hỗ trợ. Dùng phiên bản DGVC tương thích.');
+  }
+  if (companies === undefined) return;
+  if (!isObject(companies)) throw new AppError('VALIDATION_FAILED', 'Danh sách công ty trong cấu hình không hợp lệ.');
+  for (const [mst, company] of Object.entries(companies)) {
+    if (!/^\d{10}(?:\d{3})?$/.test(mst) || !isObject(company) || company.mst !== mst ||
+        typeof company.name !== 'string' || typeof company.dataFolder !== 'string' || !company.dataFolder.trim() ||
+        !['', 'json', 'sqlite', undefined].includes(company.storage)) {
+      throw new AppError('VALIDATION_FAILED', 'Có hồ sơ công ty không hợp lệ trong cấu hình DGVC.');
+    }
+  }
+}
 
 /** Thư mục dữ liệu có nằm trong vùng đồng bộ / ổ mạng không? SQLite (WAL) cần `-shm` và không chịu được trình đồng bộ giữa chừng → không chuyển, chỉ cảnh báo. */
 function syncFolderKind(p) {
@@ -66,11 +89,26 @@ class AppContext {
     this.storageNotice = null;
   }
 
-  readConfig() { try { return JSON.parse(fs.readFileSync(this.configFile, 'utf8')); } catch { return {}; } }
-  /** Ghi cấu hình nguyên tử (tệp tạm + đổi tên): hoặc bản cũ hoặc bản mới nguyên vẹn, không bao giờ nửa vời. */
+  readConfig() {
+    let text;
+    try { text = fs.readFileSync(this.configFile, 'utf8'); }
+    catch (error) {
+      if (error.code === 'ENOENT') return {};
+      throw new AppError('STORAGE_ERROR', 'Không đọc được cấu hình DGVC. Kiểm tra thư mục cài đặt và quyền đọc.');
+    }
+    let config;
+    try { config = JSON.parse(text); }
+    catch { throw new AppError('VALIDATION_FAILED', 'Cấu hình DGVC bị hỏng. Giữ nguyên tệp để khôi phục trước khi tiếp tục.'); }
+    validateRegistry(config);
+    return config;
+  }
+
+  /** Ghi nguyên tử sau khi flush tệp tạm. Giữ lại phiên bản hiện có nếu dữ liệu không hợp lệ. */
   writeConfig(c) {
-    fs.mkdirSync(path.dirname(this.configFile), { recursive: true });
-    const tmp = `${this.configFile}.tmp`; fs.writeFileSync(tmp, JSON.stringify(c, null, 1)); fs.renameSync(tmp, this.configFile);
+    this.readConfig();
+    validateRegistry(c);
+    const next = { ...c, companyRegistryVersion: COMPANY_REGISTRY_VERSION };
+    writeAtomic(this.configFile, Buffer.from(JSON.stringify(next, null, 1)));
   }
 
   machineStateFilePath() {
@@ -126,6 +164,49 @@ class AppContext {
       return JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
     } catch { return null; }
   }
+  /** Xác minh kho gắn vào trước khi Store có thể sửa schema hoặc chạy migration. */
+  _verifyAttachIdentity(folder, kind) {
+    const invalid = (message) => new AppError('INTEGRITY_ERROR', message);
+    const verifyManifest = (manifest) => {
+      if (manifest?.app !== 'DGVC' || manifest.schemaVersion !== SCHEMA.schemaVersion || !manifest.unitCode) {
+        throw invalid('Không xác minh được dữ liệu DGVC và phiên bản lược đồ của thư mục đã chọn.');
+      }
+      return manifest;
+    };
+    const license = this._license();
+    let row;
+    try {
+      if (kind === 'sqlite') {
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(path.join(folder, 'dgvc.sqlite'), { readOnly: true });
+        try {
+          if (db.prepare('PRAGMA user_version').get().user_version > STORAGE_USER_VERSION) {
+            throw invalid('Kho SQLite dùng phiên bản mới hơn phiên bản DGVC đang chạy.');
+          }
+          const manifest = verifyManifest(JSON.parse(db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest')?.value ?? 'null'));
+          if (license) row = db.prepare('SELECT unit_name, tax_code FROM DON_VI WHERE unit_code=?').get(manifest.unitCode);
+        } finally { db.close(); }
+      } else {
+        const manifest = verifyManifest(this._readManifest(folder, kind));
+        if (license) {
+          const rel = relOf('DON_VI', null);
+          const file = fs.readFileSync(path.join(folder, rel));
+          if (sha256(file) !== manifest.files?.[rel]?.sha256) throw invalid('Danh mục chủ dữ liệu không khớp với manifest.');
+          const table = JSON.parse(file.toString('utf8'));
+          if (table.table !== 'DON_VI') throw invalid('Danh mục chủ dữ liệu không hợp lệ.');
+          row = decodeRows(table).find((unit) => unit.unit_code === manifest.unitCode);
+        }
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw invalid('Không đọc được thông tin định danh của kho dữ liệu đã chọn.');
+    }
+    if (!license) return;
+    if (!row) throw invalid('Không xác minh được đơn vị sở hữu của kho dữ liệu.');
+    const reason = mismatchReason(license, { name: row.unit_name, taxCode: row.tax_code });
+    if (reason) throw new AppError('LICENSE_COMPANY_MISMATCH', reason);
+  }
+
   _hasData(folder, kind) { return !!folder && fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json')); }
   catalog() { return JSON.parse(fs.readFileSync(this.catalogFile, 'utf8')); }
 
@@ -213,8 +294,10 @@ class AppContext {
     if (!doc || doc.format !== 'dgvc-companies-v1' || !Array.isArray(doc.companies)) throw new AppError('VALIDATION_FAILED', 'Không phải file danh sách công ty của DGVC.');
     const cfg = this.readConfig(); const map = this._companyMap(cfg); const added = []; const kept = [];
     for (const c of doc.companies.slice(0, 200)) {
-      const mst = String((c && c.mst) || '').replace(/\D/g, '');
-      if (!/^\d{10}(\d{3})?$/.test(mst) || typeof c.name !== 'string' || typeof c.dataFolder !== 'string' || !c.dataFolder.trim()) throw new AppError('VALIDATION_FAILED', `Dòng công ty không hợp lệ: ${JSON.stringify(c).slice(0, 80)}`);
+      if (!isObject(c) || !isRegistryMst(c.mst) || typeof c.name !== 'string' || typeof c.dataFolder !== 'string' || !c.dataFolder.trim()) {
+        throw new AppError('VALIDATION_FAILED', 'Dòng công ty trong file nhập không hợp lệ. Kiểm tra mã số thuế và thư mục dữ liệu.');
+      }
+      const mst = c.mst.replace('-', '');
       if (map[mst]) { kept.push(mst); continue; }
       map[mst] = { mst, name: c.name.slice(0, 200), unitCode: String(c.unitCode || '').slice(0, 40), dataFolder: c.dataFolder, storage: c.storage === 'sqlite' || c.storage === 'json' ? c.storage : '', lastOpenedAt: '' };
       added.push(mst);
@@ -286,17 +369,26 @@ class AppContext {
   async init({ mode = 'NEW', dataFolder, unitCode, catalogPackagePath = '', mirrorFolder = '', loginMode, account, user = { username: 'setup' } }) {
     if (!dataFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục dữ liệu');
     if (this.store) throw new AppError('VALIDATION_FAILED', 'Bản cài đã khởi tạo');
+    // Kiểm cấu hình trước khi tạo thư mục hoặc ghi dữ liệu.
+    this.readConfig();
     const hasJson = fs.existsSync(path.join(dataFolder, 'manifest.json')); const hasSqlite = fs.existsSync(path.join(dataFolder, 'dgvc.sqlite'));
     const hasData = hasJson || hasSqlite;
     if (mode === 'ATTACH') {
       if (!hasData) throw new AppError('NOT_FOUND', `Thư mục ${dataFolder} không có dữ liệu DGVC`);
       // thư mục đã chuyển sang SQLite (có dgvc.sqlite + STORAGE_MIGRATED.json) → dùng SQLite; còn lại giữ JSON (an toàn: JSON là nguồn chính cho tới khi có dấu chuyển)
       const storage = hasSqlite && (!hasJson || fs.existsSync(path.join(dataFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : 'json';
+      this._verifyAttachIdentity(dataFolder, storage);
       const before = this.readConfig();
       this.writeConfig({ ...before, dataFolder, storage });
-      this.open();
-      await this.migrated;
-      try { await this.bindCompany({ user }); } catch (e) { this.close(); this.writeConfig(before); throw e; }   // dữ liệu có sẵn thuộc công ty khác → không gắn vào bản cài này
+      try {
+        this.open();
+        await this.migrated;
+        await this.bindCompany({ user });
+      } catch (error) {
+        this.close();
+        this.writeConfig(before);
+        throw error;
+      }
       return { mode, ...this.status() };
     }
     if (loginMode !== undefined && !['SINGLE', 'ACCOUNT'].includes(loginMode)) {

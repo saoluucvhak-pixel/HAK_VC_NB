@@ -66,11 +66,11 @@ for (const kind of storageKinds()) {
 test('main: chuỗi HAK4 → HAKA4 → .haksetup → ticket một lần; không ghi đè giấy phép đang dùng', async () => {
   const issuer = L.makeIssuer(); const MACHINE = fingerprint('11111111-2222-3333-4444-555555555555', 'S'); let clock = Date.now();
   const handlers = new Map(); const ipcMain = { handle: (c, f) => handlers.set(c, f) };
-  const webContents = {}; const win = { isDestroyed: () => false, webContents };
+  const webContents = { mainFrame: {} }; const win = { isDestroyed: () => false, webContents };
   let nextFile = ''; const dialog = { showOpenDialog: async () => ({ canceled: false, filePaths: [nextFile] }) };
   const copied = []; const clipboard = { writeText: (v) => copied.push(v) };
   const rec = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: issuer.publicRaw, machine: () => MACHINE, now: () => clock });
-  const call = (ch, ...a) => handlers.get(ch)({ sender: webContents }, ...a);
+  const call = (ch, ...a) => handlers.get(ch)({ sender: webContents, senderFrame: webContents.mainFrame }, ...a);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-rec-')); const put = (bytes) => { nextFile = path.join(dir, `${Math.random()}.haksetup`); fs.writeFileSync(nextFile, bytes); };
   const denied = (fn) => assert.throws(fn, (e) => e.code === 'FORBIDDEN');
 

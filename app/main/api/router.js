@@ -252,7 +252,11 @@ class Router {
       }
       const data = await route[1](this.ctx, payload || {}, session, this.host);
       const warnings = (data && Array.isArray(data.warnings)) ? data.warnings : [];
-      if (this.ctx.store && session && !['auth.logout'].includes(action)) this.ctx.svc.backup.autoDaily().catch((e) => this.log('backup', e));
+      if (this.ctx.store && session && action !== 'auth.logout') {
+        const backup = this.ctx.svc.backup;
+        const run = () => backup.autoDaily();
+        (this.host.trackBackground ? this.host.trackBackground('backup.autoDaily', run) : run()).catch((e) => this.log('backup', e));
+      }
       return { ok: true, data: data === undefined ? null : data, error: null, warnings, meta: meta() };
     } catch (e) {
       const code = e.code && typeof e.code === 'string' && !/^E[A-Z]+$/.test(e.code) ? e.code : 'INTERNAL';

@@ -1,4 +1,5 @@
 'use strict';
+const { fromMainFrame } = require('./lifecycle');
 /**
  * Cổng cấp phép HAK v4 của Electron main: kiểm giấy phép đã lưu trước khi mở dữ liệu / cửa sổ làm việc; thiếu hoặc sai thì mở màn kích hoạt.
  * Khóa riêng X25519 của phiên chỉ nằm trong tiến trình main; giao diện chỉ nhận mã yêu cầu và kết quả đúng/sai.
@@ -66,7 +67,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
         webPreferences: { preload: path.join(__dirname, 'activation-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
       win.removeMenu();
       let done = false;
-      const own = (e) => e.sender === win.webContents;
+      const own = (e) => fromMainFrame(e, win);
       const handlers = {
         'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason }; },
         'license:copy': (e) => { if (!own(e)) return { ok: false }; try { clipboard.writeText(info.request); return { ok: true }; } catch { return { ok: false }; } },

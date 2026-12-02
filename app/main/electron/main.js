@@ -18,6 +18,7 @@ const { LicenseError } = require('../licensing/protocol');
 const { formatChange } = require('../licensing/company');
 const { pickCompany } = require('./companyPicker');
 const updater = require('../update/updater');
+const { fromMainFrame, TaskDrain } = require('./lifecycle');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -173,6 +174,28 @@ async function chooseCompany(force) {
   }
 }
 
+const tasks = new TaskDrain();
+let closing = false;
+let allowQuit = false;
+
+async function closeForTransition(afterClose) {
+  if (closing) return;
+  closing = true;
+  try {
+    await tasks.drain();
+    if (ctx?.store) await ctx.store.queue;
+    if (ctx) ctx.close();
+    allowQuit = true;
+    if (afterClose) await afterClose();
+    app.quit();
+  } catch (error) {
+    log('close-transition', error);
+    closing = tasks.draining;
+    dialog.showErrorBox('Không thể đóng dữ liệu an toàn', error.message);
+    if (allowQuit) app.quit();
+  }
+}
+
 /** Cập nhật phiên bản từ GitHub Releases: hỏi → tải (kiểm SHA-256) → đóng app → chạy bộ cài im lặng (giữ dữ liệu + giấy phép) → bộ cài mở lại app. */
 async function updateFlow({ silent }) {
   if (!app.isPackaged && !process.env.DGVC_UPDATE_TEST) { if (!silent) dialog.showMessageBox(win, { type: 'info', title: 'Cập nhật', message: 'Chỉ bản đã cài mới tự cập nhật.' }); return; }
@@ -186,12 +209,13 @@ async function updateFlow({ silent }) {
     if (win && !win.isDestroyed()) win.setProgressBar(-1);
     const go = await dialog.showMessageBox(win, { type: 'info', buttons: ['Đóng phần mềm và cài', 'Để sau'], defaultId: 0, cancelId: 1, title: 'Sẵn sàng cập nhật', message: `Đã tải xong phiên bản ${r.latest} và kiểm SHA-256 đạt.`, detail: 'Phần mềm sẽ đóng, cài bản mới rồi tự mở lại.' });
     if (go.response !== 0) return;
-    if (process.platform === 'win32') {
-      // chờ app thoát hẳn (ping ~3 giây) rồi cài im lặng cùng thư mục cũ; /MODE=update giữ dữ liệu; /RELAUNCH mở lại
-      const { spawn } = require('node:child_process');
-      spawn('cmd.exe', ['/d', '/s', '/c', `"ping -n 4 127.0.0.1 >nul & "${file}" /S /MODE=update /RELAUNCH"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
-    } else shell.showItemInFolder(file);
-    app.quit();
+    await closeForTransition(() => {
+      if (process.platform === 'win32') {
+        // chờ app thoát hẳn (ping ~3 giây) rồi cài im lặng cùng thư mục cũ; /MODE=update giữ dữ liệu; /RELAUNCH mở lại
+        const { spawn } = require('node:child_process');
+        spawn('cmd.exe', ['/d', '/s', '/c', `"ping -n 4 127.0.0.1 >nul & "${file}" /S /MODE=update /RELAUNCH"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
+      } else shell.showItemInFolder(file);
+    });
   } catch (e) {
     if (win && !win.isDestroyed()) win.setProgressBar(-1);
     log('update', e);
@@ -212,7 +236,7 @@ app.whenReady().then(async () => {
     app.exit(1); return;
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => { app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] }); app.quit(); } }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
+    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => closeForTransition(() => app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] })) }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
         const r = await dialog.showSaveDialog(win, { title: 'Lưu danh sách công ty (không gồm giấy phép)', defaultPath: path.join(app.getPath('documents'), 'DGVC-danh-sach-cong-ty.json'), filters: [{ name: 'Danh sách công ty DGVC', extensions: ['json'] }] });
         if (r.canceled || !r.filePath) return;
         try { fs.writeFileSync(r.filePath, JSON.stringify(ctx.exportCompanies(), null, 1)); dialog.showMessageBox(win, { type: 'info', title: 'Danh sách công ty', message: 'Đã lưu danh sách công ty.', detail: 'File chỉ có tên, mã số thuế và thư mục dữ liệu. Giấy phép gắn với từng máy nên không đi kèm: máy mới cần HAK cấp giấy phép riêng. Sao lưu cả thư mục dữ liệu của từng công ty.' }); } catch (e) { log('export-companies', e); dialog.showErrorBox('Không lưu được', e.message); }
@@ -279,16 +303,20 @@ app.whenReady().then(async () => {
   startingUp = false;
   // bản cài cũ (kho JSON) tự nâng cấp sang SQLite một lần, có sao lưu + đối chiếu; lỗi thì vẫn dùng JSON
   try { if (ctx.store) { const u = await ctx.autoUpgradeStorage(); if (u.state !== 'skip') log('storage-upgrade', JSON.stringify(u)); } } catch (e) { log('storage-upgrade', e); }
-  const recovery = createRecovery({ ipcMain, dialog, clipboard, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log, checkCompany: (company) => ctx.companyMismatch(company) });
+  const recovery = createRecovery({ ipcMain, dialog, clipboard, tasks, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log, checkCompany: (company) => ctx.companyMismatch(company) });
   // Sửa thông tin pháp lý = cập nhật từ giấy phép (HAKA4 + file .haksetup mới, cùng mã số thuế): xong thì lấy lại thông tin pháp lý theo giấy phép
-  createLicenseUpdate({ ipcMain, dialog, clipboard, getWindow: () => win, manager: gate.manager, checkCompany: (company) => ctx.companyMismatch(company), log,
+  createLicenseUpdate({ ipcMain, dialog, clipboard, tasks, getWindow: () => win, manager: gate.manager, checkCompany: (company) => ctx.companyMismatch(company), log,
     afterImport: async () => { const b = await ctx.bindCompany(); return { synced: !!b.synced, changes: (b.changes || []).map(formatChange), unit: ctx.dataCompany() }; } });
-  router = new Router(ctx, { host: { ...host(), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
-  ipcMain.handle('api', (_e, action, payload, token) => {
+  router = new Router(ctx, { host: { ...host(), trackBackground: (action, run) => tasks.track(action, run), peekRecoveryTicket: (t) => recovery.peekTicket(t), consumeRecoveryTicket: (t) => recovery.consumeTicket(t) }, log });
+  ipcMain.handle('api', (event, action, payload, token) => {
+    if (!fromMainFrame(event, win) || tasks.draining) {
+      return { ok: false, data: null, error: { code: 'FORBIDDEN', message: tasks.draining
+        ? 'Đang đóng phiên làm việc. Vui lòng chờ tác vụ hoàn tất.' : 'Yêu cầu không đến từ cửa sổ làm việc.' } };
+    }
     if (!gate.stillValid()) { setImmediate(() => gate.lockOut('Giấy phép đã hết hạn hoặc không còn khớp với máy này.')); return { ok: false, data: null, error: { code: 'LICENSE_REQUIRED', message: 'Giấy phép không còn hiệu lực.' } }; }
-    return router.handle(action, payload, token);
+    return tasks.track(action, () => router.handle(action, payload, token));
   });
-  ipcMain.on('client-log', (_e, msg) => { if (typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
+  ipcMain.on('client-log', (event, msg) => { if (fromMainFrame(event, win) && typeof msg === 'string') log('renderer', msg.slice(0, 2000)); }); // lỗi JavaScript của giao diện
   createWindow();
   setTimeout(() => { for (const n of startupNotices.splice(0)) { if (win && !win.isDestroyed()) dialog.showMessageBox(win, n).catch(() => {}); } }, 1800);
   // nhắc gia hạn: giấy phép còn ≤ 14 ngày (hết hạn là app khóa; gia hạn = HAK cấp lại mã + file ở CapPhep)
@@ -304,7 +332,11 @@ app.whenReady().then(async () => {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 });
 
-app.on('before-quit', () => { try { if (ctx) ctx.close(); } catch (e) { log('close', e); } });
+app.on('before-quit', (event) => {
+  if (allowQuit || !ctx) return;
+  event.preventDefault();
+  void closeForTransition();
+});
 app.on('window-all-closed', () => { if (!startingUp) app.quit(); });
 process.on('uncaughtException', (e) => reportFatal('uncaught', e));
 process.on('unhandledRejection', (e) => reportFatal('unhandledRejection', e));
