@@ -351,15 +351,18 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   log('chế độ Setup (--enroll-install): mã thoát 0 khi duyệt xong, 1 khi hủy; luôn yêu cầu mới');
 
   // 7. Đang chạy mà hết hạn → lệnh API bị chặn
-  const short = licensedEnv({ issuer, expiresInSec: 3 });
+  const short = licensedEnv({ issuer, expiresInSec: 120 });
   app = await launch(sandbox(), short.env); const live = await mainWindow(app); assert.ok(live);
   await app.evaluate(({ dialog, app: a }) => { dialog.showErrorBox = () => {}; globalThis.__quit = a.quit; a.quit = () => {}; });   // hộp thoại lỗi / thoát app không được chặn test
   const okNow = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.notEqual(okNow.error && okNow.error.code, 'LICENSE_REQUIRED');
-  await new Promise((r) => setTimeout(r, 4000));
+  await app.evaluate(() => {
+    globalThis.__originalDateNow = Date.now;
+    Date.now = () => globalThis.__originalDateNow() + 180000;
+  });
   const denied = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.equal(denied.ok, false); assert.equal(denied.error.code, 'LICENSE_REQUIRED');
-  await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });   // trả lại quit thật trước khi đóng
+  await app.evaluate(({ app: a }) => { Date.now = globalThis.__originalDateNow; a.quit = globalThis.__quit; });   // trả lại quit thật trước khi đóng
   await closeApp(app); log('hết hạn giữa phiên → API bị chặn');
 
   // HAKR1 in the actual login renderer, isolated QA policy loaded only for this launch.
@@ -396,7 +399,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
       assert.equal(replay.ok, false);
       const password = qaWin.getByLabel('Mật khẩu', { exact: true });
       await password.fill('Moi123456');
-      await qaWin.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+      await qaWin.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
       await qaWin.getByRole('button', { name: 'Quên mật khẩu quản trị' }).waitFor({ state: 'hidden' });
       log('O04 QA: login renderer → issuer tham chiếu Ed25519 → đổi mật khẩu → chặn replay → đăng nhập lại');
     } finally {
