@@ -68,12 +68,12 @@ class RecoveryQa {
     return now;
   }
 
-  begin(username) {
+  begin(username, renew = false) {
     if (this.running) throw denied('Đang đặt lại mật khẩu.');
     const { target, scope, env, file } = this._binding(username);
     const saved = this._read(file);
     const now = this._now(saved);
-    if (saved?.credential === target.version) {
+    if (!renew && saved?.credential === target.version) {
       const { request } = wire.readRequestWire(saved.request);
       if (request.expiresAt > now && request.machine === env.machine && request.installationId === env.installationId && request.scope.mst === scope.mst) {
         return { request: saved.request };

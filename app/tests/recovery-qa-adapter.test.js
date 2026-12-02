@@ -31,11 +31,16 @@ for (const kind of storageKinds()) {
     const options = { root: path.join(home, 'pending'), protector, publicKey: recoveryQaKey(policyFile), clock: () => instant,
       context: () => ({ store: ctx.store, auth: ctx.svc.auth, license: { mstKey: '0401447476001' }, machine: 'qa-machine' }) };
     const original = new RecoveryQa(options);
-    const { request } = original.begin(user.username);
-    const response = issueGrant({ privateKey, now: instant / 1000, ledger: new Map(), approvedProducts: [PRODUCT],
-      capabilities: { [PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, channel: 'QA', reason: 'Kiểm tra adapter DGVC' } }, request);
+    const issueOptions = { privateKey, now: instant / 1000, ledger: new Map(), approvedProducts: [PRODUCT],
+      capabilities: { [PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, channel: 'QA', reason: 'Kiểm tra adapter DGVC' } };
+    const { request: first } = original.begin(user.username);
+    const superseded = issueGrant(issueOptions, first);
+    const { request } = original.begin(user.username, true);
+    const response = issueGrant(issueOptions, request);
+    assert.notEqual(request, first);
     const restored = new RecoveryQa(options);
     assert.equal(restored.begin(user.username).request, request);
+    await assert.rejects(restored.reset({ ...credentials, response: superseded }, () => {}), { code: 'NO_PENDING' });
     const checkCaller = () => {};
     await assert.rejects(restored.reset({ ...credentials, response, confirmPassword: 'khác' }, checkCaller), { code: 'FORBIDDEN' });
     const invalid = new RecoveryQa({ ...options, clock: () => instant + 901000 });

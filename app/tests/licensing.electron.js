@@ -383,14 +383,15 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
       const uname = qaWin.getByRole('textbox', { name: 'Tên đăng nhập' });
       await uname.fill(account.username);
       await qaWin.getByRole('button', { name: 'Quên mật khẩu quản trị' }).click();
-      const request = await qaWin.getByRole('textbox', { name: 'Mã yêu cầu HAKR1' }).inputValue({ timeout: 10000 });
+      const modal = qaWin.getByRole('dialog', { name: 'Khôi phục quản trị O04 · QA' });
+      const request = await modal.getByRole('textbox', { name: 'Mã yêu cầu HAKR1' }).inputValue({ timeout: 10000 });
       const response = issueGrant({ privateKey, now: Math.floor(Date.now() / 1000), ledger: new Map(), approvedProducts: [L.PRODUCT],
         capabilities: { [L.PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, reason: 'QA DGVC', channel: 'test' } }, request);
-      await qaWin.getByRole('textbox', { name: 'Mã phản hồi HAKRA1' }).fill(response);
-      await qaWin.getByLabel('Mật khẩu mới', { exact: true }).fill('Moi123456');
-      await qaWin.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('Moi123456');
-      await qaWin.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
-      await qaWin.getByRole('button', { name: 'Đặt mật khẩu mới' }).waitFor({ state: 'hidden' });
+      await modal.getByRole('textbox', { name: 'Mã phản hồi HAKRA1' }).fill(response);
+      await modal.getByLabel('Mật khẩu mới', { exact: true }).fill('Moi123456');
+      await modal.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('Moi123456');
+      await modal.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
+      await modal.getByRole('button', { name: 'Đặt mật khẩu mới' }).waitFor({ state: 'hidden' });
       const replay = await qaWin.evaluate(({ username, response }) => window.dgvc.recoveryQa.reset({ username, response, password: 'Replay123', confirmPassword: 'Replay123' }), { username: account.username, response });
       assert.equal(replay.ok, false);
       const password = qaWin.getByLabel('Mật khẩu', { exact: true });

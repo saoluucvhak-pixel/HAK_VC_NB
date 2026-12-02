@@ -135,6 +135,13 @@
     D.modal({
       title: 'Khôi phục quản trị O04 · QA',
       body: h('div', { class: 'stack' }, h('label', {}, 'Mã yêu cầu HAKR1', request),
+        h('button', { type: 'button', class: 'btn', onclick: async () => {
+          const next = await qa.begin(username, true);
+          if (!next.ok) { status.textContent = next.message; return; }
+          request.value = next.request;
+          response.value = '';
+          status.textContent = 'Đã tạo mã yêu cầu mới. Mã trước đó hết hiệu lực.';
+        } }, 'Tạo yêu cầu mới'),
         h('label', {}, 'Mã phản hồi HAKRA1', response), h('label', {}, 'Mật khẩu mới', password),
         h('label', {}, 'Nhập lại mật khẩu', confirm), status),
       actions: [{ label: 'Hủy', run: () => true }, { label: 'Đặt mật khẩu mới', primary: true, run: async () => {

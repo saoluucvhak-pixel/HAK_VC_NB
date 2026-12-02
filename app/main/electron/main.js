@@ -370,7 +370,7 @@ app.whenReady().then(async () => {
     context: () => ({ license: gate.company(), machine: gate.manager.machine(), store: ctx.store, auth: ctx.svc?.auth }) });
   for (const [action, run] of Object.entries({
     status: () => ({ enabled: !!qaKey }),
-    begin: (caller, payload) => qaRecovery.begin(payload.username),
+    begin: (caller, payload) => qaRecovery.begin(payload.username, payload.renew === true),
     reset: (caller, payload) => qaRecovery.reset(payload, caller),
   })) {
     ipcMain.handle(`recoveryQa:${action}`, (event, payload) => tasks.track(`recoveryQa:${action}`, async () => {
