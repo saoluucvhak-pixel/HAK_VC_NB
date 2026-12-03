@@ -22,6 +22,8 @@ Ngày bàn giao 02/12/2026 giờ Việt Nam. Thời điểm tiếp tục theo y�
 - Đăng ký SID đã có lựa chọn tại bước đầu trong Setup cho bản cài chưa có hồ sơ. Vẫn cần kiểm CredUI tương tác trên máy Windows với tài khoản đúng, sai và hủy. Luồng đặt bắt buộc lúc Setup và các quyền nhạy cảm khác còn mở.
 - Recovery QA ở màn kích hoạt xác minh khóa ghim, thiết bị, giấy phép đã hết hạn và MST chủ kho trước khi chỉ mở kho cho giao dịch credential. Các ca JSON và SQLite xác nhận audit một lần, giấy phép giữ nguyên, replay bị từ chối và gate vẫn chặn. Còn cần đối chiếu issuer QA đã đăng ký DGVC, móc kiểm quyền trong luồng mất thiết bị và bằng chứng KCS độc lập.
 
+- Bộ hồi quy O04 dừng tiến trình thật ở ba điểm journal JSON, kiểm khóa kho còn tồn tại, mở lại qua cơ chế chiếm khóa hết hạn, rồi kiểm mật khẩu, audit và replay. Ca SQLite chèn lỗi ghi audit để kiểm rollback và thử lại.
+
 ## Việc cần sửa và nâng cấp
 
 | Mức | Hạng mục | Việc còn lại và điều kiện nghiệm thu |

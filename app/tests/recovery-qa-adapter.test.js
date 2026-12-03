@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { generateKeyPairSync } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -73,6 +74,29 @@ for (const kind of storageKinds()) {
   });
 }
 
+const interruptJsonRecovery = `
+const { readFileSync } = require('node:fs');
+const { createPublicKey } = require('node:crypto');
+const fixture = JSON.parse(readFileSync(0, 'utf8'));
+const { AppContext } = require(fixture.appContext);
+const { RecoveryQa } = require(fixture.recoveryQa);
+(async () => {
+  const ctx = new AppContext({ configFile: fixture.configFile, defaultStorage: 'json' });
+  ctx.open();
+  await ctx.migrated;
+  ctx.store.journal.fault = (step) => { if (step === fixture.point) process.exit(86); };
+  const adapter = new RecoveryQa({
+    root: fixture.root,
+    publicKey: createPublicKey({ key: fixture.publicKey, format: 'jwk' }),
+    protector: { isEncryptionAvailable: () => true, encryptString: (text) => Buffer.from(text), decryptString: (bytes) => bytes.toString() },
+    clock: () => fixture.instant,
+    context: () => ({ store: ctx.store, auth: ctx.svc.auth, machine: 'qa-machine', license: { mstKey: '4000858740' } }),
+  });
+  await adapter.reset(fixture.payload, () => {});
+  ctx.close();
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+`;
+
 const failureCases = {
   json: [['afterFirstNewFile', false], ['afterCommitting', true], ['afterManifestSwap', true]],
   sqlite: [['audit abort', false]],
@@ -98,13 +122,26 @@ for (const kind of storageKinds()) {
 
       if (kind === 'sqlite') {
         ctx.store.db.exec("CREATE TRIGGER qa_audit_fail BEFORE INSERT ON AUDIT_LOG WHEN NEW.action = 'AUTH_RESET_BY_RECOVERY_QA' BEGIN SELECT RAISE(ABORT, 'audit fault'); END");
+        await assert.rejects(reset(original));
+        ctx.close();
+        ctx.open();
+        ctx.store.db.exec('DROP TRIGGER qa_audit_fail');
       } else {
-        ctx.store.journal.fault = (step) => { if (step === point) throw new Error('journal fault'); };
+        ctx.close();
+        const child = spawnSync(process.execPath, ['-e', interruptJsonRecovery], { encoding: 'utf8', timeout: 15000,
+          input: JSON.stringify({ configFile: ctx.configFile, appContext: require.resolve('../main/app/AppContext'),
+            recoveryQa: require.resolve('../main/electron/recoveryQa'), publicKey: publicKey.export({ format: 'jwk' }),
+            instant, root: options.root, point, payload: { ...credentials, response } }) });
+        assert.ifError(child.error);
+        assert.equal(child.status, 86, child.stderr);
+        assert.throws(() => ctx.open(), { code: 'DATA_LOCKED' });
+        const lockPath = path.join(home, 'data', '.lock');
+        const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        assert.equal(typeof lock.pid, 'number');
+        // Fast-forward the dead child's heartbeat in the fixture instead of sleeping.
+        fs.writeFileSync(lockPath, JSON.stringify({ ...lock, heartbeatAt: new Date(0).toISOString() }));
+        ctx.open({ takeoverStaleLock: true });
       }
-      await assert.rejects(reset(original));
-      ctx.close();
-      ctx.open();
-      if (kind === 'sqlite') ctx.store.db.exec('DROP TRIGGER qa_audit_fail');
       const resumed = new RecoveryQa(options);
 
       if (!committed) {
