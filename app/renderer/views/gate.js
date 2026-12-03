@@ -41,6 +41,8 @@
     async render() {
       const st = D.state.setup || await D.api('setup.status');
       const units = st.units && st.units.length ? st.units : (await D.api('setup.units')).items;
+      const install = window.dgvc?.platform === 'win32' ? window.dgvc.installAdmin : null;
+      let setupAdmin = install ? await install.setup() : null;
       const s = { step: 1, mode: 'NEW', dataFolder: st.defaultDataFolder, unitCode: '', packagePath: '', mirrorFolder: '' };
       const box = h('div', { class: 'box card' });
       const draw = () => {
@@ -51,6 +53,20 @@
           const mode = h('select', {}, h('option', { value: 'NEW' }, 'Tạo dữ liệu mới cho máy này'), h('option', { value: 'ATTACH' }, 'Dùng thư mục dữ liệu có sẵn (cài lại máy / chuyển máy)'));
           mode.value = s.mode;
           box.append(h('h2', {}, 'Bước 1 — Thư mục dữ liệu'), ...(st.licenseCompany ? [h('p', { class: 'notice small', role: 'note' }, `Tạo dữ liệu cho ${st.licenseCompany.name} (MST ${st.licenseCompany.taxCode}) theo giấy phép HAK vừa nạp. Chọn thư mục lưu dữ liệu của công ty này; thư mục gợi ý đã tránh trùng dữ liệu công ty khác trên máy.`)] : []),
+            setupAdmin?.eligible && h('div', { class: 'stack' },
+              setupAdmin.enrolled ? h('p', { class: 'small' }, 'Đã đăng ký quản trị bản cài Windows.') :
+                h('button', { class: 'btn', type: 'button', onclick: async (event) => {
+                  const button = event.currentTarget;
+                  button.disabled = true;
+                  s.dataFolder = inp.value;
+                  s.mode = mode.value;
+                  try {
+                    const result = await install.setup(true);
+                    if (!result.ok) { D.toast(result.message, 'err'); return; }
+                    setupAdmin = result;
+                    draw();
+                  } finally { button.disabled = false; }
+                } }, 'Đăng ký quản trị bản cài Windows…')),
             h('p', { class: 'muted small' }, 'Mặc định Documents\\DGVC_DATA. Có thể chọn ổ D: để an toàn khi cài lại Windows.'),
             h('label', { class: 'field' }, h('span', {}, 'Cách khởi tạo'), mode),
             h('label', { class: 'field' }, h('span', {}, 'Thư mục'), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: async () => { const p = await D.pickFolder('Chọn thư mục dữ liệu'); if (p) inp.value = p; } }, 'Chọn ổ khác…'))),

@@ -224,7 +224,7 @@
 | RC-41 | Verify thành công nhưng chưa đổi mật khẩu | Không vào nghiệp vụ | NOT_RUN | — |
 | RC-42 | Gọi IPC trực tiếp | Trusted authorization | NOT_RUN | — |
 | RC-43 | Renderer tự khai admin | Từ chối | NOT_RUN | — |
-| RC-44 | Reset khi license hết hạn | Không gia hạn hoặc bypass | NOT_RUN | — |
+| RC-44 | Reset khi license hết hạn | Không gia hạn hoặc bypass | PARTIAL | QA với JSON và SQLite đổi credential, giữ nguyên giấy phép và gate. Còn issuer chính thức và KCS độc lập. |
 | RC-45 | Reset khi lockout | Chỉ xóa lockout đích sau commit | NOT_RUN | — |
 | RC-46 | Reset thành công | Thu hồi phiên cũ của tài khoản đích | NOT_RUN | — |
 | RC-47 | Reset Install Admin | Không mở nghiệp vụ công ty | NOT_RUN | — |

@@ -16,6 +16,12 @@ Ngày bàn giao 02/12/2026 giờ Việt Nam. Thời điểm tiếp tục theo y�
 - Setup và app cùng khóa theo bản cài. Đường nạp giấy phép khác MST cho hồ sơ Windows đã có kiểm HAK v4 trước khi yêu cầu xác thực SID, kiểm lại hồ sơ ở bước lưu và giữ sổ công ty khi tách kho. Cập nhật cùng MST giữ đường cấp phép hiện hành. Đã thêm ca Windows từ chối đổi khi chưa đăng ký SID. Windows CredUI với tài khoản thật, bootstrap ngay lúc cài lần đầu và các quyền nhạy cảm khác còn phải nghiệm thu.
 - Relink kiểm lược đồ, mã đơn vị và MST từ kho chỉ đọc trước khi ghi registry. O04 QA ánh xạ `legacy:<installId>` sang UUID ổn định cho wire mà không thay dữ liệu, kiểm MST của chủ kho theo giấy phép và kiểm replay sau khi đóng/mở lại kho. Đã thêm thử lỗi ghi ngay trước/sau COMMITTING và sau đổi manifest trên JSON, lỗi ghi audit trên SQLite, đối chiếu trạng thái sau mở lại. Còn recovery khi giấy phép hết hạn, thử dừng tiến trình và License Center QA hỗ trợ DGVC.
 
+## Cập nhật sau 09:50 ngày 03/12/2026
+
+- Mốc `24c738a` đạt CI 5/5. Windows dừng ở ca smoke đợi thông báo khác MST cũ, trong khi Windows chưa đăng ký SID bị chặn sớm. Ca kiểm hiện xác nhận lời từ chối đúng nền tảng và so nguyên byte cấu hình cùng giấy phép sau từ chối. [CI mốc 24c738a](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46994348185) · [Lượt Windows phát hiện lỗi](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46994362836)
+- Đăng ký SID đã có lựa chọn tại bước đầu trong Setup cho bản cài chưa có hồ sơ. Vẫn cần kiểm CredUI tương tác trên máy Windows với tài khoản đúng, sai và hủy. Luồng đặt bắt buộc lúc Setup và các quyền nhạy cảm khác còn mở.
+- Recovery QA ở màn kích hoạt xác minh khóa ghim, thiết bị, giấy phép đã hết hạn và MST chủ kho trước khi chỉ mở kho cho giao dịch credential. Các ca JSON và SQLite xác nhận audit một lần, giấy phép giữ nguyên, replay bị từ chối và gate vẫn chặn. Còn cần đối chiếu issuer QA đã đăng ký DGVC, móc kiểm quyền trong luồng mất thiết bị và bằng chứng KCS độc lập.
+
 ## Việc cần sửa và nâng cấp
 
 | Mức | Hạng mục | Việc còn lại và điều kiện nghiệm thu |

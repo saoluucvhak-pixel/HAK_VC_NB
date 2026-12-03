@@ -213,6 +213,20 @@ class AppContext {
     return manifest;
   }
 
+  verifyExpiredRecoveryProfile(mst) {
+    const config = this.readConfig();
+    if (!config.dataFolder || config.licenseBinding?.mst !== mst) {
+      throw new AppError('FORBIDDEN', 'Giấy phép hết hạn không khớp hồ sơ đang dùng.');
+    }
+    const kind = this.storageKind();
+    const manifest = this._verifyAttachIdentity(config.dataFolder, kind, {
+      license: { mstKey: mst, MST: mst, TenCty: config.licenseBinding.name },
+      knownMst: true,
+      unitCode: config.licenseBinding.unitCode,
+    });
+    return { folder: config.dataFolder, kind, installId: manifest.installId };
+  }
+
   _hasData(folder, kind) { return !!folder && (hasPendingRestore(folder) || fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json'))); }
   catalog() { return JSON.parse(fs.readFileSync(this.catalogFile, 'utf8')); }
 

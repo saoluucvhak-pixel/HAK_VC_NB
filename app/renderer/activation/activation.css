@@ -18,3 +18,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 #status { min-height: 40px; margin: 10px 0 0; }
 #status.bad { color: var(--bad); }
 #status.good { color: var(--good); }
+
+#recovery { margin-top: 14px; }
+#recovery summary { cursor: pointer; font-weight: 600; }
+#recovery label { display: block; margin-top: 8px; }
+#recovery button { margin-top: 6px; }

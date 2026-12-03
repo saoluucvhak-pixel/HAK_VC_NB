@@ -29,6 +29,17 @@ class LicenseManager {
     }
   }
 
+  // Read only the owner binding for credential recovery. Do not update the active-license cache.
+  expiredOwner() {
+    try {
+      const saved = this.store.load();
+      if (!saved) return null;
+      const config = protocol.readExpiredSetup(saved.authorization, { issuerKey: this.issuerKey, session: saved.session,
+        machine: this.machine(), now: this._seconds(), product: this.product });
+      return this.parseConfig(config).mstKey || null;
+    } catch { return null; }
+  }
+
   /** Thông tin công ty của giấy phép đang dùng (đã kiểm tra) hoặc null. */
   company() { if (this.stillValid()) return this.cache.config; return null; }
 

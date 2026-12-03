@@ -72,7 +72,12 @@ function verifyResponse(response, issuerKey, session) {
  * Mở file .haksetup: chữ ký → đúng mã yêu cầu chờ → đúng app + máy → hạn dùng → giải mã. Trả { config, issuedAt, expiresAt }.
  * `config` là đối tượng JSON giải mã được ({} với app chỉ cần kích hoạt).
  */
-function openSetup(file, { issuerKey, session, machine, now = Math.floor(Date.now() / 1000), product = PRODUCT }) {
+function openSetup(file, options) { return readSetup(file, options, false); }
+
+// Only for reading the owner of an expired, signed local license. The normal gate still calls openSetup.
+function readExpiredSetup(file, options) { return readSetup(file, options, true).config; }
+
+function readSetup(file, { issuerKey, session, machine, now = Math.floor(Date.now() / 1000), product = PRODUCT }, expiredOnly) {
   if (!Buffer.isBuffer(file) || file.length === 0 || file.length > MAX_FILE_BYTES) throw bad('File .haksetup có độ dài không hợp lệ.');
   let envelope;
   try { envelope = JSON.parse(file.toString('utf8')); } catch { throw bad('Chọn file .haksetup do HAK cấp cho bản này.'); }
@@ -87,7 +92,7 @@ function openSetup(file, { issuerKey, session, machine, now = Math.floor(Date.no
   if (request.product !== product || request.machine !== machine) throw bad('Giấy phép thuộc ứng dụng hoặc thiết bị khác.', 'LICENSE_OTHER_DEVICE');
 
   const { issuedAt, expiresAt } = setup;
-  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || issuedAt > now || expiresAt <= now || expiresAt <= issuedAt) throw bad('Giấy phép đã hết hạn hoặc chưa có hiệu lực.', 'LICENSE_EXPIRED');
+  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || issuedAt > now || expiresAt <= issuedAt || (expiredOnly ? expiresAt > now : expiresAt <= now)) throw bad('Giấy phép đã hết hạn hoặc chưa có hiệu lực.', 'LICENSE_EXPIRED');
 
   const priv = x25519Private(decode(session.secret, 32));
   if (request.key !== encode(x25519PublicRaw(priv))) throw bad('Thông tin kích hoạt trên máy không hợp lệ.');
@@ -116,4 +121,4 @@ function openSetup(file, { issuerKey, session, machine, now = Math.floor(Date.no
   }
 }
 
-module.exports = { FILE_FORMAT, REQUEST_PREFIX, RESPONSE_PREFIX, MAX_FILE_BYTES, LicenseError, encode, decode, newSession, readRequest, verifyResponse, openSetup };
+module.exports = { FILE_FORMAT, REQUEST_PREFIX, RESPONSE_PREFIX, MAX_FILE_BYTES, LicenseError, encode, decode, newSession, readRequest, verifyResponse, openSetup, readExpiredSetup };

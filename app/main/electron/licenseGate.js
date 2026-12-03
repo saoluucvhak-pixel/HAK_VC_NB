@@ -59,7 +59,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
-  function activate(reason, accept, beforeImport) {
+  function activate(reason, accept, beforeImport, expiredRecovery) {
     return new Promise((resolve) => {
       const info = manager.begin();
       const win = new BrowserWindow({ width: 600, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: `Kích hoạt ${DISPLAY_NAME}`, backgroundColor: '#F5F7FA',
@@ -68,16 +68,29 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
       win.removeMenu();
       let done = false;
       let importing = false;
+      let recovering = false;
       const own = (e) => fromMainFrame(e, win);
       const handlers = {
-        'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason }; },
+        'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason, expiredRecovery: !!expiredRecovery?.available() }; },
         'license:copy': (e) => { if (!own(e)) return { ok: false }; try { clipboard.writeText(info.request); return { ok: true }; } catch { return { ok: false }; } },
         'license:confirm': (e, text) => {
           if (!own(e) || importing || done) return { ok: false, message: 'Không hợp lệ.' };
           try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
         },
+        'license:expiredRecovery': async (event, action, payload) => {
+          const assertCaller = () => {
+            if (!own(event) || importing || done || !expiredRecovery) throw new Error('Không có phiên khôi phục hợp lệ.');
+          };
+          if (recovering) return { ok: false, message: 'Đang xử lý yêu cầu khôi phục.' };
+          recovering = true;
+          try {
+            assertCaller();
+            return { ok: true, ...await expiredRecovery.run(action, payload || {}, assertCaller) };
+          } catch (error) { return { ok: false, message: error.message }; }
+          finally { recovering = false; }
+        },
         'license:import': async (e) => {
-          if (!own(e) || importing || done) return { ok: false, message: 'Không thể nạp file lúc này.' };
+          if (!own(e) || importing || recovering || done) return { ok: false, message: 'Không thể nạp file lúc này.' };
           importing = true;
           try {
             const pick = await dialog.showOpenDialog(win, { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
@@ -115,11 +128,11 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
   return {
     manager,
     /** Mỗi lần chạy: kiểm lại giấy phép; không đạt thì bắt kích hoạt. true = được mở app. */
-    async ensure(beforeImport) {
+    async ensure(beforeImport, expiredRecovery) {
       const r = manager.check();
       if (r.ok) return true;
       log('license-check', r.code, r.message);
-      return activate(r.code === 'LICENSE_MISSING' ? null : r.message, null, beforeImport);
+      return activate(r.code === 'LICENSE_MISSING' ? null : r.message, null, beforeImport, r.code === 'LICENSE_EXPIRED' ? expiredRecovery : undefined);
     },
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
     enrollInstall(accept, beforeImport) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept, beforeImport); },

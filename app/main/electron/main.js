@@ -11,6 +11,7 @@ const { assertSafeOpenPath } = require('../app/openPathPolicy');
 const { Router } = require('../api/router');
 const { electronPdfRenderer } = require('../reports/pdf');
 const { createGate } = require('./licenseGate');
+const { createExpiredRecoveryQa } = require('./expiredRecoveryQa');
 const { RecoveryQa, recoveryQaKey } = require('./recoveryQa');
 const { createRecovery } = require('./recovery');
 const { createLicenseUpdate } = require('./licenseUpdate');
@@ -223,6 +224,27 @@ async function authorizeCompanyChange(company, owner, assertContext) {
 
 function registerInstallAdminIpc() {
   if (!installAdmin) return;
+  function isFreshInstall() {
+    const config = ctx.readConfig();
+    return !ctx.store && !config.dataFolder && !config.licenseBinding && !ctx.companies().length;
+  }
+  ipcMain.handle('installAdmin:setup', (event, enroll) => tasks.track('installAdmin:setup', async () => {
+    try {
+      const assertSetup = () => {
+        assertInstallContext();
+        if (!fromMainFrame(event, win) || !isFreshInstall()) throw new Error('Đăng ký từ Cài đặt → Đăng nhập khi đã có hồ sơ công ty.');
+      };
+      assertInstallContext();
+      if (!fromMainFrame(event, win)) throw new Error('Cửa sổ khởi tạo đã thay đổi.');
+      if (!isFreshInstall() && enroll !== true) return { ok: true, eligible: false };
+      assertSetup();
+      if (enroll === true) {
+        await installAdmin.enroll(assertSetup);
+        log('install-admin', 'enrolled during first setup');
+      }
+      return { ok: true, eligible: true, ...installAdmin.status() };
+    } catch (error) { return { ok: false, message: error.message }; }
+  }));
   for (const [action, run] of Object.entries({
     status: async () => installAdmin.status(),
     enroll: async (assertSession, auth, token, password) => {
@@ -299,6 +321,8 @@ async function updateFlow({ silent }) {
 }
 
 app.whenReady().then(async () => {
+  const qaRoot = path.join(app.getPath('userData'), 'recovery-qa');
+  let qaKey;
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
@@ -307,15 +331,18 @@ app.whenReady().then(async () => {
         verifySid: (purpose) => verifyWindowsSid(purpose, app.isPackaged) });
     }
     if (ENROLL_INSTALL) { app.exit(await enrollForSetup() ? 0 : 1); return; }
+    qaKey = recoveryQaKey();
     let authorize;
-    if (installAdmin) {
+    let expiredRecovery;
+    if (installAdmin || qaKey) {
       const probe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
+      if (qaKey) expiredRecovery = createExpiredRecoveryQa({ probe, manager: gate.manager, protector: safeStorage, publicKey: qaKey, root: qaRoot });
       const original = probe.readConfig();
-      if (original.licenseBinding?.mst) {
+      if (installAdmin && original.licenseBinding?.mst) {
         authorize = (company) => authorizeCompanyChange(company, original.licenseBinding.mst, () => assertInstallProfile(probe, original));
       }
     }
-    if (!(await gate.ensure(authorize))) { app.exit(1); return; }
+    if (!(await gate.ensure(authorize, expiredRecovery))) { app.exit(1); return; }
     try { gate.archiveCurrent(); } catch (e) { log('license-archive', e); }
   } catch (e) {
     log('license-gate', e);
@@ -403,8 +430,7 @@ app.whenReady().then(async () => {
   // bản cài cũ (kho JSON) tự nâng cấp sang SQLite một lần, có sao lưu + đối chiếu; lỗi thì vẫn dùng JSON
   try { if (ctx.store) { const u = await ctx.autoUpgradeStorage(); if (u.state !== 'skip') log('storage-upgrade', JSON.stringify(u)); } } catch (e) { log('storage-upgrade', e); }
   const recovery = createRecovery({ ipcMain, dialog, clipboard, tasks, getWindow: () => win, issuerKey: gate.manager.issuerKey, machine: gate.manager.machine, log, checkCompany: (company) => ctx.companyMismatch(company) });
-  const qaKey = recoveryQaKey();
-  const qaRecovery = new RecoveryQa({ root: path.join(app.getPath('userData'), 'recovery-qa'), protector: safeStorage, publicKey: qaKey,
+  const qaRecovery = new RecoveryQa({ root: qaRoot, protector: safeStorage, publicKey: qaKey,
     context: () => ({ license: gate.company(), machine: gate.manager.machine(), store: ctx.store, auth: ctx.svc?.auth }) });
   for (const [action, run] of Object.entries({
     status: () => ({ enabled: !!qaKey }),

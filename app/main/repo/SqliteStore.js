@@ -183,7 +183,7 @@ class SqliteStore extends JsonStore {
     return root;
   }
 
-  open({ takeoverStaleLock = false } = {}) {
+  open({ takeoverStaleLock = false, credentialRecovery = false } = {}) {
     this._acquireLock(takeoverStaleLock);
     try {
       if (this.dbFile === DB_FILE) recoverRestore(this.root, 'sqlite');
@@ -192,10 +192,10 @@ class SqliteStore extends JsonStore {
       this.recovered = null;
       const db = new (Db())(dbp); this.db = db;
       db.exec('PRAGMA journal_mode=WAL'); db.exec('PRAGMA synchronous=FULL'); db.exec('PRAGMA busy_timeout=5000');
-      db.exec(REQUEST_DDL);
+      if (!credentialRecovery) db.exec(REQUEST_DDL);
       const uv = db.prepare('PRAGMA user_version').get().user_version;
       if (uv > STORAGE_USER_VERSION) throw new AppError('INTEGRITY_ERROR', `Kho SQLite cấu trúc v${uv}, APP chỉ hỗ trợ đến v${STORAGE_USER_VERSION} — hãy cập nhật APP`);
-      this.schemaChanges = syncSchema(db); // kho tạo bằng bản app cũ: thêm bảng / cột / chỉ mục mới của bản này
+      this.schemaChanges = credentialRecovery ? [] : syncSchema(db); // kho tạo bằng bản app cũ: thêm bảng / cột / chỉ mục mới của bản này
       const chk = db.prepare('PRAGMA quick_check').all();
       if (chk.length !== 1 || chk[0].quick_check !== 'ok') throw new AppError('INTEGRITY_ERROR', 'Kho SQLite hỏng (quick_check) — đề nghị khôi phục bản sao lưu', { files: chk });
       const mrow = db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest');
@@ -210,7 +210,7 @@ class SqliteStore extends JsonStore {
         });
       }
       this._reindex(); this._stmts = {}; this._reqMaps = {};
-      db.prepare('DELETE FROM "_request" WHERE "at" < ?').run(new Date(Date.now() - REQUEST_KEEP_DAYS * 86400000).toISOString());
+      if (!credentialRecovery) db.prepare('DELETE FROM "_request" WHERE "at" < ?').run(new Date(Date.now() - REQUEST_KEEP_DAYS * 86400000).toISOString());
       this.opened = true;
       return this;
     } catch (e) { try { if (this.db) this.db.close(); } catch { /* đã đóng */ } this.db = null; this._releaseLock(); throw e; }

@@ -158,7 +158,13 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.equal(await mainWindow(app, 800), null, 'không mở app khi giấy phép khác công ty của dữ liệu');
     const mreq = await request(w);
     await w.fill('#response', L.responseCode(issuer, mreq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
-    await pickFile(app, writeFile('m-wrong.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.HAKQN }))); await w.click('#import'); await status(w, /Mã số thuế không giống nhau/);
+    const profileBeforeDenied = fs.readFileSync(cfgFile);
+    const licenseBeforeDenied = fs.readFileSync(path.join(hakqn.dir, 'license.haklic'));
+    await pickFile(app, writeFile('m-wrong.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.HAKQN })));
+    await w.click('#import');
+    await status(w, process.platform === 'win32' ? /Đăng ký quản trị bản cài/ : /Mã số thuế không giống nhau/);
+    assert.deepEqual(fs.readFileSync(cfgFile), profileBeforeDenied);
+    assert.deepEqual(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')), licenseBeforeDenied);
     assert.equal(await mainWindow(app, 500), null);
     await pickFile(app, writeFile('m-right.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.DH }))); await w.click('#import');
     const mm = await mainWindow(app); assert.ok(mm, 'đúng công ty → mở app'); await closeApp(app);
@@ -423,6 +429,41 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
       await qaWin.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
       await qaWin.getByRole('button', { name: 'Quên mật khẩu quản trị' }).waitFor({ state: 'hidden' });
       log('O04 QA: login renderer → issuer tham chiếu Ed25519 → đổi mật khẩu → chặn replay → đăng nhập lại');
+      await closeApp(qaApp);
+      const expiredFixture = licensedEnv({ issuer, expiresInSec: 60, clock: () => Date.now() - 180000 });
+      const storedLicense = path.join(expiredFixture.dir, 'license.haklic');
+      const expiredBytes = fs.readFileSync(storedLicense);
+      qaApp = await launch(home, expiredFixture.env, ['--password-store=basic']);
+      const blocked = await activation(qaApp);
+      await qaApp.evaluate(({ safeStorage }) => { if (process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true); });
+      await blocked.reload();
+      await blocked.locator('#recovery summary').click();
+      await blocked.locator('#recovery-user').fill(account.username);
+      await blocked.locator('#recovery-begin').click();
+      await blocked.waitForFunction(() => document.querySelector('#recovery-request').value.startsWith('HAKR1.'));
+      const expiredRequest = await blocked.locator('#recovery-request').inputValue();
+      const expiredGrant = issueGrant({ privateKey, now: Math.floor(Date.now() / 1000), ledger: new Map(), approvedProducts: [L.PRODUCT],
+        capabilities: { [L.PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, reason: 'QA hết hạn DGVC', channel: 'test' } }, expiredRequest);
+      await blocked.locator('#recovery-response').fill(expiredGrant);
+      await blocked.locator('#recovery-password').fill('SauHetHan456');
+      await blocked.locator('#recovery-confirm').fill('SauHetHan456');
+      await blocked.locator('#recovery-reset').click();
+      await blocked.waitForFunction(() => /Cần giấy phép hợp lệ/.test(document.querySelector('#recovery-status').textContent));
+      assert.deepEqual(fs.readFileSync(storedLicense), expiredBytes);
+      assert.equal(await blocked.evaluate(() => typeof window.dgvc), 'undefined');
+      assert.equal(await mainWindow(qaApp, 500), null);
+      const renewal = await blocked.inputValue('#request');
+      await blocked.fill('#response', L.responseCode(issuer, renewal));
+      await blocked.click('#check');
+      await pickFile(qaApp, writeFile('o04-renew.haksetup', L.setupFile(issuer, renewal)));
+      await blocked.click('#import');
+      const renewed = await mainWindow(qaApp);
+      assert.ok(renewed, 'chỉ mở app sau khi nạp giấy phép còn hạn');
+      await renewed.getByRole('textbox', { name: 'Tên đăng nhập' }).fill(account.username);
+      await renewed.getByLabel('Mật khẩu', { exact: true }).fill('SauHetHan456');
+      await renewed.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
+      await renewed.getByRole('button', { name: 'Quên mật khẩu quản trị' }).waitFor({ state: 'hidden' });
+      log('O04 QA giấy phép hết hạn: đổi mật khẩu tại màn kích hoạt, chỉ đăng nhập được sau gia hạn');
     } finally {
       try { if (qaApp) await closeApp(qaApp); } finally { fs.unlinkSync(policy); }
     }
