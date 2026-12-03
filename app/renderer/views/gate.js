@@ -41,6 +41,8 @@
     async render() {
       const st = D.state.setup || await D.api('setup.status');
       const units = st.units && st.units.length ? st.units : (await D.api('setup.units')).items;
+      const install = window.dgvc?.platform === 'win32' ? window.dgvc.installAdmin : null;
+      let setupAdmin = install ? await install.setup() : null;
       const s = { step: 1, mode: 'NEW', dataFolder: st.defaultDataFolder, unitCode: '', packagePath: '', mirrorFolder: '' };
       const box = h('div', { class: 'box card' });
       const draw = () => {
@@ -51,6 +53,20 @@
           const mode = h('select', {}, h('option', { value: 'NEW' }, 'Tạo dữ liệu mới cho máy này'), h('option', { value: 'ATTACH' }, 'Dùng thư mục dữ liệu có sẵn (cài lại máy / chuyển máy)'));
           mode.value = s.mode;
           box.append(h('h2', {}, 'Bước 1 — Thư mục dữ liệu'), ...(st.licenseCompany ? [h('p', { class: 'notice small', role: 'note' }, `Tạo dữ liệu cho ${st.licenseCompany.name} (MST ${st.licenseCompany.taxCode}) theo giấy phép HAK vừa nạp. Chọn thư mục lưu dữ liệu của công ty này; thư mục gợi ý đã tránh trùng dữ liệu công ty khác trên máy.`)] : []),
+            setupAdmin?.eligible && h('div', { class: 'stack' },
+              setupAdmin.enrolled ? h('p', { class: 'small' }, 'Đã đăng ký quản trị bản cài Windows.') :
+                h('button', { class: 'btn', type: 'button', onclick: async (event) => {
+                  const button = event.currentTarget;
+                  button.disabled = true;
+                  s.dataFolder = inp.value;
+                  s.mode = mode.value;
+                  try {
+                    const result = await install.setup(true);
+                    if (!result.ok) { D.toast(result.message, 'err'); return; }
+                    setupAdmin = result;
+                    draw();
+                  } finally { button.disabled = false; }
+                } }, 'Đăng ký quản trị bản cài Windows…')),
             h('p', { class: 'muted small' }, 'Mặc định Documents\\DGVC_DATA. Có thể chọn ổ D: để an toàn khi cài lại Windows.'),
             h('label', { class: 'field' }, h('span', {}, 'Cách khởi tạo'), mode),
             h('label', { class: 'field' }, h('span', {}, 'Thư mục'), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: async () => { const p = await D.pickFolder('Chọn thư mục dữ liệu'); if (p) inp.value = p; } }, 'Chọn ổ khác…'))),
@@ -122,6 +138,38 @@
   };
 
 
+  async function forgotAdminQa(username) {
+    const qa = window.dgvc.recoveryQa;
+    const started = await qa.begin(username);
+    if (!started.ok) { D.toast(started.message, 'err'); return; }
+    const request = h('textarea', { readonly: true, rows: 3, 'aria-label': 'Mã yêu cầu HAKR1' });
+    request.value = started.request;
+    const response = h('textarea', { rows: 4, maxlength: 4096, 'aria-label': 'Mã phản hồi HAKRA1', spellcheck: false });
+    const password = h('input', { type: 'password', autocomplete: 'new-password' });
+    const confirm = h('input', { type: 'password', autocomplete: 'new-password' });
+    const status = h('p', { role: 'status', 'aria-live': 'polite' });
+    D.modal({
+      title: 'Khôi phục quản trị O04 · QA',
+      body: h('div', { class: 'stack' }, h('label', {}, 'Mã yêu cầu HAKR1', request),
+        h('button', { type: 'button', class: 'btn', onclick: async () => {
+          const next = await qa.begin(username, true);
+          if (!next.ok) { status.textContent = next.message; return; }
+          request.value = next.request;
+          response.value = '';
+          status.textContent = 'Đã tạo mã yêu cầu mới. Mã trước đó hết hiệu lực.';
+        } }, 'Tạo yêu cầu mới'),
+        h('label', {}, 'Mã phản hồi HAKRA1', response), h('label', {}, 'Mật khẩu mới', password),
+        h('label', {}, 'Nhập lại mật khẩu', confirm), status),
+      actions: [{ label: 'Hủy', run: () => true }, { label: 'Đặt mật khẩu mới', primary: true, run: async () => {
+        const result = await qa.reset({ username, response: response.value.trim(), password: password.value, confirmPassword: confirm.value });
+        password.value = ''; confirm.value = '';
+        if (!result.ok) { status.textContent = result.message; return false; }
+        D.toast('Đã đặt mật khẩu mới. Hãy đăng nhập lại.', 'ok');
+        return true;
+      } }],
+    });
+  }
+
   /**
    * Quên mật khẩu quản trị → phục hồi bằng giấy phép HAK v4: yêu cầu HAK4. mới → HAKA4 + file .haksetup (xác minh ở tiến trình main) → đặt mật khẩu mới.
    * Tài khoản và dữ liệu giữ nguyên; nhật ký AUTH_RESET_BY_LICENSE.
@@ -129,6 +177,8 @@
   const forgotAdmin = async ({ st, userInput, onDone }) => {
     const R = window.dgvc && window.dgvc.recovery;
     if (!R) { D.toast('Khôi phục bằng giấy phép chỉ có trong bản cài Windows', 'err'); return; }
+    const qa = await window.dgvc.recoveryQa?.status();
+    if (qa?.enabled) return forgotAdminQa(userInput.value.trim() || st.singleUserName || '');
     const legacy = st.loginMode === 'LEGACY';
     const info = await R.begin();
     if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }

@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_VC_NB",
+    "baseBranch": "main",
+    "baseSha": "8e5339ed0a2e30d87811e92b44e6aa4b5f61a928",
+    "workBranch": "task/86-v113-checkpoint",
+    "headSha": null,
+    "pullRequest": null,
+    "sourceVersion": "1.12.0",
+    "targetVersion": "1.13.0 (chờ quyền bump)"
+  },
+  "permissions": {
+    "commit": true,
+    "push": true,
+    "pullRequest": true,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "HAK Vận chuyển nội bộ / Đơn giá vận chuyển",
+    "productId": "com.hakgroup.dgvc",
+    "appId": "vn.hakgroup.dgvc",
+    "userData": "Electron userData; dgvc-config.json; dataFolder configurable",
+    "databaseIdStrategy": "GAP: stable databaseId and pre-open binding to verify/implement"
+  },
+  "runtime": {
+    "stack": "Electron + Node + SQLite/JSON",
+    "versions": {
+      "electron": "45.3.3"
+    },
+    "platforms": [
+      "Windows",
+      "Linux CI"
+    ],
+    "nativeHelpers": []
+  },
+  "storage": {
+    "dataRoots": [],
+    "dbEngine": "SQLite dgvc.sqlite + legacy JsonStore",
+    "schemaVersions": [
+      {
+        "logical": 1,
+        "sqlitePragma": 1,
+        "companyRegistry": 1
+      }
+    ],
+    "registry": "dgvc-config.json companies map",
+    "accountStore": "USERS table; AuthService.js",
+    "audit": null,
+    "backup": [
+      "BackupService.js",
+      "VACUUM INTO",
+      "backup-info.json"
+    ],
+    "cacheTempDrafts": [],
+    "browserStorage": [],
+    "integrationTokenStores": [],
+    "canonicalPathPolicy": null,
+    "lockPolicy": "Existing .lock; verify interprocess and installer"
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup",
+    "issuerPublicFingerprint": null,
+    "bindingPolicy": null,
+    "clockPolicy": null,
+    "capabilities": {
+      "activation": "implemented",
+      "renewal": "existing; journal to verify",
+      "recoveryCompany": "legacy ticket; purpose-bound protocol BLOCKED",
+      "recoveryInstall": "unverified"
+    },
+    "lockedFields": [
+      "TenCty",
+      "DiaChi",
+      "MST",
+      "SDT",
+      "NhaMay (optional)"
+    ],
+    "expiryPolicy": null,
+    "goldenFixtures": []
+  },
+  "auth": {
+    "installAdmin": null,
+    "roles": [
+      "ADMIN",
+      "KE_TOAN",
+      "XEM",
+      "direct mode"
+    ],
+    "kdf": "scrypt N=16384 r=8 p=1",
+    "lockout": null,
+    "stepUp": null,
+    "endpointPermissions": [
+      "app/main/api/router.js",
+      "shared/api_spec.json"
+    ]
+  },
+  "migration": {
+    "supportedSources": [
+      "JSON legacy→SQLite"
+    ],
+    "previousProductionInstaller": "DGVC-Setup-1.12.0.exe (reference for proposed 1.13.0; verify)",
+    "journal": "Journal.js; extend registry/license/restore",
+    "rollback": null
+  },
+  "build": {
+    "commands": {
+      "test": "cd app && npm test",
+      "electron": "cd app && npm run test:electron",
+      "windows": "cd app && npm run test:electron:win",
+      "dist": "cd app && npm run dist"
+    },
+    "installer": "app/installer/dgvc.nsi",
+    "ciWorkflows": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml"
+    ],
+    "qaProductionSeparation": null
+  },
+  "business": {
+    "invariants": [
+      "Preserve Product ID, license, data, prices and closed periods",
+      "Cross-MST .dgvc exchange allowed by contract; backup cross-MST denied",
+      "Preserve canUnlock pending approved policy"
+    ],
+    "reports": [],
+    "integrations": [],
+    "appSpecificTests": [
+      "VCNB-01",
+      "VCNB-02",
+      "VCNB-03",
+      "VCNB-04",
+      "VCNB-05",
+      "VCNB-06",
+      "VCNB-07",
+      "VCNB-08",
+      "VCNB-09",
+      "VCNB-10",
+      "VCNB-11",
+      "VCNB-12",
+      "VCNB-13",
+      "VCNB-14",
+      "VCNB-15",
+      "VCNB-16",
+      "VCNB-17",
+      "VCNB-18",
+      "VCNB-19",
+      "VCNB-20",
+      "VCNB-21",
+      "VCNB-22",
+      "VCNB-23",
+      "VCNB-24",
+      "VCNB-25",
+      "VCNB-26",
+      "VCNB-27",
+      "VCNB-28",
+      "VCNB-29",
+      "VCNB-30"
+    ]
+  },
+  "evidence": {
+    "baseline": [],
+    "requirements": [],
+    "tests": [],
+    "ciRuns": [
+      {
+        "sha": "8e5339ed0a2e30d87811e92b44e6aa4b5f61a928",
+        "url": "https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46373870165",
+        "result": "5 jobs success; existing CI only, not independent conformance"
+      }
+    ],
+    "artifacts": []
+  },
+  "progress": {
+    "blockers": [
+      "Recovery official wire/trust approval missing",
+      "Full V3.3 evidence and production upgrade not independently run",
+      "canUnlock policy conflict to resolve"
+    ],
+    "decisions": [
+      "Preserve native identifiers, storage and exchange semantics",
+      "Target 1.13.0 proposed only"
+    ],
+    "nextAction": "Verify main and authorization; baseline, manifest and gap matrix; prioritize pre-open binding and trusted auth"
+  },
+  "notes": "Survey 2026-12-01; null = unverified. No write/merge/release authority inferred.",
+  "executionAddendum": {
+    "revision": "2026-12-02",
+    "entrypoint": "../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md",
+    "o04": {
+      "developmentQA": "DIRECTED_NOT_TESTED",
+      "wireTrust": "REVIEW_PENDING",
+      "production": "OFF_PENDING_GATES_AND_APPROVAL"
+    },
+    "ownership": "REQUIRED_UNVERIFIED",
+    "baseline": "Historical; refresh exact HEAD",
+    "appSpecificTests": 30,
+    "baseCriteria": 210,
+    "additionalOwnershipTracking": "map to existing criteria and OWN cases",
+    "note": "No change to actual permissions, test results or release authorization."
+  },
+  "standardSha": "dea73f55c73e47409db50e122d91e8c1b8482fdb",
+  "checkpoint": {
+    "candidateVersion": "1.12.0",
+    "publish": false,
+    "headEvidence": "PR head và GitHub Actions chạy theo SHA",
+    "report": "HAK_CONFORMANCE_REPORT.md",
+    "matrix": "HAK_ACCEPTANCE_MATRIX.md"
+  }
+}

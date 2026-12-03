@@ -29,6 +29,24 @@
     </div>
   </section>
 
+  <details id="recovery" hidden>
+    <summary>Khôi phục mật khẩu quản trị · QA</summary>
+    <p>Đặt lại mật khẩu bằng HAKR1. Sau khi đặt lại, nạp giấy phép hợp lệ để mở phần mềm.</p>
+    <label for="recovery-user">Tên đăng nhập</label>
+    <input id="recovery-user" autocomplete="username" maxlength="64">
+    <button id="recovery-begin" type="button">Mở yêu cầu khôi phục</button>
+    <button id="recovery-renew" type="button">Tạo yêu cầu mới</button>
+    <label for="recovery-request">Mã yêu cầu HAKR1</label>
+    <textarea id="recovery-request" rows="3" readonly></textarea>
+    <label for="recovery-response">Mã phản hồi HAKRA1</label>
+    <textarea id="recovery-response" rows="3" maxlength="4096"></textarea>
+    <label for="recovery-password">Mật khẩu mới</label>
+    <input id="recovery-password" type="password" autocomplete="new-password">
+    <label for="recovery-confirm">Nhập lại mật khẩu</label>
+    <input id="recovery-confirm" type="password" autocomplete="new-password">
+    <button id="recovery-reset" type="button">Đặt mật khẩu mới</button>
+    <p id="recovery-status" role="status" aria-live="polite"></p>
+  </details>
   <p id="status" role="status" aria-live="polite"></p>
   <div class="row end"><button id="close" type="button" class="secondary">Đóng</button></div>
 </main>

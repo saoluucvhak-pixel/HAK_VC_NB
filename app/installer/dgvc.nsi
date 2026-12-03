@@ -46,11 +46,23 @@ VIAddVersionKey /LANG=1066 "LegalCopyright" "HAK Group"
 
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
+!define MUI_PAGE_HEADER_TEXT "Chọn thư mục cài đặt"
+!define MUI_PAGE_HEADER_SUBTEXT "Chọn thư mục để cài đặt $(^NameDA)."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Thư mục cài đặt"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ModePageCreate ModePageLeave
+!define MUI_PAGE_HEADER_TEXT "Đang cài đặt"
+!define MUI_PAGE_HEADER_SUBTEXT "Vui lòng chờ trong khi $(^NameDA) được cài đặt."
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_BUTTON "Hoàn tất"
+!define MUI_FINISHPAGE_TITLE "Hoàn tất cài đặt $(^NameDA)"
+!define MUI_FINISHPAGE_TEXT "$(^NameDA) đã được cài đặt vào máy tính của bạn.$\r$\n$\r$\nNhấn Hoàn tất để đóng trình cài đặt."
 !insertmacro MUI_PAGE_FINISH
+!define MUI_PAGE_HEADER_TEXT "Gỡ cài đặt $(^NameDA)"
+!define MUI_PAGE_HEADER_SUBTEXT "Gỡ bỏ $(^NameDA) khỏi máy tính."
 !insertmacro MUI_UNPAGE_CONFIRM
+!define MUI_PAGE_HEADER_TEXT "Đang gỡ cài đặt"
+!define MUI_PAGE_HEADER_SUBTEXT "Vui lòng chờ trong khi $(^NameDA) được gỡ bỏ."
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "Vietnamese"
@@ -75,26 +87,7 @@ LangString ^ClickNext ${LANG_VIETNAMESE} "Nhấn Tiếp tục để sang bước
 LangString ^ClickInstall ${LANG_VIETNAMESE} "Nhấn Cài đặt để bắt đầu cài đặt."
 LangString ^ClickUninstall ${LANG_VIETNAMESE} "Nhấn Gỡ cài đặt để bắt đầu gỡ bỏ."
 
-LangString MUI_BUTTONTEXT_FINISH ${LANG_VIETNAMESE} "Hoàn tất"
-LangString MUI_TEXT_DIRECTORY_TITLE ${LANG_VIETNAMESE} "Chọn thư mục cài đặt"
-LangString MUI_TEXT_DIRECTORY_SUBTITLE ${LANG_VIETNAMESE} "Chọn thư mục để cài đặt $(^NameDA)."
-LangString MUI_INNERTEXT_DIRECTORY_TOP ${LANG_VIETNAMESE} "Trình cài đặt sẽ cài đặt $(^NameDA) vào thư mục sau.$\r$\n$\r$\nĐể cài đặt vào thư mục khác, nhấn Duyệt và chọn thư mục."
-LangString MUI_INNERTEXT_DIRECTORY_DESTINATION ${LANG_VIETNAMESE} "Thư mục cài đặt"
-LangString MUI_TEXT_INSTALLING_TITLE ${LANG_VIETNAMESE} "Đang cài đặt"
-LangString MUI_TEXT_INSTALLING_SUBTITLE ${LANG_VIETNAMESE} "Vui lòng chờ trong khi $(^NameDA) được cài đặt."
-LangString MUI_TEXT_FINISH_TITLE ${LANG_VIETNAMESE} "Cài đặt hoàn tất"
-LangString MUI_TEXT_FINISH_SUBTITLE ${LANG_VIETNAMESE} "Đã cài đặt thành công $(^NameDA) trên máy tính của bạn."
-LangString MUI_TEXT_FINISH_INFO_TITLE ${LANG_VIETNAMESE} "Hoàn tất Cài đặt $(^NameDA)"
-LangString MUI_TEXT_FINISH_INFO_TEXT ${LANG_VIETNAMESE} "$(^NameDA) đã được cài đặt vào máy tính của bạn.$\r$\n$\r$\nNhấn Hoàn tất để đóng trình cài đặt."
 
-LangString MUI_UNTEXT_CONFIRM_TITLE ${LANG_VIETNAMESE} "Gỡ cài đặt $(^NameDA)"
-LangString MUI_UNTEXT_CONFIRM_SUBTITLE ${LANG_VIETNAMESE} "Gỡ bỏ $(^NameDA) khỏi máy tính."
-LangString MUI_UNTEXT_UNINSTALLING_TITLE ${LANG_VIETNAMESE} "Đang gỡ cài đặt"
-LangString MUI_UNTEXT_UNINSTALLING_SUBTITLE ${LANG_VIETNAMESE} "Vui lòng chờ trong khi $(^NameDA) được gỡ bỏ."
-LangString MUI_UNTEXT_FINISH_TITLE ${LANG_VIETNAMESE} "Gỡ cài đặt hoàn tất"
-LangString MUI_UNTEXT_FINISH_SUBTITLE ${LANG_VIETNAMESE} "Đã gỡ cài đặt $(^NameDA) thành công khỏi máy tính của bạn."
-LangString MUI_UNTEXT_FINISH_INFO_TITLE ${LANG_VIETNAMESE} "Hoàn tất Gỡ cài đặt $(^NameDA)"
-LangString MUI_UNTEXT_FINISH_INFO_TEXT ${LANG_VIETNAMESE} "$(^NameDA) đã được gỡ khỏi máy tính của bạn.$\r$\n$\r$\nNhấn Hoàn tất để đóng cửa sổ."
 
 Var AcceptanceMode
 Var InstallMode

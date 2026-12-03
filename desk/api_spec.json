@@ -5289,7 +5289,7 @@
      "đường dẫn .zip hoặc manifest.json"
     ]
    ],
-   "output": "{storageFormat, unitCode, installId, dataVersion, createdAt, sameInstall, sameUnit, canRestore, problem, needsOtherInstallConfirm, subcontractFiles, archiveFiles, subcontractNote}",
+   "output": "{storageFormat, unitCode, installId, dataVersion, createdAt, manifestVersion, sameInstall, sameUnit, canRestore, problem, needsOtherInstallConfirm, subcontractFiles, archiveFiles, subcontractNote}",
    "errors": [
     "INTEGRITY_ERROR",
     "NOT_FOUND",

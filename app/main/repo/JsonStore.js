@@ -6,6 +6,7 @@
  *  - Ghi: CHỈ qua transaction(fn) — hàng đợi tuần tự, sao chép khi ghi, kiểm schema + ràng buộc, rồi journal 2 pha.
  * Chỉ lớp này biết dữ liệu là file JSON (đổi kho lưu = thay lớp này).
  */
+const { recoverRestore } = require('./RestoreJournal');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -52,7 +53,7 @@ function decodeRows(d) {
 
 class JsonStore {
   /** Tạo thư mục dữ liệu mới (rỗng) cho 1 bản cài. */
-  static create(root, { installCode, unitCode, installId, appVersion = '0.1.0' }) {
+  static create(root, { installCode, unitCode, installId, databaseId = crypto.randomUUID(), appVersion = '0.1.0' }) {
     if (fs.existsSync(path.join(root, 'manifest.json'))) throw new AppError('STORAGE_ERROR', `Thư mục đã có dữ liệu: ${root}`);
     fs.mkdirSync(root, { recursive: true });
     for (const d of ['tables', 'journal', 'backups/daily', 'backups/monthly', 'backups/manual', 'exports', 'logs']) fs.mkdirSync(path.join(root, d), { recursive: true });
@@ -64,7 +65,7 @@ class JsonStore {
       writeAtomic(path.join(root, rel), data);
       files[rel] = { sha256: sha256(data), rows: 0 };
     }
-    const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+    const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, databaseId, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
       installCode, unitCode, createdAt: nowIso(), appVersion, dataVersion: 0, lastBackupAt: null, sequences: {}, files };
     writeAtomic(path.join(root, 'manifest.json'), Buffer.from(JSON.stringify(manifest, null, 1)));
     return root;
@@ -85,6 +86,7 @@ class JsonStore {
   open({ takeoverStaleLock = false } = {}) {
     this._acquireLock(takeoverStaleLock);
     try {
+      recoverRestore(this.root, 'json');
       this.recovered = this.journal.recover();
       const mp = path.join(this.root, 'manifest.json');
       if (!fs.existsSync(mp)) throw new AppError('INTEGRITY_ERROR', 'Không có manifest.json — không phải thư mục dữ liệu DGVC');
@@ -160,6 +162,7 @@ class JsonStore {
   get storageKind() { return 'json'; }
   /** Bảng nhớ chống bấm hai lần theo tên nhóm (import / kỳ / phiếu / dầu). Kho JSON: chỉ trong RAM (mất khi khởi động lại). */
   requestMap(_ns) { return new Map(); }
+  get databaseId() { return this.manifest.databaseId || `legacy:${this.manifest.installId}`; }
   get schemaVersion() { return this.manifest.schemaVersion; }
   /** Thống kê cho kiểm tra sức khỏe: số tệp dữ liệu (tùy loại kho) và số dòng từng bảng. */
   stats() { return { files: Object.keys(this.manifest.files).length, rows: Object.fromEntries(Object.keys(this.data).map((t) => [t, this.data[t].length])) }; }

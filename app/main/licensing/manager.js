@@ -29,6 +29,17 @@ class LicenseManager {
     }
   }
 
+  // Read only the owner binding for credential recovery. Do not update the active-license cache.
+  expiredOwner() {
+    try {
+      const saved = this.store.load();
+      if (!saved) return null;
+      const config = protocol.readExpiredSetup(saved.authorization, { issuerKey: this.issuerKey, session: saved.session,
+        machine: this.machine(), now: this._seconds(), product: this.product });
+      return this.parseConfig(config).mstKey || null;
+    } catch { return null; }
+  }
+
   /** Thông tin công ty của giấy phép đang dùng (đã kiểm tra) hoặc null. */
   company() { if (this.stillValid()) return this.cache.config; return null; }
 
@@ -52,11 +63,18 @@ class LicenseManager {
     this.approved = true;
   }
 
-  /** Như importFile nhưng KHÔNG lưu và không đụng giấy phép đang dùng (khôi phục mật khẩu): chỉ trả kết quả xác minh rồi hủy phiên chờ (dùng một lần). */
-  verifyFile(bytes, { accept = () => {} } = {}) {
+  _openPending(bytes) {
     if (!this.pending || !this.approved) throw new protocol.LicenseError('Kiểm mã phản hồi HAKA4 trước, rồi mới nạp file .haksetup.');
     const opened = protocol.openSetup(bytes, { issuerKey: this.issuerKey, session: this.pending, machine: this.machine(), now: this._seconds(), product: this.product });
     const config = this.parseConfig(opened.config);
+    return { opened, config };
+  }
+
+  previewFile(bytes) { return this._openPending(bytes).config; }
+
+  /** Như importFile nhưng KHÔNG lưu và không đụng giấy phép đang dùng (khôi phục mật khẩu): chỉ trả kết quả xác minh rồi hủy phiên chờ (dùng một lần). */
+  verifyFile(bytes, { accept = () => {} } = {}) {
+    const { opened, config } = this._openPending(bytes);
     accept(config, opened);   // đối chiếu thêm (vd mã số thuế với dữ liệu): lỗi thì giữ nguyên yêu cầu chờ để nạp lại file đúng
     this.pending = null; this.approved = false;
     return { expiresAt: opened.expiresAt, config };
@@ -64,9 +82,7 @@ class LicenseManager {
 
   /** Bước 2: nạp file .haksetup (chỉ sau bước 1). Lưu rồi kiểm lại từ đĩa; lỗi thì không để lại giấy phép nửa vời. */
   importFile(bytes, { accept = () => {} } = {}) {
-    if (!this.pending || !this.approved) throw new protocol.LicenseError('Kiểm mã phản hồi HAKA4 trước, rồi mới nạp file .haksetup.');
-    const opened = protocol.openSetup(bytes, { issuerKey: this.issuerKey, session: this.pending, machine: this.machine(), now: this._seconds(), product: this.product });
-    const config = this.parseConfig(opened.config);
+    const { opened, config } = this._openPending(bytes);
     accept(config, opened);   // đối chiếu thêm của app (vd mã số thuế với dữ liệu) — ném lỗi thì CHƯA lưu gì
     this.store.save(this.pending, bytes);
     this.pending = null; this.approved = false;

@@ -92,6 +92,26 @@ class AuthService {
     return this._newSession(this._localUser());
   }
 
+  async verifyInstallBootstrap(token, password) {
+    const session = this.check(token);
+    if (session.user.role !== 'ADMIN') throw new AppError('FORBIDDEN', 'Cần quyền quản trị hồ sơ để đăng ký quản trị bản cài.');
+    if (session.mode === 'SINGLE') return;
+    if (typeof password !== 'string' || password.length > 1024) throw new AppError('AUTH_FAILED', 'Mật khẩu quản trị hồ sơ không hợp lệ.');
+    const name = session.user.username;
+    let approved;
+    const error = await this.store.transaction((tx) => {
+      const current = this.check(token);
+      if (current.user.role !== 'ADMIN' || current.user.username !== name) throw new AppError('FORBIDDEN', 'Phiên quản trị đã thay đổi.');
+      const problem = this._checkCredentials(tx, name, password);
+      if (problem) return problem;
+      approved = this.recoveryTarget(name);
+      tx.update('USERS', name, { failed_attempts: 0, locked_until: '' });
+      return null;
+    }, { user: name });
+    if (error) throw error;
+    return approved;
+  }
+
   async setLoginMode({ mode, username, password, token }) {
     if (!['SINGLE', 'ACCOUNT'].includes(mode)) throw new AppError('VALIDATION_FAILED', 'Chọn cách sử dụng phần mềm');
     const initial = this.check(token).user;
@@ -230,7 +250,7 @@ class AuthService {
    * Chỉ đặt lại MẬT KHẨU của tài khoản ADMIN (ACCOUNT: chủ bản cài; LEGACY: ADMIN được chỉ định); tài khoản, vai trò, dữ liệu giữ nguyên.
    * Xóa khóa đăng nhập sai + mã kích hoạt cũ, hủy phiên cũ, ghi nhật ký AUTH_RESET_BY_LICENSE rồi đăng nhập luôn bằng mật khẩu mới.
    */
-  async resetByLicense({ username, newPassword }) {
+  async resetByLicense({ username, newPassword }, onCommit) {
     const { mode, username: owner } = loginSettings(this.store);
     if (mode === 'SINGLE') throw new AppError('FORBIDDEN', 'Chế độ một người không dùng mật khẩu');
     const name = mode === 'ACCOUNT' ? (owner || '') : usernameKey(username);
@@ -238,8 +258,41 @@ class AuthService {
     const u = this._user(name);
     if (!u || !u.is_active) throw new AppError('NOT_FOUND', 'Không có tài khoản quản trị này');
     if (u.role !== 'ADMIN') throw new AppError('FORBIDDEN', 'Chỉ khôi phục mật khẩu tài khoản quản trị (ADMIN)');
-    for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
-    return this._setPassword(u, newPassword, 'AUTH_RESET_BY_LICENSE', mode);
+    return this._setPassword(u, newPassword, 'AUTH_RESET_BY_LICENSE', mode, () => {
+      onCommit?.();
+      for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
+    });
+  }
+
+  recoveryTarget(username) {
+    const { mode, username: owner } = loginSettings(this.store);
+    const name = usernameKey(username);
+    const user = this._user(name);
+    if (mode === 'SINGLE' || (mode === 'ACCOUNT' && owner !== name) || !user?.is_active || user.role !== 'ADMIN' || !user.password_hash) {
+      throw new AppError('FORBIDDEN', 'Không tìm thấy tài khoản quản trị có thể khôi phục.');
+    }
+    const digest = (values) => crypto.createHash('sha256').update(JSON.stringify(values)).digest('hex');
+    const id = digest([this.store.databaseId, user.username, user.created_at]);
+    const version = digest([mode, user.password_hash, user.password_salt]);
+    return { id, version, name };
+  }
+
+  async resetByRecoveryQa(expected, newPassword, assertGrant) {
+    checkStrength(newPassword);
+    if (newPassword.length > 1024) throw new AppError('VALIDATION_FAILED', 'Mật khẩu vượt quá độ dài cho phép.');
+    const salt = crypto.randomBytes(16).toString('hex');
+    await this.store.transaction((tx) => {
+      assertGrant();
+      const target = this.recoveryTarget(expected.name);
+      if (target.id !== expected.id || target.version !== expected.version) {
+        throw new AppError('FORBIDDEN', 'Tài khoản hoặc mật khẩu đã thay đổi. Tạo yêu cầu khôi phục mới.');
+      }
+      tx.update('USERS', target.name, { password_hash: hash(newPassword, salt), password_salt: salt, password_algo: ALGO,
+        must_change_password: false, failed_attempts: 0, locked_until: '', ...NO_CODE });
+      tx.audit('AUTH_RESET_BY_RECOVERY_QA', 'USERS', target.name, null, { requestHash: expected.requestHash });
+    }, { user: expected.name });
+    for (const [token, session] of this.sessions) if (session.user.username === expected.name) this.sessions.delete(token);
+    return { username: expected.name };
   }
 
   async changePassword({ token, oldPassword, newPassword }) {
@@ -249,7 +302,7 @@ class AuthService {
     return this._setPassword(u, newPassword, 'CHANGE_PASSWORD', s.mode);
   }
 
-  async _setPassword(u, pw, action, mode) {
+  async _setPassword(u, pw, action, mode, onCommit) {
     checkStrength(pw);
     const salt = crypto.randomBytes(16).toString('hex');
     await this.store.transaction((tx) => {
@@ -259,6 +312,7 @@ class AuthService {
       { expectedRowVersion: u.row_version });
       tx.audit(action, 'USERS', u.username);
     }, { user: u.username });
+    onCommit?.();
     if (u.role === 'ADMIN') {
       const ms = this._getMachineState() || {}; const done = Array.isArray(ms.firstAdminInstalls) ? ms.firstAdminInstalls : [];
       const id = this.store.installId;

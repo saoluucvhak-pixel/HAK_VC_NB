@@ -158,7 +158,13 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.equal(await mainWindow(app, 800), null, 'không mở app khi giấy phép khác công ty của dữ liệu');
     const mreq = await request(w);
     await w.fill('#response', L.responseCode(issuer, mreq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
-    await pickFile(app, writeFile('m-wrong.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.HAKQN }))); await w.click('#import'); await status(w, /Mã số thuế không giống nhau/);
+    const profileBeforeDenied = fs.readFileSync(cfgFile);
+    const licenseBeforeDenied = fs.readFileSync(path.join(hakqn.dir, 'license.haklic'));
+    await pickFile(app, writeFile('m-wrong.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.HAKQN })));
+    await w.click('#import');
+    await status(w, process.platform === 'win32' ? /Đăng ký quản trị bản cài/ : /Mã số thuế không giống nhau/);
+    assert.deepEqual(fs.readFileSync(cfgFile), profileBeforeDenied);
+    assert.deepEqual(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')), licenseBeforeDenied);
     assert.equal(await mainWindow(app, 500), null);
     await pickFile(app, writeFile('m-right.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.DH }))); await w.click('#import');
     const mm = await mainWindow(app); assert.ok(mm, 'đúng công ty → mở app'); await closeApp(app);
@@ -181,19 +187,31 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     w = await activation(app); r = await request(w);
     await w.fill('#response', L.responseCode(issuer, r)); await w.click('#check'); await status(w, /Mã hợp lệ/);
     await pickFile(app, writeFile('n.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
-    await status(w, /Đã hủy cài mới.*giữ nguyên dữ liệu/s);
-    assert.ok(fs.existsSync(cfgFile), 'hủy: cấu hình dữ liệu cũ còn nguyên'); assert.equal(JSON.stringify(Array.from(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')))), JSON.stringify(Array.from(licBefore)), 'hủy: giấy phép đang dùng không bị thay');
-    const asked = await app.evaluate(() => globalThis.__asked); assert.equal(asked.length, 1);
-    assert.match(asked[0].message, /Đại Hiệp.*4000858740.*Hoàng Anh Khôi Quảng Nam.*4000956057/s); assert.match(asked[0].message, /Tiếp tục\?/);
-    assert.match(asked[0].detail, /KHÔNG bị xóa/); assert.deepEqual(asked[0].buttons, ['Tiếp tục cài mới', 'Hủy']);
-    await app.evaluate(() => { globalThis.__answer = 0; });                      // đồng ý
-    await w.click('#import');
-    assert.equal(await d, 0);
-    assert.ok(!fs.existsSync(cfgFile), 'cài mới cho công ty khác: gỡ liên kết dữ liệu cũ');
-    assert.ok(fs.readdirSync(path.dirname(cfgFile)).some((f) => /^dgvc-config\.json\..*\.bak$/.test(f)), 'bản cấu hình cũ được giữ lại'); assert.ok(fs.existsSync(path.join(mdata, fs.readdirSync(mdata)[0])), 'thư mục dữ liệu cũ còn nguyên');
-    app = await launch(mhome, hakqn.env); const fresh = await mainWindow(app); assert.ok(fresh);
-    await fresh.getByText('Bước 1 — Thư mục dữ liệu').waitFor(); await closeApp(app);
-    log('Setup Cài mới (công ty khác): dữ liệu cũ được tách, app mở màn khởi tạo theo giấy phép mới');
+    if (process.platform === 'win32') {
+      await status(w, /Đăng ký quản trị bản cài/);
+      assert.deepEqual(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')), licBefore);
+      assert.ok(fs.existsSync(cfgFile));
+      assert.equal((await app.evaluate(() => globalThis.__asked)).length, 0);
+      await w.click('#close', { noWaitAfter: true, timeout: 5000 }).catch(() => {});
+      assert.equal(await d, 1);
+      log('Setup Cài mới khác MST trên Windows: từ chối khi chưa đăng ký SID, giữ nguyên kho và giấy phép');
+    } else {
+      await status(w, /Đã hủy cài mới.*giữ nguyên dữ liệu/s);
+      assert.ok(fs.existsSync(cfgFile), 'hủy: cấu hình dữ liệu cũ còn nguyên'); assert.equal(JSON.stringify(Array.from(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')))), JSON.stringify(Array.from(licBefore)), 'hủy: giấy phép đang dùng không bị thay');
+      const asked = await app.evaluate(() => globalThis.__asked); assert.equal(asked.length, 1);
+      assert.match(asked[0].message, /Đại Hiệp.*4000858740.*Hoàng Anh Khôi Quảng Nam.*4000956057/s); assert.match(asked[0].message, /Tiếp tục\?/);
+      assert.match(asked[0].detail, /KHÔNG bị xóa/); assert.deepEqual(asked[0].buttons, ['Tiếp tục cài mới', 'Hủy']);
+      await app.evaluate(() => { globalThis.__answer = 0; });                      // đồng ý
+      await w.click('#import');
+      assert.equal(await d, 0);
+      const detached = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+      assert.ok(!detached.dataFolder && !detached.licenseBinding, 'gỡ liên kết đang mở');
+      assert.equal(detached.companies['4000858740'].dataFolder, mdata, 'giữ công ty cũ trong sổ');
+      assert.ok(fs.readdirSync(path.dirname(cfgFile)).some((f) => /^dgvc-config\.json\..*\.bak$/.test(f)), 'bản cấu hình cũ được giữ lại'); assert.ok(fs.existsSync(path.join(mdata, fs.readdirSync(mdata)[0])), 'thư mục dữ liệu cũ còn nguyên');
+      app = await launch(mhome, hakqn.env); const fresh = await mainWindow(app); assert.ok(fresh);
+      await fresh.getByText('Bước 1 — Thư mục dữ liệu').waitFor(); await closeApp(app);
+      log('Setup Cài mới (công ty khác): dữ liệu cũ được tách, app mở màn khởi tạo theo giấy phép mới');
+    }
   }
 
   // 13. Sửa thông tin pháp lý = cập nhật từ giấy phép: HAK sửa ở CapPhep → cấp lại HAKA4 + file → app lấy thông tin pháp lý mới (đúng MST)
@@ -256,30 +274,61 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     log('dữ liệu chưa có MST: nhận MST theo giấy phép và báo người dùng một lần');
   }
 
-  // 15. Nhiều công ty trên một máy: màn "Chọn công ty" lúc mở, mở đúng thư mục dữ liệu đã lưu khi cấp phép (giấy phép từng công ty lưu riêng)
+  // 15. Ba công ty, mỗi công ty một tiến trình, tài khoản và kho dữ liệu.
   {
     const { AppContext } = require('../main/app/AppContext');
+    const { parseCompany } = require('../main/licensing/company');
     const mhome = sandbox(); const mcfg = path.join(mhome, 'userData', 'dgvc-config.json');
-    let cur = L.COMPANIES.DH;
-    const mctx = new AppContext({ configFile: mcfg, licenseCompany: () => require('../main/licensing/company').parseCompany(cur) });
-    await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataDH'), unitCode: 'DH', loginMode: 'SINGLE' }); mctx.detachData();
-    cur = L.COMPANIES.HAKQN; await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, 'dataQN'), unitCode: 'HAKQN', loginMode: 'SINGLE' }); mctx.close();
+    const units = ['DH', 'HAKQN', 'HAK'];
+    const account = (unit) => ({ username: `qa.${unit.toLowerCase()}`, password: `FixturePassword-${unit}-2026` });
+    let current;
+    const mctx = new AppContext({ configFile: mcfg, licenseCompany: () => parseCompany(current) });
+    for (const unit of units) {
+      current = L.COMPANIES[unit];
+      await mctx.init({ mode: 'NEW', dataFolder: path.join(mhome, unit), unitCode: unit, loginMode: 'ACCOUNT', account: account(unit) });
+      mctx.detachData();
+    }
+    mctx.selectCompany('4000858740');
     const menv = licensedEnv({ issuer, unit: 'DH' });
-    licensedEnv({ issuer, unit: 'HAKQN', dir: path.join(menv.dir, 'licenses', L.COMPANIES.HAKQN.MST.replace(/\D/g, '')) });   // giấy phép HAKQN đã lưu riêng
-    app = await launch(mhome, menv.env);
-    const pw = async (ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const x = app.windows().find((y) => y.url().endsWith('company-picker/index.html')); if (x) return x; await new Promise((r) => setTimeout(r, 150)); } return null; };
-    let pk = await pw(); assert.ok(pk, 'máy có 2 công ty → hiện màn chọn công ty'); pk.setDefaultTimeout(15000);
-    assert.equal(await pk.evaluate(() => typeof window.dgvc), 'undefined');
-    await pk.locator('.company').first().waitFor();
-    const rows = await pk.locator('.company').allTextContents();
-    assert.equal(rows.length, 2); assert.ok(rows.some((r) => /Đại Hiệp.*đang dùng/.test(r) && r.includes('dataDH'))); assert.ok(rows.some((r) => /Quảng Nam.*còn hạn/.test(r) && r.includes('dataQN')));
-    await pk.locator('.company', { hasText: 'Quảng Nam' }).getByRole('button', { name: 'Mở' }).click();
-    assert.ok(await mainWindow(app), 'chọn công ty → mở cửa sổ làm việc');
-    const st = await (await mainWindow(app)).evaluate(() => window.dgvc.api('setup.status', {}, ''));
-    assert.equal(st.data.unitCode, 'HAKQN'); assert.equal(st.data.dataFolder, path.join(mhome, 'dataQN'));
-    await closeApp(app);
-    assert.equal(JSON.parse(fs.readFileSync(mcfg, 'utf8')).dataFolder, path.join(mhome, 'dataQN'));
-    log('nhiều công ty: màn chọn công ty, giấy phép từng công ty lưu riêng, mở đúng thư mục dữ liệu');
+    for (const unit of units.slice(1)) {
+      licensedEnv({ issuer, unit, dir: path.join(menv.dir, 'licenses', L.COMPANIES[unit].MST.replace(/\D/g, '')) });
+    }
+    const picker = async () => {
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        const found = app.windows().find((window) => window.url().endsWith('company-picker/index.html'));
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      throw new Error('Không thấy màn chọn công ty');
+    };
+    const pids = new Set();
+    let previousToken;
+    for (const unit of [...units, units[0]]) {
+      app = await launch(mhome, menv.env);
+      const pid = app.process().pid;
+      assert.ok(!pids.has(pid), 'mỗi lần mở có tiến trình riêng');
+      pids.add(pid);
+      const pk = await picker();
+      assert.equal(await pk.evaluate(() => typeof window.dgvc), 'undefined');
+      await pk.locator('.company').first().waitFor();
+      assert.equal(await pk.locator('.company').count(), 3);
+      const company = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
+      await company.getByRole('button', { name: 'Mở' }).click();
+      const mw = await mainWindow(app);
+      assert.ok(mw);
+      const api = (action, payload, token) => mw.evaluate((p) => window.dgvc.api(...p), [action, payload, token]);
+      const st = await api('setup.status', {});
+      assert.deepEqual([st.data.unitCode, st.data.dataFolder], [unit, path.join(mhome, unit)]);
+      if (previousToken) assert.equal((await api('auth.me', {}, previousToken)).ok, false, 'token từ tiến trình trước hết hiệu lực');
+      const session = await api('auth.login', account(unit));
+      assert.equal(session.ok, true, JSON.stringify(session.error));
+      assert.equal(session.data.user.username, account(unit).username);
+      previousToken = session.data.token;
+      await closeApp(app);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(mcfg, 'utf8')).dataFolder, path.join(mhome, 'DH'));
+    log('ba công ty: ĐH → HAKQN → HAK → ĐH, kho/tài khoản riêng, token tiến trình trước bị từ chối');
   }
 
   // 16. Giấy phép của công ty KHÁC dữ liệu đang có: hỏi, chọn "Tạo dữ liệu mới" → màn khởi tạo theo giấy phép, thư mục gợi ý không đè dữ liệu cũ
@@ -295,15 +344,24 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     assert.match(await w.textContent('#reason'), /Mã số thuế không giống nhau/);
     const rq = await request(w); await w.fill('#response', L.responseCode(issuer, rq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
     await pickFile(app, writeFile('x-qn.haksetup', L.setupFile(issuer, rq, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
-    const xm = await mainWindow(app); assert.ok(xm, 'sau khi chọn tạo mới: mở màn khởi tạo');
-    const q = await app.evaluate(() => globalThis.__q); assert.equal(q.length, 1); assert.match(q[0].message, /Quảng Nam.*4000956057/s); assert.deepEqual(q[0].buttons, ['Tạo dữ liệu mới cho công ty này', 'Hủy']);
-    const xs = (await xm.evaluate(() => window.dgvc.api('setup.status', {}, ''))).data;
-    assert.equal(xs.initialized, false); assert.equal(xs.licenseCompany.taxCode, '4000956057');
-    assert.equal(xs.defaultDataFolder, path.join(xhome, 'Documents', 'DGVC_DATA_4000956057'), 'thư mục gợi ý riêng, không đè dữ liệu công ty cũ');
-    await xm.getByRole('heading', { name: /Bước 1/ }).waitFor(); assert.match(await xm.locator('.box').first().textContent(), /Quảng Nam.*4000956057.*Chọn thư mục lưu/s);
-    await closeApp(app);
-    const xc = JSON.parse(fs.readFileSync(xcfg, 'utf8')); assert.ok(!xc.dataFolder); assert.equal(Object.keys(xc.companies).join(), '4000858740');
-    log('giấy phép khác công ty: hỏi → tạo dữ liệu mới theo giấy phép, thư mục gợi ý riêng, dữ liệu cũ còn nguyên trong sổ công ty');
+    if (process.platform === 'win32') {
+      await status(w, /Đăng ký quản trị bản cài/);
+      assert.equal(await mainWindow(app, 500), null);
+      assert.equal(JSON.parse(fs.readFileSync(xcfg, 'utf8')).licenseBinding.mst, '4000858740');
+      assert.equal((await app.evaluate(() => globalThis.__q)).length, 0);
+      await closeApp(app);
+      log('Khởi động với giấy phép khác MST trên Windows: từ chối thay hồ sơ khi chưa đăng ký SID');
+    } else {
+      const xm = await mainWindow(app); assert.ok(xm, 'sau khi chọn tạo mới: mở màn khởi tạo');
+      const q = await app.evaluate(() => globalThis.__q); assert.equal(q.length, 1); assert.match(q[0].message, /Quảng Nam.*4000956057/s); assert.deepEqual(q[0].buttons, ['Tạo dữ liệu mới cho công ty này', 'Hủy']);
+      const xs = (await xm.evaluate(() => window.dgvc.api('setup.status', {}, ''))).data;
+      assert.equal(xs.initialized, false); assert.equal(xs.licenseCompany.taxCode, '4000956057');
+      assert.equal(xs.defaultDataFolder, path.join(xhome, 'Documents', 'DGVC_DATA_4000956057'), 'thư mục gợi ý riêng, không đè dữ liệu công ty cũ');
+      await xm.getByRole('heading', { name: /Bước 1/ }).waitFor(); assert.match(await xm.locator('.box').first().textContent(), /Quảng Nam.*4000956057.*Chọn thư mục lưu/s);
+      await closeApp(app);
+      const xc = JSON.parse(fs.readFileSync(xcfg, 'utf8')); assert.ok(!xc.dataFolder); assert.equal(Object.keys(xc.companies).join(), '4000858740');
+      log('giấy phép khác công ty: hỏi → tạo dữ liệu mới theo giấy phép, thư mục gợi ý riêng, dữ liệu cũ còn nguyên trong sổ công ty');
+    }
   }
 
   // 8. Chế độ Setup: --enroll-install luôn tạo yêu cầu mới (kể cả khi máy đã có giấy phép) và trả mã thoát đúng
@@ -320,16 +378,96 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
   log('chế độ Setup (--enroll-install): mã thoát 0 khi duyệt xong, 1 khi hủy; luôn yêu cầu mới');
 
   // 7. Đang chạy mà hết hạn → lệnh API bị chặn
-  const short = licensedEnv({ issuer, expiresInSec: 3 });
+  const short = licensedEnv({ issuer, expiresInSec: 120 });
   app = await launch(sandbox(), short.env); const live = await mainWindow(app); assert.ok(live);
   await app.evaluate(({ dialog, app: a }) => { dialog.showErrorBox = () => {}; globalThis.__quit = a.quit; a.quit = () => {}; });   // hộp thoại lỗi / thoát app không được chặn test
   const okNow = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.notEqual(okNow.error && okNow.error.code, 'LICENSE_REQUIRED');
-  await new Promise((r) => setTimeout(r, 4000));
+  await app.evaluate(() => {
+    globalThis.__originalDateNow = Date.now;
+    Date.now = () => globalThis.__originalDateNow() + 180000;
+  });
   const denied = await live.evaluate(() => window.dgvc.api('system.health', {}, ''));
   assert.equal(denied.ok, false); assert.equal(denied.error.code, 'LICENSE_REQUIRED');
-  await app.evaluate(({ app: a }) => { a.quit = globalThis.__quit; });   // trả lại quit thật trước khi đóng
+  await app.evaluate(({ app: a }) => { Date.now = globalThis.__originalDateNow; a.quit = globalThis.__quit; });   // trả lại quit thật trước khi đóng
   await closeApp(app); log('hết hạn giữa phiên → API bị chặn');
+
+  // HAKR1 in the actual login renderer, isolated QA policy loaded only for this launch.
+  if (!PACKAGED) {
+    const { generateKeyPairSync } = require('node:crypto');
+    const { AppContext } = require('../main/app/AppContext');
+    const { issueGrant } = await import('./fixtures/hak-recovery/hakr1-prototype.mjs');
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const home = sandbox();
+    const cfg = new AppContext({ configFile: path.join(home, 'userData', 'dgvc-config.json') });
+    const account = { username: 'o04.admin', password: 'Cu123456' };
+    await cfg.init({ unitCode: 'DH', dataFolder: path.join(home, 'data'), loginMode: 'ACCOUNT', account });
+    cfg.close();
+    const policy = path.join(appDir, 'main/licensing/recovery-qa-policy.json');
+    fs.writeFileSync(policy, JSON.stringify({ qa: true, product: L.PRODUCT, publicKey: publicKey.export({ format: 'jwk' }).x }), { flag: 'wx' });
+    let qaApp;
+    try {
+      qaApp = await launch(home, licensedEnv({ issuer }).env, ['--password-store=basic']);
+      await qaApp.evaluate(({ safeStorage }) => { if (process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true); });
+      const qaWin = await mainWindow(qaApp);
+      const uname = qaWin.getByRole('textbox', { name: 'Tên đăng nhập' });
+      await uname.fill(account.username);
+      await qaWin.getByRole('button', { name: 'Quên mật khẩu quản trị' }).click();
+      const modal = qaWin.getByRole('dialog', { name: 'Khôi phục quản trị O04 · QA' });
+      const request = await modal.getByRole('textbox', { name: 'Mã yêu cầu HAKR1' }).inputValue({ timeout: 10000 });
+      const response = issueGrant({ privateKey, now: Math.floor(Date.now() / 1000), ledger: new Map(), approvedProducts: [L.PRODUCT],
+        capabilities: { [L.PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, reason: 'QA DGVC', channel: 'test' } }, request);
+      await modal.getByRole('textbox', { name: 'Mã phản hồi HAKRA1' }).fill(response);
+      await modal.getByLabel('Mật khẩu mới', { exact: true }).fill('Moi123456');
+      await modal.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('Moi123456');
+      await modal.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
+      await modal.getByRole('button', { name: 'Đặt mật khẩu mới' }).waitFor({ state: 'hidden' });
+      const replay = await qaWin.evaluate(({ username, response }) => window.dgvc.recoveryQa.reset({ username, response, password: 'Replay123', confirmPassword: 'Replay123' }), { username: account.username, response });
+      assert.equal(replay.ok, false);
+      const password = qaWin.getByLabel('Mật khẩu', { exact: true });
+      await password.fill('Moi123456');
+      await qaWin.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
+      await qaWin.getByRole('button', { name: 'Quên mật khẩu quản trị' }).waitFor({ state: 'hidden' });
+      log('O04 QA: login renderer → issuer tham chiếu Ed25519 → đổi mật khẩu → chặn replay → đăng nhập lại');
+      await closeApp(qaApp);
+      const expiredFixture = licensedEnv({ issuer, expiresInSec: 60, clock: () => Date.now() - 180000 });
+      const storedLicense = path.join(expiredFixture.dir, 'license.haklic');
+      const expiredBytes = fs.readFileSync(storedLicense);
+      qaApp = await launch(home, expiredFixture.env, ['--password-store=basic']);
+      const blocked = await activation(qaApp);
+      await qaApp.evaluate(({ safeStorage }) => { if (process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true); });
+      await blocked.reload();
+      await blocked.locator('#recovery summary').click();
+      await blocked.locator('#recovery-user').fill(account.username);
+      await blocked.locator('#recovery-begin').click();
+      await blocked.waitForFunction(() => document.querySelector('#recovery-request').value.startsWith('HAKR1.'));
+      const expiredRequest = await blocked.locator('#recovery-request').inputValue();
+      const expiredGrant = issueGrant({ privateKey, now: Math.floor(Date.now() / 1000), ledger: new Map(), approvedProducts: [L.PRODUCT],
+        capabilities: { [L.PRODUCT]: ['COMPANY_ADMIN'] }, requester: { verified: true, reason: 'QA hết hạn DGVC', channel: 'test' } }, expiredRequest);
+      await blocked.locator('#recovery-response').fill(expiredGrant);
+      await blocked.locator('#recovery-password').fill('SauHetHan456');
+      await blocked.locator('#recovery-confirm').fill('SauHetHan456');
+      await blocked.locator('#recovery-reset').click();
+      await blocked.waitForFunction(() => /Cần giấy phép hợp lệ/.test(document.querySelector('#recovery-status').textContent));
+      assert.deepEqual(fs.readFileSync(storedLicense), expiredBytes);
+      assert.equal(await blocked.evaluate(() => typeof window.dgvc), 'undefined');
+      assert.equal(await mainWindow(qaApp, 500), null);
+      const renewal = await blocked.inputValue('#request');
+      await blocked.fill('#response', L.responseCode(issuer, renewal));
+      await blocked.click('#check');
+      await pickFile(qaApp, writeFile('o04-renew.haksetup', L.setupFile(issuer, renewal)));
+      await blocked.click('#import');
+      const renewed = await mainWindow(qaApp);
+      assert.ok(renewed, 'chỉ mở app sau khi nạp giấy phép còn hạn');
+      await renewed.getByRole('textbox', { name: 'Tên đăng nhập' }).fill(account.username);
+      await renewed.getByLabel('Mật khẩu', { exact: true }).fill('SauHetHan456');
+      await renewed.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
+      await renewed.getByRole('button', { name: 'Quên mật khẩu quản trị' }).waitFor({ state: 'hidden' });
+      log('O04 QA giấy phép hết hạn: đổi mật khẩu tại màn kích hoạt, chỉ đăng nhập được sau gia hạn');
+    } finally {
+      try { if (qaApp) await closeApp(qaApp); } finally { fs.unlinkSync(policy); }
+    }
+  }
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('LICENSING ELECTRON OK');

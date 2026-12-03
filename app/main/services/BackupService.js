@@ -17,6 +17,41 @@ const crypto = require('node:crypto');
 const AdmZip = require('adm-zip');
 const { AppError } = require('../../shared/errors');
 const os = require('node:os');
+const { SCHEMA, decodeRows, relOf } = require('../repo/JsonStore');
+const { beginRestore, finishRestore, recoverRestore, reopenDuringRestore } = require('../repo/RestoreJournal');
+const { STORAGE_USER_VERSION } = require('../repo/SqliteStore');
+const { normalizeMst } = require('../licensing/company');
+const { PRODUCT } = require('../licensing/product');
+const { addManifest, verifyManifest, safeName } = require('./backupManifest');
+
+function identity(manifest, taxCode) {
+  const fullMst = normalizeMst(taxCode);
+  return { fullMst, companyId: fullMst ? `mst:${fullMst}` : null,
+    databaseId: manifest.databaseId || `legacy:${manifest.installId}`, schemaVersion: manifest.schemaVersion, installId: manifest.installId };
+}
+
+function verifyStoreManifest(manifest) {
+  if (manifest?.app !== 'DGVC' || !manifest.installId || !manifest.unitCode || manifest.schemaVersion !== SCHEMA.schemaVersion) {
+    throw new AppError('INTEGRITY_ERROR', 'Bản sao lưu khác sản phẩm hoặc phiên bản lược đồ chưa được hỗ trợ.');
+  }
+}
+
+function tablePath(rel) {
+  const name = rel.replace(/\\/g, '/');
+  if (!name.startsWith('tables/') || !safeName(name)) throw new AppError('INTEGRITY_ERROR', 'Đường dẫn dữ liệu trong manifest không hợp lệ.');
+  return name;
+}
+
+function stageJson(zip, manifest, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, 'manifest.json'), zip.readFile('manifest.json'));
+  for (const rel of Object.keys(manifest.files)) {
+    const name = tablePath(rel);
+    const file = path.join(dest, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, zip.readFile(name));
+  }
+}
 
 const KINDS = ['daily', 'monthly', 'manual', 'safety'];
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -112,6 +147,8 @@ class BackupService {
     const sidecarFiles = addSidecar(zip, root, true); // dữ liệu Thuê vận chuyển nằm ngoài kho (xem SIDECAR)
     const info = { app: 'DGVC', kind, note, createdAt: this.now().toISOString(), createdBy: user.username, installId: m.installId, unitCode: m.unitCode, dataVersion: m.dataVersion, sidecarFiles, ...extra };
     zip.addFile('backup-info.json', Buffer.from(JSON.stringify(info, null, 1)));
+    addManifest(zip, identity({ ...m, databaseId: this.store.databaseId, schemaVersion: this.store.schemaVersion },
+      this.store.get('DON_VI', m.unitCode)?.tax_code), info.createdAt, this.store.storageKind);
     const createdAt = new Date(info.createdAt);
     const name = `DGVC_${m.unitCode}_${stamp(createdAt)}-${String(createdAt.getMilliseconds()).padStart(3, '0')}_${kind}${note ? `_${note.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}` : ''}_${crypto.randomUUID()}.zip`;
     const file = path.join(this._dir(kind), name);
@@ -146,11 +183,22 @@ class BackupService {
    * daily + safety: giữ tối đa BACKUP_MIRROR_KEEP bản mỗi loại (mặc định 60; 0 = không xóa); monthly: giữ BACKUP_MONTHLY_KEEP như trên máy; manual: không tự xóa.
    * Rà soát 1.8.2: trước đây đếm chung mọi loại → bản tháng và bản thủ công ở USB/Drive bị xóa sau ~2 tháng.
    */
+  _managedBackup(dir, name) {
+    if (!name.endsWith('.zip')) return false;
+    try {
+      const zip = new AdmZip(path.join(dir, name));
+      const meta = JSON.parse(zip.readAsText('backup-manifest-v2.json'));
+      const mst = normalizeMst(this.store.get('DON_VI', this.store.unitCode)?.tax_code);
+      return meta.version === 2 && meta.productId === PRODUCT
+        && meta.databaseId === this.store.databaseId && meta.fullMst === mst;
+    } catch { return false; }
+  }
+
   _rotateMirror(dir) {
     const keep = Number(this._cfg('BACKUP_MIRROR_KEEP', 60)); if (!(keep > 0)) return;
     const limit = { daily: keep, safety: keep, monthly: Number(this._cfg('BACKUP_MONTHLY_KEEP', 24)) || 24 };
     const kindOf = (f) => (/_(daily|monthly|manual|safety)(?:_|\.zip$)/.exec(f) || [])[1] || '';
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.zip')).sort();
+    const files = fs.readdirSync(dir).filter((f) => this._managedBackup(dir, f)).sort();
     for (const [kind, n] of Object.entries(limit)) {
       const mine = files.filter((f) => kindOf(f) === kind);
       for (const f of mine.slice(0, Math.max(0, mine.length - n))) { try { fs.rmSync(path.join(dir, f)); } catch { /* bỏ qua */ } }
@@ -160,7 +208,8 @@ class BackupService {
   _rotate() {
     const keep = { daily: Number(this._cfg('BACKUP_DAILY_KEEP', 30)), monthly: Number(this._cfg('BACKUP_MONTHLY_KEEP', 24)), safety: 10 };
     for (const [kind, n] of Object.entries(keep)) {
-      const files = fs.readdirSync(this._dir(kind)).filter((f) => f.endsWith('.zip')).sort();
+      const dir = this._dir(kind);
+      const files = fs.readdirSync(dir).filter((f) => this._managedBackup(dir, f)).sort();
       for (const f of files.slice(0, Math.max(0, files.length - n))) fs.rmSync(path.join(this._dir(kind), f));
     }
   }
@@ -170,6 +219,7 @@ class BackupService {
    * Gọi dồn dập (không chờ) dùng chung MỘT lượt chạy; ngày đã kiểm xong thì không quét thư mục nữa.
    */
   autoDaily() {
+    if (this.restoring) return Promise.resolve([]);
     const today = localDate(this.now()).replace(/-/g, '');
     if (this._autoRunning) return this._autoRunning;
     if (this._autoCheckedDay === today) return Promise.resolve([]);
@@ -209,7 +259,7 @@ class BackupService {
     if (!m || m.app !== 'DGVC' || !m.files) throw new AppError('INTEGRITY_ERROR', 'Không phải manifest.json của thư mục dữ liệu DGVC');
     const zip = new AdmZip(); zip.addFile('manifest.json', fs.readFileSync(mp));
     for (const rel of Object.keys(m.files)) {
-      const p = path.join(dir, rel); if (!fs.existsSync(p)) throw new AppError('INTEGRITY_ERROR', `Thư mục dữ liệu thiếu tệp ${rel} — chép đủ thư mục (manifest.json + tables) rồi chọn lại`, { problems: [`${rel}: thiếu`] });
+      const p = path.join(dir, tablePath(rel)); if (!fs.existsSync(p)) throw new AppError('INTEGRITY_ERROR', `Thư mục dữ liệu thiếu tệp ${rel} — chép đủ thư mục (manifest.json + tables) rồi chọn lại`, { problems: [`${rel}: thiếu`] });
       zip.addFile(rel.replace(/\\/g, '/'), fs.readFileSync(p));
     }
     addSidecar(zip, dir, false); // có thư mục subcontract/ cạnh manifest.json thì mang theo (không có thì không đụng dữ liệu hiện có)
@@ -227,28 +277,45 @@ class BackupService {
       try { zip = new AdmZip(file); } catch (e) { throw new AppError('INTEGRITY_ERROR', `File sao lưu hỏng: ${e.message}`); }
     }
     const dbBuf = zip.readFile('dgvc.db');
-    if (dbBuf) { const r = this._verifySqlite(zip, dbBuf); r.sidecar = checkSidecar(zip); return r; }
+    if (dbBuf) {
+      const r = this._verifySqlite(zip, dbBuf);
+      r.sidecar = checkSidecar(zip);
+      verifyManifest(zip, r.identity, 'sqlite');
+      return r;
+    }
     const mBuf = zip.readFile('manifest.json'); if (!mBuf) throw new AppError('INTEGRITY_ERROR', 'File sao lưu không có manifest.json');
-    const m = JSON.parse(mBuf); const bad = [];
-    for (const [rel, meta] of Object.entries(m.files)) { const b = zip.readFile(rel.replace(/\\/g, '/')); if (!b) bad.push(`${rel}: thiếu`); else if (sha(b) !== meta.sha256) bad.push(`${rel}: sai SHA-256`); }
+    const m = JSON.parse(mBuf); verifyStoreManifest(m); const bad = [];
+    for (const [rel, meta] of Object.entries(m.files)) { const b = zip.readFile(tablePath(rel)); if (!b) bad.push(`${rel}: thiếu`); else if (sha(b) !== meta.sha256) bad.push(`${rel}: sai SHA-256`); }
     if (bad.length) throw new AppError('INTEGRITY_ERROR', `File sao lưu không toàn vẹn: ${bad.join('; ')}`, { problems: bad });
-    return { manifest: m, zip, storageFormat: 'json', sidecar: checkSidecar(zip) };
+    const unitsPath = relOf('DON_VI', null);
+    const units = m.files?.[unitsPath] && JSON.parse(zip.readAsText(unitsPath) || 'null');
+    const owner = units?.table === 'DON_VI' && decodeRows(units).find((unit) => unit.unit_code === m.unitCode);
+    if (!owner) throw new AppError('INTEGRITY_ERROR', 'Không xác định được đơn vị chủ của bản sao lưu.');
+    const sourceIdentity = identity(m, owner.tax_code);
+    const sidecar = checkSidecar(zip);
+    verifyManifest(zip, sourceIdentity, 'json');
+    return { manifest: m, zip, identity: sourceIdentity, storageFormat: 'json', sidecar };
   }
 
   _verifySqlite(zip, dbBuf) {
     let info = {}; try { info = JSON.parse(zip.readAsText('backup-info.json') || '{}'); } catch { /* thiếu info */ }
     if (info.dbSha256 && sha(dbBuf) !== info.dbSha256) throw new AppError('INTEGRITY_ERROR', 'File sao lưu không toàn vẹn: dgvc.db sai SHA-256', { problems: ['dgvc.db: sai SHA-256'] });
-    const tmp = path.join(os.tmpdir(), `dgvc-verify-${process.pid}-${Date.now()}.sqlite`); fs.writeFileSync(tmp, dbBuf);
+    const tmp = path.join(os.tmpdir(), `dgvc-verify-${crypto.randomUUID()}.sqlite`); fs.writeFileSync(tmp, dbBuf);
     try {
       const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(tmp, { readOnly: true });
       try {
         const ic = db.prepare('PRAGMA integrity_check').get().integrity_check;
         if (ic !== 'ok') throw new AppError('INTEGRITY_ERROR', 'File sao lưu không toàn vẹn: integrity_check không ok', { problems: [ic] });
         const row = db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest'); if (!row) throw new AppError('INTEGRITY_ERROR', 'File sao lưu không có manifest trong dgvc.db');
-        const man = JSON.parse(row.value); const bad = [];
-        for (const [t, n] of Object.entries(info.rows || {})) { const c = db.prepare(`SELECT COUNT(*) AS c FROM "${t}"`).get().c; if (c !== n) bad.push(`${t}: ${c} dòng ≠ ${n}`); }
+        const man = JSON.parse(row.value); verifyStoreManifest(man);
+        if (db.prepare('PRAGMA user_version').get().user_version > STORAGE_USER_VERSION) throw new AppError('INTEGRITY_ERROR', 'Bản sao lưu dùng cấu trúc SQLite mới hơn.');
+        const owner = db.prepare('SELECT tax_code FROM DON_VI WHERE unit_code=?').get(man.unitCode);
+        if (!owner) throw new AppError('INTEGRITY_ERROR', 'Không xác định được đơn vị chủ của bản sao lưu.');
+        const bad = [];
+        for (const [t, n] of Object.entries(info.rows || {})) { if (!Object.hasOwn(SCHEMA.tables, t)) throw new AppError('INTEGRITY_ERROR', 'Danh mục bảng trong bản sao lưu không hợp lệ.');
+          const c = db.prepare(`SELECT COUNT(*) AS c FROM "${t}"`).get().c; if (c !== n) bad.push(`${t}: ${c} dòng ≠ ${n}`); }
         if (bad.length) throw new AppError('INTEGRITY_ERROR', `File sao lưu không toàn vẹn: ${bad.join('; ')}`, { problems: bad });
-        return { manifest: { installId: man.installId, unitCode: man.unitCode, dataVersion: man.dataVersion, schemaVersion: man.schemaVersion }, zip, storageFormat: 'sqlite' };
+        return { manifest: { installId: man.installId, unitCode: man.unitCode, dataVersion: man.dataVersion, schemaVersion: man.schemaVersion }, zip, identity: identity(man, owner.tax_code), storageFormat: 'sqlite' };
       } finally { db.close(); }
     } finally { for (const sfx of ['', '-wal', '-shm']) { try { fs.rmSync(tmp + sfx, { force: true }); } catch { /* không có */ } } }
   }
@@ -262,13 +329,14 @@ class BackupService {
    */
   /** Xem trước một file sao lưu (zip / manifest.json) TRƯỚC khi khôi phục: không đổi gì. */
   inspect({ file }) {
-    const { manifest, storageFormat, zip, sidecar } = this.verify(file);
+    const { manifest, storageFormat, zip, sidecar, identity: source } = this.verify(file);
     let info = {}; try { info = JSON.parse(zip.readAsText('backup-info.json') || '{}'); } catch { /* thiếu info */ }
-    const sameInstall = manifest.installId === this.store.installId; const sameUnit = manifest.unitCode === this.store.unitCode;
+    const sameInstall = manifest.installId === this.store.installId && source.databaseId === this.store.databaseId; const sameUnit = manifest.unitCode === this.store.unitCode;
     const kindHere = this.store.storageKind;
     const problem = !sameUnit ? `Sao lưu của đơn vị ${manifest.unitCode}, bản cài này là ${this.store.unitCode} — không khôi phục được`
-      : kindHere === 'json' && storageFormat === 'sqlite' ? 'Bản sao lưu này là của kho SQLite — không khôi phục vào kho JSON (xuất ngược SQLite → JSON trước)' : '';
+      : kindHere === 'json' && storageFormat === 'sqlite' ? 'Bản sao lưu này là của kho SQLite — không khôi phục vào kho JSON (xuất ngược SQLite → JSON trước)' : this._ownershipProblem(source);
     return { file, storageFormat, unitCode: manifest.unitCode, installId: manifest.installId, dataVersion: manifest.dataVersion, createdAt: info.createdAt || '', kind: info.kind || '', note: info.note || '',
+      manifestVersion: zip.getEntry('backup-manifest-v2.json') ? 2 : 1,
       sameInstall, sameUnit, canRestore: !problem, problem, needsOtherInstallConfirm: sameUnit && !sameInstall,
       subcontractFiles: sidecar ? sidecar.counts[SUB] : null, archiveFiles: sidecar ? sidecar.counts[ARC] : null,
       subcontractNote: sidecar ? `Dữ liệu Thuê vận chuyển: ${sidecar.counts[SUB]} tệp; năm lưu trữ: ${sidecar.counts[ARC]} tệp (sẽ thay các thư mục hiện có)` : 'Bản sao lưu này chưa có dữ liệu Thuê vận chuyển và năm lưu trữ (tạo trước 1.9.5): giữ nguyên các dữ liệu đó đang có' };
@@ -299,37 +367,52 @@ class BackupService {
     return { ok: true, dest, files: info.files, dataVersion: m.dataVersion, rows: info.rows };
   }
 
-  async restore({ file, reason = '', user, allowOtherInstall = false }) {
+  _ownershipProblem(source) {
+    const current = normalizeMst(this.store.get('DON_VI', this.store.unitCode)?.tax_code);
+    if (current && !source.fullMst && source.databaseId !== this.store.databaseId) return 'Không xác minh được mã số thuế chủ bản sao lưu từ kho khác.';
+    return current && source.fullMst && current !== source.fullMst ? 'Mã số thuế chủ bản sao lưu khác mã số thuế của kho đang mở.' : '';
+  }
+
+  async restore(params) {
+    if (this.restoring) throw new AppError('VALIDATION_FAILED', 'Đang khôi phục bản sao lưu.');
+    this.restoring = true;
+    try { return await this._restore(params); } finally { this.restoring = false; }
+  }
+
+  async _restore({ file, reason = '', user, allowOtherInstall = false }) {
     if (!reason) throw new AppError('VALIDATION_FAILED', 'Khôi phục phải nhập lý do');
-    const { manifest, zip, storageFormat, sidecar } = this.verify(file);
+    const { manifest, zip, storageFormat, sidecar, identity: source } = this.verify(file);
     if (manifest.unitCode !== this.store.unitCode) throw new AppError('VALIDATION_FAILED', `Bản sao lưu của đơn vị ${manifest.unitCode} — không khôi phục vào bản cài đơn vị ${this.store.unitCode}`);
-    if (manifest.installId !== this.store.installId && !allowOtherInstall) {
+    const ownerProblem = this._ownershipProblem(source);
+    if (ownerProblem) throw new AppError('VALIDATION_FAILED', ownerProblem);
+    const databaseId = this.store.databaseId;
+    if ((manifest.installId !== this.store.installId || source.databaseId !== databaseId) && !allowOtherInstall) {
       throw new AppError('VALIDATION_FAILED', `Bản sao lưu của một bản cài khác cùng đơn vị (${manifest.unitCode} · ${manifest.installId}) — cần xác nhận khôi phục từ máy khác (thay toàn bộ dữ liệu và mã bản cài)`, { code: 'E_OTHER_INSTALL', installId: manifest.installId });
     }
     const kind = this.store.storageKind;
     if (kind === 'json' && storageFormat === 'sqlite') throw new AppError('VALIDATION_FAILED', 'Bản sao lưu này là của kho SQLite — không khôi phục được vào kho JSON (dùng công cụ xuất ngược SQLite → JSON trước)');
+    if (this._autoRunning) await this._autoRunning;
     const safety = await this.backup({ kind: 'safety', note: 'truoc-khoi-phuc', user }); // đã gồm cả subcontract/ hiện có → khôi phục nhầm vẫn quay lại được
     const root = this.store.root;
     // Dữ liệu ngoài kho (Thuê vận chuyển, năm lưu trữ): dựng sẵn bản mới ở thư mục tạm TRƯỚC khi đụng kho; đổi chỗ trong CÙNG khối thử-và-trả-lại với kho chính
     // (khôi phục nửa vời = bảng ở thời điểm này, đợt nạp / năm lưu trữ ở thời điểm khác; với kho SQLite bảng "đã xử lý yêu cầu" và danh sách năm lưu trữ nằm trong DB nên phải cùng thời điểm).
     const sideDirs = sidecar ? sidecar.dirs : []; const rmq = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* không có */ } };
-    const moved = [];
     for (const dir of sideDirs) {
       const stage = path.join(root, `${dir}.restoring`); rmq(stage); fs.mkdirSync(stage, { recursive: true });
       for (const name of sidecar.names.filter((n) => dirOfName(n) === dir)) { const to = path.join(stage, name.slice(dir.length + 1)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, zip.readFile(name)); }
     }
-    const swapSub = () => { for (const dir of sideDirs) { const cur = path.join(root, dir); const bak = path.join(root, `${dir}.before-restore`); rmq(bak); if (fs.existsSync(cur)) fs.renameSync(cur, bak); moved.push(dir); fs.renameSync(path.join(root, `${dir}.restoring`), cur); } };
-    const undoSub = () => { for (const dir of sideDirs) { if (moved.includes(dir)) { const cur = path.join(root, dir); const bak = path.join(root, `${dir}.before-restore`); rmq(cur); try { if (fs.existsSync(bak)) fs.renameSync(bak, cur); } catch { /* cố hết sức */ } } rmq(path.join(root, `${dir}.restoring`)); } };
+    const swapSub = () => { for (const dir of sideDirs) { const cur = path.join(root, dir); const bak = path.join(root, `${dir}.before-restore`); rmq(bak); if (fs.existsSync(cur)) fs.renameSync(cur, bak); fs.renameSync(path.join(root, `${dir}.restoring`), cur); } };
     const doneSub = () => { for (const dir of sideDirs) { rmq(path.join(root, `${dir}.before-restore`)); rmq(path.join(root, `${dir}.restoring`)); } };
+    await this.store.queue;
+    beginRestore(root, this.store, sideDirs);
     // Khôi phục dữ liệu tại chỗ vẫn giữ lựa chọn đăng nhập và thông tin xác thực hiện tại.
     const loginSettings = this.store.loginSettings;
     const users = this.store.all('USERS');
     const auditRestore = (store) => store.transaction((tx) => {
-      if (loginSettings || store.loginSettings) {
-        tx.setManifest('loginSettings', loginSettings);
-        tx.removeMany('USERS', new Set(tx.all('USERS').map((u) => u.username)));
-        tx.restoreRows('USERS', users);
-      }
+      tx.setManifest('databaseId', databaseId);
+      tx.setManifest('loginSettings', loginSettings);
+      tx.removeMany('USERS', new Set(tx.all('USERS').map((u) => u.username)));
+      tx.restoreRows('USERS', users);
       tx.audit('RESTORE', 'DATA', path.basename(file), { dataVersionBefore: safety && safety.sha256 },
         { file: path.basename(file), dataVersion: manifest.dataVersion, storageFormat, safety: path.basename(safety.file) }, { reason });
     }, { user: user.username });
@@ -340,63 +423,67 @@ class BackupService {
       const tmp = path.join(root, `restore-${Date.now()}`); const tablesNew = path.join(tmp, 'tables'); const tables = path.join(root, 'tables');
       const tablesBak = path.join(root, 'tables.before-restore'); const manifest0 = path.join(root, 'manifest.json'); const manBak = path.join(root, 'manifest.json.before-restore');
       const journal = path.join(root, 'journal'); const journalBak = path.join(root, 'journal.before-restore');
-      let movedOld = false; let movedJournal = false; const rmQuiet = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* không có */ } };
+      const rmQuiet = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* không có */ } };
       try {
-        fs.mkdirSync(tmp, { recursive: true }); zip.extractAllTo(tmp, true);
+        stageJson(zip, manifest, tmp);
         const mNew = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8')); const bad = [];
         for (const [rel, meta] of Object.entries(mNew.files)) { const p = path.join(tmp, rel); if (!fs.existsSync(p)) bad.push(`${rel}: thiếu`); else if (sha(fs.readFileSync(p)) !== meta.sha256) bad.push(`${rel}: sai SHA-256`); }
         if (bad.length) throw new AppError('INTEGRITY_ERROR', `Giải nén sai: ${bad.join('; ')}`, { problems: bad });
         rmQuiet(tablesBak); rmQuiet(manBak);
         fs.copyFileSync(manifest0, manBak);
-        fs.renameSync(tables, tablesBak); movedOld = true;
+        fs.renameSync(tables, tablesBak);
         // Nhật ký của kho khôi phục phải đi cùng bảng của kho đó khi audit thất bại.
         if (fs.existsSync(journal)) {
           fs.renameSync(journal, journalBak);
-          movedJournal = true;
         }
         fs.renameSync(tablesNew, tables); fs.copyFileSync(path.join(tmp, 'manifest.json'), manifest0);
         swapSub();
-        store = this.reopen(root); // lỗi ở đây → khối catch trả bản cũ
+        store = reopenDuringRestore(root, this.reopen); // lỗi ở đây → khối catch trả bản cũ
         await auditRestore(store);
+        finishRestore(root);
         rmQuiet(tablesBak); rmQuiet(manBak); rmQuiet(journalBak); rmQuiet(tmp); doneSub();
       } catch (e) {
-        if (store) {
-          store.close();
-          rmQuiet(journal);
-          rmQuiet(`${manifest0}.new`);
+        if (store) store.close();
+        try {
+          recoverRestore(root, kind, { ownRestore: true });
+          this.store = this.reopen(root);
+          rmQuiet(tablesBak); rmQuiet(manBak); rmQuiet(journalBak); rmQuiet(tmp); doneSub();
+        } catch (rollbackError) {
+          throw new AppError('INTEGRITY_ERROR', `Không phục hồi được kho trước khi khôi phục: ${rollbackError.message}`);
         }
-        if (movedJournal) fs.renameSync(journalBak, journal);
-        undoSub();
-        if (movedOld) { rmQuiet(tables); try { fs.renameSync(tablesBak, tables); if (fs.existsSync(manBak)) fs.copyFileSync(manBak, manifest0); } catch { /* cố hết sức; bước dưới vẫn mở lại */ } }
-        rmQuiet(tmp); rmQuiet(manBak);
-        try { this.store = this.reopen(root); } catch { /* không mở lại được — ném lỗi gốc */ }
         throw e;
       }
     } else {
       // rà soát 1.8.2: MỌI lỗi sau close() (ghi tệp tạm, chuyển JSON → SQLite, đổi tên, mở lại) → trả bản cũ và LUÔN mở lại kho
       const cur = path.join(root, 'dgvc.sqlite'); const next = path.join(root, 'dgvc.sqlite.restoring'); const old = path.join(root, 'dgvc.sqlite.before-restore');
       const clean = (p) => { for (const sfx of ['', '-wal', '-shm']) { try { fs.rmSync(p + sfx, { force: true }); } catch { /* không có */ } } };
-      let swapped = false; let tmp = '';
+      let tmp = '';
       try {
         clean(next);
         if (storageFormat === 'sqlite') fs.writeFileSync(next, zip.readFile('dgvc.db'));
         else {
           const { migrateJsonToSqlite } = require('../repo/migrate/migrate');
-          tmp = path.join(root, `restore-${Date.now()}`); fs.mkdirSync(tmp, { recursive: true }); zip.extractAllTo(tmp, true);
+          tmp = path.join(root, `restore-${Date.now()}`); stageJson(zip, manifest, tmp);
           await migrateJsonToSqlite({ root: tmp, backup: false, user: user.username }); fs.renameSync(path.join(tmp, 'dgvc.sqlite'), next);
           fs.rmSync(tmp, { recursive: true, force: true }); tmp = '';
         }
-        clean(old); fs.renameSync(cur, old); swapped = true; clean(cur); fs.renameSync(next, cur);
+        clean(old); fs.renameSync(cur, old); clean(cur); fs.renameSync(next, cur);
         swapSub();
-        store = this.reopen(root);
+        store = reopenDuringRestore(root, this.reopen);
         await auditRestore(store);
+        finishRestore(root);
         clean(old); doneSub();
       } catch (e) {
         if (store) store.close();
         if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* bỏ */ } }
-        clean(next); undoSub();
-        if (swapped && fs.existsSync(old)) { clean(cur); try { fs.renameSync(old, cur); } catch { /* cố hết sức */ } }
-        try { this.store = this.reopen(root); } catch { /* không mở lại được — ném lỗi gốc */ }
+        clean(next);
+        try {
+          recoverRestore(root, kind, { ownRestore: true });
+          this.store = this.reopen(root);
+          clean(old); doneSub();
+        } catch (rollbackError) {
+          throw new AppError('INTEGRITY_ERROR', `Không phục hồi được kho trước khi khôi phục: ${rollbackError.message}`);
+        }
         throw e;
       }
     }

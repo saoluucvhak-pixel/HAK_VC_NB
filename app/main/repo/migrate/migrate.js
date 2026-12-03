@@ -151,7 +151,7 @@ async function exportSqliteToJson({ root, dest, now = () => new Date() } = {}) {
   const src = new SqliteStore(root).open();
   try {
     const m = src.manifest;
-    JsonStore.create(dest, { installCode: m.installCode, unitCode: m.unitCode, installId: m.installId, appVersion: m.appVersion });
+    JsonStore.create(dest, { installCode: m.installCode, unitCode: m.unitCode, installId: m.installId, databaseId: src.databaseId, appVersion: m.appVersion });
     const out = new JsonStore(dest).open();
     try {
       await out.transaction((tx) => {

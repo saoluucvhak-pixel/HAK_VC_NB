@@ -1,4 +1,5 @@
 'use strict';
+const { fromMainFrame } = require('./lifecycle');
 /**
  * Khôi phục mật khẩu quản trị BẰNG GIẤY PHÉP HAK (cùng bộ xác minh HAK v4 của cổng cấp phép):
  *   begin → yêu cầu HAK4. mới (nonce + X25519 mới, thay yêu cầu chờ cũ) → confirm (HAKA4) → verifyFile (.haksetup, đúng mã app + máy + yêu cầu chờ + còn hạn)
@@ -13,10 +14,11 @@ const { MAX_FILE_BYTES, LicenseError } = require('../licensing/protocol');
 
 const TICKET_MS = 10 * 60 * 1000;
 
-function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, machine, now = () => Date.now(), log = () => {}, parseConfig = parseCompany, checkCompany = () => null }) {
+function createRecovery({ ipcMain, dialog, clipboard, getWindow, tasks, issuerKey, machine, now = () => Date.now(), log = () => {}, parseConfig = parseCompany, checkCompany = () => null }) {
   const mgr = new LicenseManager({ parseConfig, issuerKey, store: { load: () => null, save() { throw new Error('khôi phục mật khẩu không được ghi giấy phép'); } }, machine, now });
   let request = null; let ticket = null;
-  const fromApp = (e) => { const w = getWindow(); return !!(w && !w.isDestroyed() && e.sender === w.webContents); };
+  let committing = false;
+  const fromApp = (e) => fromMainFrame(e, getWindow());
   const fail = (err) => ({ ok: false, message: err.message });
 
   const handlers = {
@@ -26,7 +28,7 @@ function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, mach
     'recovery:verifyFile': async (e) => {
       if (!fromApp(e)) return fail(new Error('Không hợp lệ.'));
       const pick = await dialog.showOpenDialog(getWindow(), { title: 'Chọn file .haksetup do HAK cấp', properties: ['openFile'], filters: [{ name: 'Cài đặt HAK (*.haksetup)', extensions: ['haksetup'] }] });
-      if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+      if (!fromApp(e) || pick.canceled || !pick.filePaths[0]) return { ok: false };
       try {
         const size = fs.statSync(pick.filePaths[0]).size;
         if (size <= 0 || size > MAX_FILE_BYTES) return { ok: false, message: 'File .haksetup có độ dài không hợp lệ.' };
@@ -38,16 +40,28 @@ function createRecovery({ ipcMain, dialog, clipboard, getWindow, issuerKey, mach
       } catch (err) { log('recovery-verify', err.message); return fail(err); }
     }
   };
-  for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, fn);
+  for (const [ch, fn] of Object.entries(handlers)) {
+    ipcMain.handle(ch, (event, ...args) => {
+      if (committing) return { ok: false, message: 'Đang đặt lại mật khẩu.' };
+      if (tasks?.draining) return { ok: false, message: 'Đang đóng phiên làm việc.' };
+      const run = () => fn(event, ...args);
+      return tasks ? tasks.track(ch, run) : run();
+    });
+  }
 
-  const valid = (value) => !!(ticket && typeof value === 'string' && value.length === ticket.value.length && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(ticket.value)) && now() < ticket.expires);
+  const valid = (value) => !!(ticket && typeof value === 'string' && /^[0-9a-f]{48}$/.test(value) && crypto.timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(ticket.value, 'hex')) && now() < ticket.expires);
   const deny = () => { const { AppError } = require('../../shared/errors'); throw new AppError('FORBIDDEN', 'Chưa xác minh giấy phép HAK hoặc phiên khôi phục đã hết hạn. Hãy bấm "Quên mật khẩu quản trị" để tạo yêu cầu mới.'); };
 
   return {
-    /** Router kiểm TRƯỚC khi đặt mật khẩu (mật khẩu yếu thì người dùng nhập lại, không mất ticket). */
-    peekTicket(value) { if (!valid(value)) deny(); return { company: ticket.company }; },
-    /** Router gọi SAU khi đặt mật khẩu thành công: ticket chỉ dùng một lần. */
-    consumeTicket(value) { const ok = valid(value); ticket = null; if (!ok) deny(); }
+    async withTicket(value, run) {
+      if (committing || !valid(value)) deny();
+      committing = true;
+      try {
+        return await run({ company: ticket.company }, () => { ticket = null; });
+      } finally {
+        committing = false;
+      }
+    }
   };
 }
 
