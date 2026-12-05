@@ -18,7 +18,7 @@ const AdmZip = require('adm-zip');
 const { AppError } = require('../../shared/errors');
 const os = require('node:os');
 const { SCHEMA, decodeRows, relOf } = require('../repo/JsonStore');
-const { beginRestore, finishRestore, recoverRestore, reopenDuringRestore } = require('../repo/RestoreJournal');
+const { beginRestore, finishRestore, recoverRestore, reopenDuringRestore, markRestorePhase, cleanRestoreArtifacts } = require('../repo/RestoreJournal');
 const { STORAGE_USER_VERSION } = require('../repo/SqliteStore');
 const { normalizeMst } = require('../licensing/company');
 const { PRODUCT } = require('../licensing/product');
@@ -379,7 +379,7 @@ class BackupService {
     try { return await this._restore(params); } finally { this.restoring = false; }
   }
 
-  async _restore({ file, reason = '', user, allowOtherInstall = false }) {
+  async _restore({ file, reason = '', user, allowOtherInstall = false, fault } = {}) {
     if (!reason) throw new AppError('VALIDATION_FAILED', 'Khôi phục phải nhập lý do');
     const { manifest, zip, storageFormat, sidecar, identity: source } = this.verify(file);
     if (manifest.unitCode !== this.store.unitCode) throw new AppError('VALIDATION_FAILED', `Bản sao lưu của đơn vị ${manifest.unitCode} — không khôi phục vào bản cài đơn vị ${this.store.unitCode}`);
@@ -396,7 +396,7 @@ class BackupService {
     const root = this.store.root;
     // Dữ liệu ngoài kho (Thuê vận chuyển, năm lưu trữ): dựng sẵn bản mới ở thư mục tạm TRƯỚC khi đụng kho; đổi chỗ trong CÙNG khối thử-và-trả-lại với kho chính
     // (khôi phục nửa vời = bảng ở thời điểm này, đợt nạp / năm lưu trữ ở thời điểm khác; với kho SQLite bảng "đã xử lý yêu cầu" và danh sách năm lưu trữ nằm trong DB nên phải cùng thời điểm).
-    const sideDirs = sidecar ? sidecar.dirs : []; const rmq = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* không có */ } };
+    const sideDirs = sidecar ? sidecar.dirs : []; const rmq = (p) => { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* không có */ } };
     for (const dir of sideDirs) {
       const stage = path.join(root, `${dir}.restoring`); rmq(stage); fs.mkdirSync(stage, { recursive: true });
       for (const name of sidecar.names.filter((n) => dirOfName(n) === dir)) { const to = path.join(stage, name.slice(dir.length + 1)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, zip.readFile(name)); }
@@ -404,7 +404,7 @@ class BackupService {
     const swapSub = () => { for (const dir of sideDirs) { const cur = path.join(root, dir); const bak = path.join(root, `${dir}.before-restore`); rmq(bak); if (fs.existsSync(cur)) fs.renameSync(cur, bak); fs.renameSync(path.join(root, `${dir}.restoring`), cur); } };
     const doneSub = () => { for (const dir of sideDirs) { rmq(path.join(root, `${dir}.before-restore`)); rmq(path.join(root, `${dir}.restoring`)); } };
     await this.store.queue;
-    beginRestore(root, this.store, sideDirs);
+    beginRestore(root, this.store, sideDirs, { fault });
     // Khôi phục dữ liệu tại chỗ vẫn giữ lựa chọn đăng nhập và thông tin xác thực hiện tại.
     const loginSettings = this.store.loginSettings;
     const users = this.store.all('USERS');
@@ -423,13 +423,13 @@ class BackupService {
       const tmp = path.join(root, `restore-${Date.now()}`); const tablesNew = path.join(tmp, 'tables'); const tables = path.join(root, 'tables');
       const tablesBak = path.join(root, 'tables.before-restore'); const manifest0 = path.join(root, 'manifest.json'); const manBak = path.join(root, 'manifest.json.before-restore');
       const journal = path.join(root, 'journal'); const journalBak = path.join(root, 'journal.before-restore');
-      const rmQuiet = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* không có */ } };
       try {
         stageJson(zip, manifest, tmp);
         const mNew = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8')); const bad = [];
         for (const [rel, meta] of Object.entries(mNew.files)) { const p = path.join(tmp, rel); if (!fs.existsSync(p)) bad.push(`${rel}: thiếu`); else if (sha(fs.readFileSync(p)) !== meta.sha256) bad.push(`${rel}: sai SHA-256`); }
         if (bad.length) throw new AppError('INTEGRITY_ERROR', `Giải nén sai: ${bad.join('; ')}`, { problems: bad });
-        rmQuiet(tablesBak); rmQuiet(manBak);
+        if (fault) fault('before_swap_store');
+        rmq(tablesBak); rmq(manBak);
         fs.copyFileSync(manifest0, manBak);
         fs.renameSync(tables, tablesBak);
         // Nhật ký của kho khôi phục phải đi cùng bảng của kho đó khi audit thất bại.
@@ -437,17 +437,23 @@ class BackupService {
           fs.renameSync(journal, journalBak);
         }
         fs.renameSync(tablesNew, tables); fs.copyFileSync(path.join(tmp, 'manifest.json'), manifest0);
+        if (fault) fault('after_swap_store');
         swapSub();
+        if (fault) fault('after_swap_sidecars');
+        markRestorePhase(root, 'REOPENED');
         store = reopenDuringRestore(root, this.reopen); // lỗi ở đây → khối catch trả bản cũ
+        if (fault) fault('after_reopen_before_audit');
+        markRestorePhase(root, 'COMMITTING');
         await auditRestore(store);
+        if (fault) fault('after_audit_before_finish');
         finishRestore(root);
-        rmQuiet(tablesBak); rmQuiet(manBak); rmQuiet(journalBak); rmQuiet(tmp); doneSub();
+        cleanRestoreArtifacts(root);
       } catch (e) {
         if (store) store.close();
         try {
           recoverRestore(root, kind, { ownRestore: true });
           this.store = this.reopen(root);
-          rmQuiet(tablesBak); rmQuiet(manBak); rmQuiet(journalBak); rmQuiet(tmp); doneSub();
+          cleanRestoreArtifacts(root);
         } catch (rollbackError) {
           throw new AppError('INTEGRITY_ERROR', `Không phục hồi được kho trước khi khôi phục: ${rollbackError.message}`);
         }
@@ -456,7 +462,7 @@ class BackupService {
     } else {
       // rà soát 1.8.2: MỌI lỗi sau close() (ghi tệp tạm, chuyển JSON → SQLite, đổi tên, mở lại) → trả bản cũ và LUÔN mở lại kho
       const cur = path.join(root, 'dgvc.sqlite'); const next = path.join(root, 'dgvc.sqlite.restoring'); const old = path.join(root, 'dgvc.sqlite.before-restore');
-      const clean = (p) => { for (const sfx of ['', '-wal', '-shm']) { try { fs.rmSync(p + sfx, { force: true }); } catch { /* không có */ } } };
+      const clean = (p) => { for (const sfx of ['', '-wal', '-shm']) { try { fs.rmSync(p + sfx, { force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* không có */ } } };
       let tmp = '';
       try {
         clean(next);
@@ -465,22 +471,29 @@ class BackupService {
           const { migrateJsonToSqlite } = require('../repo/migrate/migrate');
           tmp = path.join(root, `restore-${Date.now()}`); stageJson(zip, manifest, tmp);
           await migrateJsonToSqlite({ root: tmp, backup: false, user: user.username }); fs.renameSync(path.join(tmp, 'dgvc.sqlite'), next);
-          fs.rmSync(tmp, { recursive: true, force: true }); tmp = '';
+          rmq(tmp); tmp = '';
         }
+        if (fault) fault('before_swap_store');
         clean(old); fs.renameSync(cur, old); clean(cur); fs.renameSync(next, cur);
+        if (fault) fault('after_swap_store');
         swapSub();
+        if (fault) fault('after_swap_sidecars');
+        markRestorePhase(root, 'REOPENED');
         store = reopenDuringRestore(root, this.reopen);
+        if (fault) fault('after_reopen_before_audit');
+        markRestorePhase(root, 'COMMITTING');
         await auditRestore(store);
+        if (fault) fault('after_audit_before_finish');
         finishRestore(root);
-        clean(old); doneSub();
+        cleanRestoreArtifacts(root);
       } catch (e) {
         if (store) store.close();
-        if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* bỏ */ } }
+        if (tmp) { rmq(tmp); }
         clean(next);
         try {
           recoverRestore(root, kind, { ownRestore: true });
           this.store = this.reopen(root);
-          clean(old); doneSub();
+          cleanRestoreArtifacts(root);
         } catch (rollbackError) {
           throw new AppError('INTEGRITY_ERROR', `Không phục hồi được kho trước khi khôi phục: ${rollbackError.message}`);
         }

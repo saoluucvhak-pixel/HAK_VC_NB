@@ -13,6 +13,40 @@ const SIDECARS = ['subcontract', 'archive'];
 const REOPENING = new Set();
 const allowed = (kind) => kind === 'json' ? ['manifest.json', 'tables', 'journal'] : ['dgvc.sqlite'];
 
+function rmRetry(target) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  } catch (error) {
+    if (error && error.code !== 'ENOENT') throw error;
+  }
+}
+
+function cleanRestoreArtifacts(root) {
+  const staticTargets = [
+    'tables.before-restore',
+    'manifest.json.before-restore',
+    'journal.before-restore',
+    'dgvc.sqlite.restoring',
+    'dgvc.sqlite.restoring-wal',
+    'dgvc.sqlite.restoring-shm',
+    'dgvc.sqlite.before-restore',
+    'dgvc.sqlite.before-restore-wal',
+    'dgvc.sqlite.before-restore-shm',
+    'subcontract.restoring',
+    'subcontract.before-restore',
+    'archive.restoring',
+    'archive.before-restore',
+  ];
+  for (const name of staticTargets) rmRetry(path.join(root, name));
+  try {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^restore-\d+(?:-\d+)?$/.test(entry.name)) {
+        rmRetry(path.join(root, entry.name));
+      }
+    }
+  } catch { /* bỏ qua nếu thư mục gốc không đọc được */ }
+}
+
 function recoverablePaths(kind, sidecars) {
   return [...allowed(kind), ...sidecars];
 }
@@ -39,8 +73,39 @@ function digestSaved(target, flush = false) {
   return digest.digest('hex');
 }
 
-function beginRestore(root, store, sidecars) {
+function readPendingState(dir) {
+  let state;
+  try { state = JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8')); }
+  catch { throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không đọc được. Giữ lại kho để kiểm tra.'); }
+  const { format, kind: savedKind, sidecars, pid, host, saved, fingerprints } = state || {};
+  const entries = Array.isArray(sidecars) && sidecars.every((name) => SIDECARS.includes(name))
+    ? recoverablePaths(savedKind, sidecars) : [];
+  if (format !== FORMAT || (savedKind !== 'json' && savedKind !== 'sqlite') || !entries.length
+      || !Number.isSafeInteger(pid) || pid <= 0 || typeof host !== 'string' || !Array.isArray(saved)
+      || saved.some((name) => !entries.includes(name) || !/^[a-f0-9]{64}$/.test(fingerprints?.[name] || ''))
+      || !allowed(savedKind).filter((name) => name !== 'journal').every((name) => saved.includes(name))) {
+    throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không hợp lệ. Giữ lại kho để kiểm tra.');
+  }
+  return { state, entries };
+}
+
+function markRestorePhase(root, phase) {
+  const pendingPath = path.join(root, NAME, 'pending.json');
+  if (!fs.existsSync(pendingPath)) return;
+  try {
+    const state = JSON.parse(fs.readFileSync(pendingPath, 'utf8'));
+    writeAtomic(pendingPath, Buffer.from(JSON.stringify({ ...state, phase })));
+  } catch { /* giữ nguyên pending hiện có */ }
+}
+
+function beginRestore(root, store, sidecars, { fault } = {}) {
   const dir = path.join(root, NAME);
+  if (fs.existsSync(dir)) {
+    if (hasPendingRestore(root) && !fs.existsSync(path.join(dir, 'finished'))) {
+      throw new AppError('DATA_LOCKED', 'Đang có nhật ký khôi phục chưa hoàn tất từ lần trước — mở lại kho để hoàn nguyên trước khi khôi phục mới.');
+    }
+    rmRetry(dir);
+  }
   fs.mkdirSync(dir, { mode: 0o700 });
   try {
     const backup = path.join(dir, 'previous');
@@ -55,11 +120,16 @@ function beginRestore(root, store, sidecars) {
       else fs.cpSync(source, target, { recursive: true });
       fingerprints[name] = digestSaved(target, true);
     }
-    const state = { format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, host: os.hostname(),
-      saved: Object.keys(fingerprints), fingerprints };
+    if (fault) fault('prepare_after_copy');
+    const state = {
+      format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, host: os.hostname(),
+      phase: 'SWAPPING', createdAt: new Date().toISOString(),
+      saved: Object.keys(fingerprints), fingerprints,
+    };
     writeAtomic(path.join(dir, 'pending.json'), Buffer.from(JSON.stringify(state)));
+    if (fault) fault('prepare_after_pending');
   } catch (error) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    rmRetry(dir);
     throw error;
   }
 }
@@ -74,7 +144,7 @@ function finishRestore(root) {
   const dir = path.join(root, NAME);
   // Chuyển trạng thái trước khi dọn để lần mở sau không chạy rollback sau commit.
   fs.renameSync(path.join(dir, 'pending.json'), path.join(dir, 'finished'));
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* dọn ở lần mở sau */ }
+  try { rmRetry(dir); } catch { /* dọn ở lần mở sau */ }
 }
 
 function hasPendingRestore(root) {
@@ -89,31 +159,28 @@ function pendingRestoreKind(root) {
   } catch { return null; }
 }
 
-function recoverRestore(root, kind, { ownRestore = false } = {}) {
+function recoverRestore(root, kind, { ownRestore = false, fault } = {}) {
   if (REOPENING.has(path.resolve(root))) return;
   const dir = path.join(root, NAME);
   if (!fs.existsSync(dir)) return;
   if (fs.existsSync(path.join(dir, 'finished')) || !hasPendingRestore(root)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    rmRetry(dir);
+    cleanRestoreArtifacts(root);
     return;
   }
-  let state;
-  try { state = JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8')); }
-  catch { throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không đọc được. Giữ lại kho để kiểm tra.'); }
-  const { format, kind: savedKind, sidecars, pid, host, saved, fingerprints } = state || {};
-  const entries = Array.isArray(sidecars) && sidecars.every((name) => SIDECARS.includes(name))
-    ? recoverablePaths(kind, sidecars) : [];
-  if (format !== FORMAT || savedKind !== kind || !entries.length || !Number.isSafeInteger(pid) || pid <= 0
-      || typeof host !== 'string' || !Array.isArray(saved) || saved.some((name) => !entries.includes(name) || !/^[a-f0-9]{64}$/.test(fingerprints?.[name] || ''))
-      || !allowed(kind).filter((name) => name !== 'journal').every((name) => saved.includes(name))) {
-    throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không hợp lệ. Giữ lại kho để kiểm tra.');
+  const { state, entries } = readPendingState(dir);
+  const { kind: savedKind, pid, host, saved, fingerprints } = state;
+  if (savedKind !== kind) {
+    throw new AppError('INTEGRITY_ERROR', 'Nhật ký khôi phục không khớp loại kho hiện tại. Giữ lại kho để kiểm tra.');
   }
   if (!ownRestore) {
     if (host !== os.hostname()) throw new AppError('DATA_LOCKED', 'Khôi phục đang chờ trên máy khác.');
-    try {
-      process.kill(pid, 0);
-      throw new AppError('DATA_LOCKED', 'Tiến trình khôi phục vẫn đang chạy.');
-    } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    if (pid !== process.pid) {
+      try {
+        process.kill(pid, 0);
+        throw new AppError('DATA_LOCKED', 'Tiến trình khôi phục vẫn đang chạy.');
+      } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
   }
   const previous = path.join(dir, 'previous');
   for (const name of saved) {
@@ -122,15 +189,23 @@ function recoverRestore(root, kind, { ownRestore = false } = {}) {
       throw new AppError('INTEGRITY_ERROR', 'Bản trước khôi phục thiếu hoặc không còn nguyên vẹn.');
     }
   }
+  markRestorePhase(root, 'ROLLING_BACK');
   if (kind === 'sqlite') {
-    for (const suffix of ['-wal', '-shm']) fs.rmSync(path.join(root, 'dgvc.sqlite' + suffix), { force: true });
+    for (const suffix of ['-wal', '-shm']) rmRetry(path.join(root, 'dgvc.sqlite' + suffix));
   }
   for (const name of entries) {
     const target = path.join(root, name);
-    fs.rmSync(target, { recursive: true, force: true });
-    if (saved.includes(name)) fs.cpSync(path.join(previous, name), target, { recursive: true });
+    rmRetry(target);
+    if (saved.includes(name)) {
+      fs.cpSync(path.join(previous, name), target, { recursive: true });
+      if (digestSaved(target, true) !== fingerprints[name]) {
+        throw new AppError('INTEGRITY_ERROR', `Hoàn nguyên tệp ${name} không khớp kiểm chứng toàn vẹn.`);
+      }
+    }
+    if (fault) fault(`rollback_after_${name}`);
   }
+  cleanRestoreArtifacts(root);
   finishRestore(root);
 }
 
-module.exports = { beginRestore, finishRestore, hasPendingRestore, pendingRestoreKind, recoverRestore, reopenDuringRestore };
+module.exports = { beginRestore, finishRestore, hasPendingRestore, pendingRestoreKind, recoverRestore, reopenDuringRestore, markRestorePhase, cleanRestoreArtifacts };

@@ -351,7 +351,15 @@ app.whenReady().then(async () => {
   }
   registerInstallAdminIpc();
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: () => closeForTransition(() => app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] })) }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
+    { label: 'Tệp', submenu: [{ role: 'reload', label: 'Tải lại' }, { label: 'Đổi công ty…', click: async () => {
+        if (win && !win.isDestroyed()) {
+          try {
+            const ok = await win.webContents.executeJavaScript('window.DGVC && window.DGVC.canLeave ? window.DGVC.canLeave() : true');
+            if (!ok) return;
+          } catch { /* cửa sổ chưa tải xong giao diện chính */ }
+        }
+        void closeForTransition(() => app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--choose-company'), '--choose-company'] }));
+      } }, { type: 'separator' }, { label: 'Xuất danh sách công ty…', click: async () => {
         const r = await dialog.showSaveDialog(win, { title: 'Lưu danh sách công ty (không gồm giấy phép)', defaultPath: path.join(app.getPath('documents'), 'DGVC-danh-sach-cong-ty.json'), filters: [{ name: 'Danh sách công ty DGVC', extensions: ['json'] }] });
         if (r.canceled || !r.filePath) return;
         try { fs.writeFileSync(r.filePath, JSON.stringify(ctx.exportCompanies(), null, 1)); dialog.showMessageBox(win, { type: 'info', title: 'Danh sách công ty', message: 'Đã lưu danh sách công ty.', detail: 'File chỉ có tên, mã số thuế và thư mục dữ liệu. Giấy phép gắn với từng máy nên không đi kèm: máy mới cần HAK cấp giấy phép riêng. Sao lưu cả thư mục dữ liệu của từng công ty.' }); } catch (e) { log('export-companies', e); dialog.showErrorBox('Không lưu được', e.message); }

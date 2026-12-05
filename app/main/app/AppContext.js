@@ -43,6 +43,43 @@ const COMPANY_REGISTRY_VERSION = 1;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isRegistryMst = (value) => typeof value === 'string' && /^\d{10}(?:-?\d{3})?$/.test(value);
 
+function assertSafePathInput(p) {
+  const s = String(p == null ? '' : p).trim();
+  if (!s || s.includes('\0')) throw new AppError('VALIDATION_FAILED', 'Đường dẫn thư mục dữ liệu không hợp lệ.');
+  if (/^\\\\[.?]\\/.test(s)) throw new AppError('VALIDATION_FAILED', 'Không hỗ trợ đường dẫn thiết bị Windows cho thư mục dữ liệu.');
+  return s;
+}
+
+function canonicalPath(p) {
+  const raw = assertSafePathInput(p);
+  const resolved = path.resolve(raw);
+  const missing = [];
+  let probe = resolved;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    missing.unshift(path.basename(probe));
+    probe = parent;
+  }
+  let realBase = probe;
+  if (fs.existsSync(probe)) {
+    try { realBase = fs.realpathSync.native ? fs.realpathSync.native(probe) : fs.realpathSync(probe); } catch { realBase = probe; }
+  }
+  return missing.length ? path.join(realBase, ...missing) : realBase;
+}
+
+function canonicalCompareKey(p) {
+  const norm = canonicalPath(p);
+  return process.platform === 'win32' ? norm.toLowerCase() : norm;
+}
+
+function pathsOverlap(a, b) {
+  const ka = canonicalCompareKey(a);
+  const kb = canonicalCompareKey(b);
+  const withSep = (x) => (x.endsWith(path.sep) ? x : x + path.sep);
+  return ka === kb || ka.startsWith(withSep(kb)) || kb.startsWith(withSep(ka));
+}
+
 function validateRegistry(config) {
   if (!isObject(config)) throw new AppError('VALIDATION_FAILED', 'Cấu hình DGVC phải là một đối tượng JSON.');
   const { companyRegistryVersion, companies } = config;
@@ -51,21 +88,34 @@ function validateRegistry(config) {
   }
   if (companies === undefined) return;
   if (!isObject(companies)) throw new AppError('VALIDATION_FAILED', 'Danh sách công ty trong cấu hình không hợp lệ.');
+  const seenPaths = [];
   for (const [mst, company] of Object.entries(companies)) {
     if (!/^\d{10}(?:\d{3})?$/.test(mst) || !isObject(company) || company.mst !== mst ||
         typeof company.name !== 'string' || typeof company.dataFolder !== 'string' || !company.dataFolder.trim() ||
-        !['', 'json', 'sqlite', undefined].includes(company.storage)) {
+        !['', 'json', 'sqlite', undefined].includes(company.storage) ||
+        (company.databaseId !== undefined && (typeof company.databaseId !== 'string' || !company.databaseId.trim())) ||
+        (company.canonicalPath !== undefined && typeof company.canonicalPath !== 'string')) {
       throw new AppError('VALIDATION_FAILED', 'Có hồ sơ công ty không hợp lệ trong cấu hình DGVC.');
     }
+    for (const prev of seenPaths) {
+      if (pathsOverlap(company.dataFolder, prev.dataFolder)) {
+        throw new AppError('VALIDATION_FAILED', `Thư mục dữ liệu của công ty ${mst} trùng hoặc lồng với công ty ${prev.mst}.`);
+      }
+    }
+    seenPaths.push({ mst, dataFolder: company.dataFolder });
   }
 }
 
 /** Thư mục dữ liệu có nằm trong vùng đồng bộ / ổ mạng không? SQLite (WAL) cần `-shm` và không chịu được trình đồng bộ giữa chừng → không chuyển, chỉ cảnh báo. */
 function syncFolderKind(p) {
-  const s = String(p || '');
-  if (/^\\\\/.test(s) || /^\/\//.test(s)) return 'NETWORK';
-  const m = /(onedrive|google ?drive|dropbox|icloud|my drive|box sync)/i.exec(s);
-  return m ? m[1].toUpperCase().replace(/\s+/g, '') : '';
+  const candidates = [String(p || '')];
+  try { if (p) candidates.push(canonicalPath(p)); } catch { /* đường dẫn chưa hợp lệ hoặc chưa truy cập được */ }
+  for (const s of candidates) {
+    if (/^\\\\/.test(s) || /^\/\//.test(s)) return 'NETWORK';
+    const m = /(onedrive|google ?drive|dropbox|icloud|my drive|box sync)/i.exec(s);
+    if (m) return m[1].toUpperCase().replace(/\s+/g, '');
+  }
+  return '';
 }
 
 function defaultDataFolder() {
@@ -168,7 +218,8 @@ class AppContext {
     } catch { return null; }
   }
   /** Xác minh kho gắn vào trước khi Store có thể sửa schema hoặc chạy migration. */
-  _verifyAttachIdentity(folder, kind, { license = this._license(), knownMst = false, unitCode = '' } = {}) {
+  _verifyAttachIdentity(folder, kind, { license = this._license(), knownMst = false, unitCode = '', expectedDatabaseId = '' } = {}) {
+    const safeFolder = canonicalPath(folder);
     const invalid = (message) => new AppError('INTEGRITY_ERROR', message);
     const verifyManifest = (manifest) => {
       if (manifest?.app !== 'DGVC' || manifest.schemaVersion !== SCHEMA.schemaVersion || !manifest.unitCode) {
@@ -177,13 +228,17 @@ class AppContext {
       if (unitCode && manifest.unitCode !== unitCode) {
         throw new AppError('VALIDATION_FAILED', `Thư mục này là dữ liệu của đơn vị ${manifest.unitCode}, không phải ${unitCode}.`);
       }
-      return manifest;
+      const dbId = manifest.databaseId || `legacy:${manifest.installId}`;
+      if (expectedDatabaseId && dbId !== expectedDatabaseId) {
+        throw invalid(`Thư mục này thuộc một cơ sở dữ liệu khác (databaseId không khớp: ${dbId} ≠ ${expectedDatabaseId}).`);
+      }
+      return { ...manifest, databaseId: dbId };
     };
     let row; let manifest;
     try {
       if (kind === 'sqlite') {
         const { DatabaseSync } = require('node:sqlite');
-        const db = new DatabaseSync(path.join(folder, 'dgvc.sqlite'), { readOnly: true });
+        const db = new DatabaseSync(path.join(safeFolder, 'dgvc.sqlite'), { readOnly: true });
         try {
           if (db.prepare('PRAGMA user_version').get().user_version > STORAGE_USER_VERSION) {
             throw invalid('Kho SQLite dùng phiên bản mới hơn phiên bản DGVC đang chạy.');
@@ -192,10 +247,10 @@ class AppContext {
           if (license) row = db.prepare('SELECT unit_name, tax_code FROM DON_VI WHERE unit_code=?').get(manifest.unitCode);
         } finally { db.close(); }
       } else {
-        manifest = verifyManifest(this._readManifest(folder, kind));
+        manifest = verifyManifest(this._readManifest(safeFolder, kind));
         if (license) {
           const rel = relOf('DON_VI', null);
-          const file = fs.readFileSync(path.join(folder, rel));
+          const file = fs.readFileSync(path.join(safeFolder, rel));
           if (sha256(file) !== manifest.files?.[rel]?.sha256) throw invalid('Danh mục chủ dữ liệu không khớp với manifest.');
           const table = JSON.parse(file.toString('utf8'));
           if (table.table !== 'DON_VI') throw invalid('Danh mục chủ dữ liệu không hợp lệ.');
@@ -213,6 +268,17 @@ class AppContext {
     return manifest;
   }
 
+  _assertNoFolderConflict(folder, { ignoreMst = '' } = {}, cfg = this.readConfig()) {
+    const clean = canonicalPath(folder);
+    for (const [mst, entry] of Object.entries(this._companyMap(cfg))) {
+      if (ignoreMst && mst === ignoreMst) continue;
+      if (pathsOverlap(clean, entry.dataFolder)) {
+        throw new AppError('VALIDATION_FAILED', `Thư mục ${clean} trùng hoặc chồng lấn với dữ liệu của "${entry.name}" (MST ${mst}) tại ${entry.dataFolder}.`);
+      }
+    }
+    return clean;
+  }
+
   verifyExpiredRecoveryProfile(mst) {
     const config = this.readConfig();
     if (!config.dataFolder || config.licenseBinding?.mst !== mst) {
@@ -223,8 +289,9 @@ class AppContext {
       license: { mstKey: mst, MST: mst, TenCty: config.licenseBinding.name },
       knownMst: true,
       unitCode: config.licenseBinding.unitCode,
+      expectedDatabaseId: config.licenseBinding.databaseId || this._companyMap(config)[mst]?.databaseId || '',
     });
-    return { folder: config.dataFolder, kind, installId: manifest.installId };
+    return { folder: config.dataFolder, canonicalFolder: canonicalPath(config.dataFolder), kind, installId: manifest.installId, databaseId: manifest.databaseId };
   }
 
   _hasData(folder, kind) { return !!folder && (hasPendingRestore(folder) || fs.existsSync(path.join(folder, kind === 'sqlite' ? 'dgvc.sqlite' : 'manifest.json'))); }
@@ -287,9 +354,29 @@ class AppContext {
       await this.store.transaction((tx) => { const { before } = tx.update('DON_VI', unit.unit_code, patch); tx.audit('LICENSE_COMPANY_SYNC', 'DON_VI', unit.unit_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason: 'Thông tin công ty theo giấy phép HAK (CapPhep)' }); }, { user: user.username });
       synced = true;
     }
-    const cfg2 = this.readConfig(); const folder = cfg.dataFolder || cfg2.dataFolder;
-    this.writeConfig({ ...cfg2, licenseBinding: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash, dataFolder: folder },
-      companies: { ...this._companyMap(cfg2), [lic.mstKey]: { mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, dataFolder: folder, storage: cfg2.storage || this.storageKind(), lastOpenedAt: new Date().toISOString() } } });
+    const cfg2 = this.readConfig();
+    const rawFolder = cfg.dataFolder || cfg2.dataFolder;
+    const folder = canonicalPath(rawFolder);
+    const dbId = this.store.databaseId;
+    const prevMap = this._companyMap(cfg2);
+    const prevEntry = prevMap[lic.mstKey] || {};
+    this.writeConfig({
+      ...cfg2,
+      dataFolder: rawFolder,
+      licenseBinding: {
+        mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code, hash,
+        dataFolder: rawFolder, canonicalPath: folder, databaseId: dbId,
+      },
+      companies: {
+        ...prevMap,
+        [lic.mstKey]: {
+          ...prevEntry,
+          mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code,
+          dataFolder: rawFolder, canonicalPath: folder, databaseId: dbId,
+          storage: cfg2.storage || this.storageKind(), lastOpenedAt: new Date().toISOString(),
+        },
+      },
+    });
     return { state: 'ok', synced, adoptedTaxCode, changes };
   }
 
@@ -297,7 +384,15 @@ class AppContext {
   _companyMap(cfg = this.readConfig()) {
     const map = { ...(cfg.companies || {}) };
     const b = cfg.licenseBinding;
-    if (b && b.mst && !map[b.mst] && (b.dataFolder || cfg.dataFolder)) map[b.mst] = { mst: b.mst, name: b.name, unitCode: b.unitCode, dataFolder: b.dataFolder || cfg.dataFolder, storage: cfg.storage || '', lastOpenedAt: '' };
+    if (b && b.mst && !map[b.mst] && (b.dataFolder || cfg.dataFolder)) {
+      map[b.mst] = {
+        mst: b.mst, name: b.name, unitCode: b.unitCode,
+        dataFolder: b.dataFolder || cfg.dataFolder,
+        ...(b.canonicalPath ? { canonicalPath: b.canonicalPath } : {}),
+        ...(b.databaseId ? { databaseId: b.databaseId } : {}),
+        storage: cfg.storage || '', lastOpenedAt: '',
+      };
+    }
     return map;
   }
   /** Danh sách công ty có dữ liệu trên máy (mới mở gần nhất trước); `exists` = thư mục dữ liệu còn trên đĩa. */
@@ -305,9 +400,17 @@ class AppContext {
     return Object.values(this._companyMap()).map((c) => ({ ...c, exists: this._hasData(c.dataFolder, c.storage === 'sqlite' || c.storage === 'json' ? c.storage : (fs.existsSync(path.join(c.dataFolder || '', 'dgvc.sqlite')) ? 'sqlite' : 'json')) }))
       .sort((a, b) => String(b.lastOpenedAt).localeCompare(String(a.lastOpenedAt)));
   }
-  /** Xuất sổ công ty để chuyển máy (chỉ tên / MST / thư mục / loại kho — KHÔNG có giấy phép: giấy phép gắn với từng máy, máy mới phải xin cấp lại). */
+  /** Xuất sổ công ty để chuyển máy (chỉ tên / MST / thư mục / loại kho / databaseId — KHÔNG có giấy phép: giấy phép gắn với từng máy, máy mới phải xin cấp lại). */
   exportCompanies() {
-    return { format: 'dgvc-companies-v1', exportedAt: new Date().toISOString(), companies: Object.values(this._companyMap()).map((c) => ({ mst: c.mst, name: c.name, unitCode: c.unitCode, dataFolder: c.dataFolder, storage: c.storage || '' })) };
+    return {
+      format: 'dgvc-companies-v1',
+      exportedAt: new Date().toISOString(),
+      companies: Object.values(this._companyMap()).map((c) => ({
+        mst: c.mst, name: c.name, unitCode: c.unitCode, dataFolder: c.dataFolder,
+        ...(c.databaseId ? { databaseId: c.databaseId } : {}),
+        storage: c.storage || '',
+      })),
+    };
   }
   /** Nhập sổ công ty (gộp): công ty đã có trên máy giữ nguyên; công ty mới được thêm (thư mục có thể chưa tồn tại — dùng "Tìm lại thư mục"). */
   importCompanies(doc) {
@@ -319,24 +422,46 @@ class AppContext {
       }
       const mst = c.mst.replace('-', '');
       if (map[mst]) { kept.push(mst); continue; }
-      map[mst] = { mst, name: c.name.slice(0, 200), unitCode: String(c.unitCode || '').slice(0, 40), dataFolder: c.dataFolder, storage: c.storage === 'sqlite' || c.storage === 'json' ? c.storage : '', lastOpenedAt: '' };
+      map[mst] = {
+        mst, name: c.name.slice(0, 200), unitCode: String(c.unitCode || '').slice(0, 40),
+        dataFolder: c.dataFolder,
+        ...(typeof c.databaseId === 'string' && c.databaseId.trim() ? { databaseId: c.databaseId.trim().slice(0, 80) } : {}),
+        storage: c.storage === 'sqlite' || c.storage === 'json' ? c.storage : '', lastOpenedAt: '',
+      };
       added.push(mst);
     }
     this.writeConfig({ ...cfg, companies: map });
     return { added, kept };
   }
   /** Trỏ lại thư mục dữ liệu của một công ty (sau khi chuyển máy / đổi ổ). Thư mục phải có dữ liệu DGVC đúng đơn vị đã ghi. */
-  relinkCompany(mst, folder) {
+  relinkCompany(mst, folder, { allowDifferentDatabase = false } = {}) {
     const cfg = this.readConfig(); const map = this._companyMap(cfg); const c = map[mst];
     if (!c) throw new AppError('NOT_FOUND', 'Công ty này chưa có trong danh sách');
-    const kind = fs.existsSync(path.join(folder, 'dgvc.sqlite')) ? 'sqlite' : fs.existsSync(path.join(folder, 'manifest.json')) ? 'json' : null;
+    const cleanFolder = canonicalPath(folder);
+    const hasJson = fs.existsSync(path.join(cleanFolder, 'manifest.json'));
+    const hasSqlite = fs.existsSync(path.join(cleanFolder, 'dgvc.sqlite'));
+    const kind = hasSqlite && (!hasJson || fs.existsSync(path.join(cleanFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : hasJson ? 'json' : null;
     if (!kind) throw new AppError('NOT_FOUND', `Thư mục ${folder} không có dữ liệu DGVC`);
-    this._verifyAttachIdentity(folder, kind, {
+    const manifest = this._verifyAttachIdentity(cleanFolder, kind, {
       license: { mstKey: c.mst, MST: c.mst, TenCty: c.name },
       knownMst: true,
       unitCode: c.unitCode,
+      expectedDatabaseId: allowDifferentDatabase ? '' : (c.databaseId || ''),
     });
-    this.writeConfig({ ...cfg, companies: { ...map, [mst]: { ...c, dataFolder: folder, storage: kind } } });
+    this._assertNoFolderConflict(cleanFolder, { ignoreMst: mst }, cfg);
+    const nextBinding = cfg.licenseBinding?.mst === mst
+      ? { ...cfg.licenseBinding, dataFolder: folder, canonicalPath: cleanFolder, databaseId: manifest.databaseId }
+      : cfg.licenseBinding;
+    const nextDataFolder = cfg.licenseBinding?.mst === mst ? folder : cfg.dataFolder;
+    this.writeConfig({
+      ...cfg,
+      ...(nextDataFolder !== undefined ? { dataFolder: nextDataFolder } : {}),
+      ...(nextBinding ? { licenseBinding: nextBinding } : {}),
+      companies: {
+        ...map,
+        [mst]: { ...c, dataFolder: folder, canonicalPath: cleanFolder, databaseId: manifest.databaseId, storage: kind },
+      },
+    });
     return this.companies().find((x) => x.mst === mst);
   }
   /** Chọn công ty để mở: đặt thư mục dữ liệu đang dùng theo sổ công ty (chưa mở dữ liệu). */
@@ -346,7 +471,18 @@ class AppContext {
     if (!c.exists) throw new AppError('NOT_FOUND', `Không thấy dữ liệu của "${c.name}" tại ${c.dataFolder}. Cắm lại ổ đĩa / chép thư mục về, hoặc tạo dữ liệu mới.`);
     if (this.store) this.close();
     const cfg = this.readConfig(); const { storage, ...rest } = cfg;
-    this.writeConfig({ ...rest, ...(c.storage ? { storage: c.storage } : {}), dataFolder: c.dataFolder, companies: this._companyMap(cfg), licenseBinding: { mst: c.mst, name: c.name, unitCode: c.unitCode, hash: '', dataFolder: c.dataFolder } });
+    const canon = canonicalPath(c.dataFolder);
+    this.writeConfig({
+      ...rest,
+      ...(c.storage ? { storage: c.storage } : {}),
+      dataFolder: c.dataFolder,
+      companies: this._companyMap(cfg),
+      licenseBinding: {
+        mst: c.mst, name: c.name, unitCode: c.unitCode, hash: '',
+        dataFolder: c.dataFolder, canonicalPath: canon,
+        ...(c.databaseId ? { databaseId: c.databaseId } : {}),
+      },
+    });
     return c;
   }
   /** Tách dữ liệu đang dùng khỏi bản cài (KHÔNG xóa thư mục dữ liệu; vẫn còn trong sổ công ty) để lần mở sau tạo dữ liệu mới. */
@@ -357,8 +493,12 @@ class AppContext {
   }
   /** Thư mục dữ liệu gợi ý cho công ty trong giấy phép: Documents\DGVC_DATA nếu còn trống, ngược lại DGVC_DATA_<MST> (tránh đè dữ liệu công ty khác). */
   suggestFolder(lic = this._license()) {
-    const taken = new Set(Object.values(this._companyMap()).map((c) => path.resolve(c.dataFolder || '')));
-    const busy = (f) => taken.has(path.resolve(f)) || (fs.existsSync(f) && fs.readdirSync(f).length > 0);
+    const entries = Object.values(this._companyMap());
+    const busy = (f) => {
+      const cf = canonicalPath(f);
+      if (entries.some((c) => pathsOverlap(cf, c.dataFolder))) return true;
+      return fs.existsSync(cf) && fs.readdirSync(cf).length > 0;
+    };
     if (!busy(this.defaultFolder)) return this.defaultFolder;
     const base = `${this.defaultFolder}_${lic ? lic.mstKey : 'MOI'}`;
     if (!busy(base)) return base;
@@ -392,15 +532,22 @@ class AppContext {
     if (!dataFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục dữ liệu');
     if (this.store) throw new AppError('VALIDATION_FAILED', 'Bản cài đã khởi tạo');
     // Kiểm cấu hình trước khi tạo thư mục hoặc ghi dữ liệu.
-    this.readConfig();
-    const hasJson = fs.existsSync(path.join(dataFolder, 'manifest.json')); const hasSqlite = fs.existsSync(path.join(dataFolder, 'dgvc.sqlite'));
+    const cfg0 = this.readConfig();
+    const lic0 = this._license();
+    const cleanFolder = canonicalPath(dataFolder);
+    const hasJson = fs.existsSync(path.join(cleanFolder, 'manifest.json')); const hasSqlite = fs.existsSync(path.join(cleanFolder, 'dgvc.sqlite'));
     const hasData = hasJson || hasSqlite;
     if (mode === 'ATTACH') {
       if (!hasData) throw new AppError('NOT_FOUND', `Thư mục ${dataFolder} không có dữ liệu DGVC`);
       // thư mục đã chuyển sang SQLite (có dgvc.sqlite + STORAGE_MIGRATED.json) → dùng SQLite; còn lại giữ JSON (an toàn: JSON là nguồn chính cho tới khi có dấu chuyển)
-      const storage = hasSqlite && (!hasJson || fs.existsSync(path.join(dataFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : 'json';
-      this._verifyAttachIdentity(dataFolder, storage);
+      const storage = hasSqlite && (!hasJson || fs.existsSync(path.join(cleanFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : 'json';
+      const verified = this._verifyAttachIdentity(cleanFolder, storage);
+      this._assertNoFolderConflict(cleanFolder, { ignoreMst: lic0 ? lic0.mstKey : '' }, cfg0);
       const before = this.readConfig();
+      const matchedCompany = lic0 ? this._companyMap(before)[lic0.mstKey] : null;
+      if (matchedCompany?.databaseId && matchedCompany.databaseId !== verified.databaseId) {
+        throw new AppError('INTEGRITY_ERROR', `Thư mục ${dataFolder} có cơ sở dữ liệu (${verified.databaseId}) khác với sổ công ty đã ghim (${matchedCompany.databaseId}).`);
+      }
       this.writeConfig({ ...before, dataFolder, storage });
       try {
         this.open();
@@ -418,6 +565,7 @@ class AppContext {
     }
     const owner = loginMode === 'ACCOUNT' ? ownerAccount(account || {}, unitCode) : null;
     if (hasData) throw new AppError('VALIDATION_FAILED', `Thư mục ${dataFolder} đã có dữ liệu — chọn "Dùng dữ liệu có sẵn" hoặc chọn thư mục khác`);
+    this._assertNoFolderConflict(cleanFolder, { ignoreMst: lic0 ? lic0.mstKey : '' }, cfg0);
     const cat = this.catalog().tables;
     const unit = cat.DON_VI.find((u) => u.unit_code === unitCode && u.is_active);
     if (!unit) throw new AppError('VALIDATION_FAILED', `Chọn đơn vị của bản cài (${this.installableUnits().map((u) => u.unitCode).join(' / ')})`);
@@ -467,10 +615,48 @@ class AppContext {
   }
 
   open({ takeoverStaleLock = false } = {}) {
-    const { dataFolder } = this.readConfig();
+    const cfg = this.readConfig();
+    const { dataFolder } = cfg;
     if (!dataFolder) throw new AppError('NOT_INITIALIZED', 'Bản cài chưa khởi tạo');
-    this._attach(newStore(dataFolder, {}, this.storageKind()).open({ takeoverStaleLock }));
-    const store = this.store;
+    const cleanFolder = canonicalPath(dataFolder);
+    const kind = this.storageKind();
+    const map = this._companyMap(cfg);
+    const matched = (cfg.licenseBinding?.mst && map[cfg.licenseBinding.mst])
+      || Object.values(map).find((c) => c.dataFolder && canonicalCompareKey(c.dataFolder) === canonicalCompareKey(cleanFolder));
+    const expectedMst = cfg.licenseBinding?.mst || matched?.mst || '';
+    const expectedUnit = cfg.licenseBinding?.unitCode || matched?.unitCode || '';
+    const expectedDbId = cfg.licenseBinding?.databaseId || matched?.databaseId || '';
+    const store = newStore(dataFolder, {}, kind).open({ takeoverStaleLock });
+    try {
+      if (expectedUnit && store.unitCode !== expectedUnit) {
+        throw new AppError('LICENSE_COMPANY_MISMATCH', `Kho dữ liệu tại ${cleanFolder} thuộc đơn vị ${store.unitCode}, không phải ${expectedUnit} đã đăng ký.`);
+      }
+      if (expectedDbId && store.databaseId !== expectedDbId) {
+        throw new AppError('INTEGRITY_ERROR', `Kho dữ liệu tại ${cleanFolder} có databaseId ${store.databaseId} không khớp bản đã ghim (${expectedDbId}).`);
+      }
+      if (expectedMst) {
+        const owner = store.get('DON_VI', store.unitCode);
+        const ownerMst = normalizeMst(owner?.tax_code);
+        if (ownerMst && ownerMst !== expectedMst) {
+          throw new AppError('LICENSE_COMPANY_MISMATCH', `Kho dữ liệu tại ${cleanFolder} thuộc MST ${owner.tax_code}, không khớp hồ sơ MST ${expectedMst}.`);
+        }
+      }
+      if (cfg.licenseBinding?.mst && !cfg.licenseBinding.databaseId) {
+        const syncedCompanies = matched ? {
+          ...map,
+          [matched.mst]: { ...matched, canonicalPath: cleanFolder, databaseId: store.databaseId, storage: kind },
+        } : cfg.companies;
+        this.writeConfig({
+          ...cfg,
+          ...(syncedCompanies ? { companies: syncedCompanies } : {}),
+          licenseBinding: { ...cfg.licenseBinding, canonicalPath: cleanFolder, databaseId: store.databaseId },
+        });
+      }
+    } catch (error) {
+      store.close();
+      throw error;
+    }
+    this._attach(store);
     this.migrated = (async () => {
       // bản 1.2.5: dữ liệu định dạng cũ → sao lưu an toàn rồi chuyển sang định dạng gọn, chia tháng (số liệu giữ nguyên)
       if (store.needsCompaction) {
@@ -523,27 +709,47 @@ class AppContext {
   /** Đổi thư mục dữ liệu (vd sang ổ D:): sao lưu an toàn → chép → mở ở chỗ mới. */
   async changeFolder({ newFolder, user }) {
     if (!newFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục mới');
-    if (fs.existsSync(newFolder) && fs.readdirSync(newFolder).length) throw new AppError('VALIDATION_FAILED', 'Thư mục mới phải trống');
+    const cleanNew = canonicalPath(newFolder);
+    if (fs.existsSync(cleanNew) && fs.readdirSync(cleanNew).length) throw new AppError('VALIDATION_FAILED', 'Thư mục mới phải trống');
     const old = this.store.root;
     // rà soát 1.8.2: thư mục mới nằm TRONG thư mục cũ (hoặc ngược lại) → chép đệ quy vào chính nó
-    const a = path.resolve(old); const b = path.resolve(newFolder); const inside = (x, y) => x === y || x.startsWith(y.endsWith(path.sep) ? y : y + path.sep);
-    if (inside(a, b) || inside(b, a)) throw new AppError('VALIDATION_FAILED', 'Thư mục mới không được nằm trong thư mục dữ liệu hiện tại (hoặc chứa nó) — chọn một thư mục riêng, vd D:\\DGVC_DATA');
+    if (pathsOverlap(old, cleanNew)) throw new AppError('VALIDATION_FAILED', 'Thư mục mới không được nằm trong thư mục dữ liệu hiện tại (hoặc chứa nó) — chọn một thư mục riêng, vd D:\\DGVC_DATA');
+    const cfgBefore = this.readConfig();
+    const curMst = cfgBefore.licenseBinding?.mst || '';
+    this._assertNoFolderConflict(cleanNew, { ignoreMst: curMst }, cfgBefore);
     await this.svc.backup.backup({ kind: 'safety', note: 'truoc-doi-thu-muc', user });
-    const existed = fs.existsSync(newFolder);
-    await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER', 'DATA', 'dataFolder', { dataFolder: old }, { dataFolder: newFolder }), { user: user.username });
+    const existed = fs.existsSync(cleanNew);
+    await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER', 'DATA', 'dataFolder', { dataFolder: old }, { dataFolder: cleanNew }), { user: user.username });
+    const dbId = this.store.databaseId;
     this.store.close();
     try {
-      fs.mkdirSync(newFolder, { recursive: true });
-      for (const e of fs.readdirSync(old)) if (e !== '.lock' && !/\.sqlite-(wal|shm)$/.test(e)) fs.cpSync(path.join(old, e), path.join(newFolder, e), { recursive: true }); // SQLite: đã đóng + checkpoint nên chép tệp .sqlite là nhất quán
+      fs.mkdirSync(cleanNew, { recursive: true });
+      for (const e of fs.readdirSync(old)) if (e !== '.lock' && !/\.sqlite-(wal|shm)$/.test(e)) fs.cpSync(path.join(old, e), path.join(cleanNew, e), { recursive: true }); // SQLite: đã đóng + checkpoint nên chép tệp .sqlite là nhất quán
     } catch (e) {
       // chép lỗi (đầy ổ, rút USB, quyền…) → bỏ bản chép dở, giữ cấu hình, MỞ LẠI kho cũ rồi báo lỗi
-      try { if (existed) { for (const x of fs.readdirSync(newFolder)) fs.rmSync(path.join(newFolder, x), { recursive: true, force: true }); } else fs.rmSync(newFolder, { recursive: true, force: true }); } catch { /* cố hết sức */ }
-      try { this.open(); } catch (e2) { throw new AppError('STORAGE_ERROR', `Không chép được sang ${newFolder} (${e.message}) và không mở lại được thư mục cũ ${old}: ${e2.message} — khởi động lại phần mềm`); }
-      try { await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER_FAILED', 'DATA', 'dataFolder', null, { dataFolder: newFolder, error: e.message }), { user: user.username }); } catch { /* chỉ nhật ký */ }
-      throw new AppError('STORAGE_ERROR', `Không chép được dữ liệu sang ${newFolder}: ${e.message} — vẫn dùng thư mục cũ ${old}`);
+      try { if (existed) { for (const x of fs.readdirSync(cleanNew)) fs.rmSync(path.join(cleanNew, x), { recursive: true, force: true }); } else fs.rmSync(cleanNew, { recursive: true, force: true }); } catch { /* cố hết sức */ }
+      try { this.open(); } catch (e2) { throw new AppError('STORAGE_ERROR', `Không chép được sang ${cleanNew} (${e.message}) và không mở lại được thư mục cũ ${old}: ${e2.message} — khởi động lại phần mềm`); }
+      try { await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER_FAILED', 'DATA', 'dataFolder', null, { dataFolder: cleanNew, error: e.message }), { user: user.username }); } catch { /* chỉ nhật ký */ }
+      throw new AppError('STORAGE_ERROR', `Không chép được dữ liệu sang ${cleanNew}: ${e.message} — vẫn dùng thư mục cũ ${old}`);
     }
     const cfg0 = this.readConfig();
-    this.writeConfig({ ...cfg0, dataFolder: newFolder, previousDataFolder: old });
+    const nextCompanies = { ...this._companyMap(cfg0) };
+    const oldKey = canonicalCompareKey(old);
+    for (const [mst, entry] of Object.entries(nextCompanies)) {
+      if (canonicalCompareKey(entry.dataFolder) === oldKey || (curMst && mst === curMst)) {
+        nextCompanies[mst] = { ...entry, dataFolder: newFolder, canonicalPath: cleanNew, databaseId: entry.databaseId || dbId };
+      }
+    }
+    const nextBinding = cfg0.licenseBinding
+      ? { ...cfg0.licenseBinding, dataFolder: newFolder, canonicalPath: cleanNew, databaseId: cfg0.licenseBinding.databaseId || dbId }
+      : undefined;
+    this.writeConfig({
+      ...cfg0,
+      ...(Object.keys(nextCompanies).length ? { companies: nextCompanies } : {}),
+      ...(nextBinding ? { licenseBinding: nextBinding } : {}),
+      dataFolder: newFolder,
+      previousDataFolder: old,
+    });
     try { this.open(); } catch (e) { // mở ở chỗ mới lỗi (khóa .lock, tệp hỏng…) → trả cấu hình về thư mục cũ và mở lại
       this.writeConfig(cfg0); try { this.open(); } catch { /* ném lỗi gốc bên dưới */ }
       throw new AppError('STORAGE_ERROR', `Đã chép sang ${newFolder} nhưng không mở được kho ở đó: ${e.message} — vẫn dùng thư mục cũ ${old}`);
@@ -666,4 +872,4 @@ class AppContext {
   close() { if (this.store) { this.store.close(); this.store = null; } }
 }
 
-module.exports = { AppContext, defaultDataFolder, syncFolderKind, CATALOG_FILE };
+module.exports = { AppContext, defaultDataFolder, syncFolderKind, canonicalPath, canonicalCompareKey, pathsOverlap, CATALOG_FILE };

@@ -27,7 +27,7 @@
     "productId": "com.hakgroup.dgvc",
     "appId": "vn.hakgroup.dgvc",
     "userData": "Electron userData; dgvc-config.json; dataFolder configurable",
-    "databaseIdStrategy": "GAP: stable databaseId and pre-open binding to verify/implement"
+    "databaseIdStrategy": "IMPLEMENTED: stable databaseId pinned in config & DB manifest; pre-open/attach/relink verify unitCode + databaseId + MST + canonicalPath"
   },
   "runtime": {
     "stack": "Electron + Node + SQLite/JSON",

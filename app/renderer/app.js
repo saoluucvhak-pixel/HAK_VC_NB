@@ -182,6 +182,37 @@
         done = true; resolve(reason ? inp.value.trim() : true); return true;
       } }], onClose: () => { if (!done) resolve(null); } });
   });
+  D.confirmDraft = ({ title = 'Bỏ thay đổi chưa lưu?', message, saveLabel = 'Lưu thay đổi', discardLabel = 'Bỏ thay đổi', cancelLabel = 'Hủy', onSave }) => new Promise((resolve) => {
+    let done = false;
+    const actions = [
+      { label: cancelLabel, run: () => { done = true; resolve(false); } },
+      { label: discardLabel, danger: true, run: () => { done = true; resolve(true); } },
+    ];
+    if (typeof onSave === 'function') {
+      actions.push({
+        label: saveLabel,
+        primary: true,
+        run: async () => {
+          try {
+            const saved = await onSave();
+            if (saved === false) return false;
+            done = true;
+            resolve(true);
+            return true;
+          } catch (e) {
+            D.toast(D.errorText(e), 'err');
+            return false;
+          }
+        },
+      });
+    }
+    D.modal({
+      title,
+      body: h('p', { 'data-no-ctrl-enter': '1', style: { whiteSpace: 'pre-line' } }, message),
+      actions,
+      onClose: () => { if (!done) resolve(false); },
+    });
+  });
 
   // ───────── form khai báo ─────────
   /** fields: [{key, label, type: text|number|date|select|textarea|check, options:[[v,t]], required, hint, full, readonly}] */
@@ -501,8 +532,8 @@
     const usable = (b) => b && !b.disabled && b.offsetParent !== null;
     const top = [...document.querySelectorAll('.overlay')].pop();
     let b = null;
-    if (top) { // có hộp thoại: chỉ nút chính CỦA hộp trên cùng (hộp xác nhận nguy hiểm không có nút chính → không làm gì)
-      b = [...top.querySelectorAll('[data-hotkey="primary"], .foot button.primary')].find(usable) || null;
+    if (top) { // có hộp thoại: chỉ nút chính CỦA hộp trên cùng (hộp xác nhận / hỏi bỏ nháp → không tự bấm bằng Ctrl+Enter)
+      b = top.querySelector('[data-no-ctrl-enter]') ? null : ([...top.querySelectorAll('[data-hotkey="primary"], .foot button.primary')].find(usable) || null);
     } else {
       const cands = [...document.querySelectorAll('[data-hotkey="primary"]')].filter(usable);
       // ưu tiên nút cùng thẻ / khung / form với ô đang gõ; không đoán được thì chỉ bấm khi trên màn có đúng MỘT nút chính đang hiện
