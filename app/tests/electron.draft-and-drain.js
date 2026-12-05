@@ -20,10 +20,17 @@ const appDir = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-draft-drain-'));
 const issuer = testIssuer();
 
-const closeApp = (app) => Promise.race([
-  app.close().catch(() => {}),
-  new Promise((r) => setTimeout(() => { try { app.process().kill('SIGKILL'); } catch {} r(); }, 15000)),
-]);
+const closeApp = async (app) => {
+  let proc = null;
+  try { proc = app.process(); } catch { return; }
+  const exited = proc && proc.exitCode === null && !proc.killed
+    ? new Promise((res) => proc.once('exit', () => res()))
+    : Promise.resolve();
+  await Promise.race([
+    Promise.all([app.close().catch(() => {}), exited]),
+    new Promise((r) => setTimeout(() => { try { proc && proc.kill('SIGKILL'); } catch {} r(); }, 15000)),
+  ]);
+};
 
 const mainWindow = async (app, ms = 25000) => {
   const t = Date.now();
@@ -71,6 +78,7 @@ const pickerWindow = async (app, ms = 25000) => {
   try {
     const pk = await pickerWindow(app);
     assert.ok(pk, 'phải mở màn chọn công ty');
+    await pk.locator('.company').first().waitFor();
     await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click();
 
     const w = await mainWindow(app);
@@ -132,12 +140,18 @@ const pickerWindow = async (app, ms = 25000) => {
   app = await electron.launch({ executablePath: require('electron'), args: [appDir, '--no-sandbox'], env });
   try {
     const pk = await pickerWindow(app);
+    assert.ok(pk, 'phải mở màn chọn công ty bước 2');
+    await pk.locator('.company').first().waitFor();
     await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click();
     const w = await mainWindow(app);
+    assert.ok(w, 'phải mở cửa sổ chính DH bước 2');
+    w.setDefaultTimeout(20000);
     await w.getByLabel('Tên đăng nhập').fill(accounts.DH.username);
     await w.getByLabel('Mật khẩu', { exact: true }).fill(accounts.DH.password);
     await w.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
+    await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
     await w.locator('nav button', { hasText: 'Hợp đồng' }).first().click();
+    await w.locator('.ct-items .pc-code').first().waitFor();
     await w.locator('.ct-items .pc-code').first().click();
     assert.equal(await w.getByLabel('Ghi chú').inputValue(), 'đã lưu qua modal nháp');
     await closeApp(app);
@@ -149,12 +163,18 @@ const pickerWindow = async (app, ms = 25000) => {
   app = await electron.launch({ executablePath: require('electron'), args: [appDir, '--no-sandbox', '--choose-company'], env });
   try {
     const pk = await pickerWindow(app);
+    assert.ok(pk, 'phải mở màn chọn công ty bước 3');
+    await pk.locator('.company').first().waitFor();
     await pk.locator('.company', { hasText: '4000956057' }).getByRole('button', { name: 'Mở' }).click();
     const w = await mainWindow(app);
+    assert.ok(w, 'phải mở cửa sổ chính HAKQN bước 3');
+    w.setDefaultTimeout(20000);
     await w.getByLabel('Tên đăng nhập').fill(accounts.HAKQN.username);
     await w.getByLabel('Mật khẩu', { exact: true }).fill(accounts.HAKQN.password);
     await w.getByRole('button', { name: 'Vào phần mềm', exact: true }).click();
+    await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
     await w.locator('nav button', { hasText: 'Hợp đồng' }).first().click();
+    await w.locator('.ct-items .pc-code').first().waitFor();
     await w.locator('.ct-items .pc-code').first().click();
     assert.notEqual(await w.getByLabel('Ghi chú').inputValue(), 'đã lưu qua modal nháp');
     await closeApp(app);
