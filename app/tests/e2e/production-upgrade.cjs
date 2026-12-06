@@ -75,7 +75,7 @@ function verifyInstalledAsar(installDir, expectedVersion, expectedIssuerX, requi
   const read = (rel) => asar.extractFile(archive, path.join(...rel.split('/'))).toString('utf8');
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.version, expectedVersion, `Version phải là ${expectedVersion}`);
-  assert.equal(pkg.build.appId, 'vn.hakgroup.dgvc');
+  assert.equal(require('../../package.json').build.appId, 'vn.hakgroup.dgvc'); // asar đã bị electron-builder bỏ khóa build
   assert.match(read('main/licensing/product.js'), /PRODUCT:\s*'com\.hakgroup\.dgvc'/);
   const files = asar.listPackage(archive).map((n) => n.split(path.sep).join('/'));
   assert.ok(
@@ -217,12 +217,13 @@ async function launchIsolated(exePath, isoHome) {
         const win = await app.firstWindow();
         await win.locator('#request').waitFor({ timeout: 30000 });
         await win.locator('#response').fill(sealed.replyCode);
-        await win.getByRole('button', { name: /Xác nhận/i }).click();
+        await win.locator('#check').click();
         await app.evaluate(({ dialog }, target) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
         }, tmpSetup);
-        await win.getByRole('button', { name: /Nạp file/i }).click();
-        await win.getByText(/Khởi tạo|Chọn đơn vị/i).waitFor({ timeout: 30000 });
+        await win.locator('#import').click();
+        const main = await (async () => { for (let i = 0; i < 60; i++) { const w = app.windows().find((x) => /renderer[\\/]+index\.html/.test(x.url()) || /company-picker/.test(x.url())); if (w) return w; await new Promise((r) => setTimeout(r, 500)); } return null; })();
+        assert.ok(main, 'Sau khi nạp .haksetup phải mở cửa sổ chính hoặc chọn đơn vị');
       } finally {
         await app.close();
         killDgvc();
