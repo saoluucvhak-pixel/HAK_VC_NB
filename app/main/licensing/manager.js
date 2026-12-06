@@ -70,7 +70,7 @@ class LicenseManager {
   /** Dùng ở mỗi lệnh API: kiểm lại đầy đủ sau CHECK_TTL_MS, và luôn chặn ngay khi qua hạn. */
   stillValid() {
     const c = this.cache;
-    if (c && this.now() - c.at < CHECK_TTL_MS && this._seconds() < c.expiresAt) return true;
+    if (c && this.now() >= c.at && this.now() - c.at < CHECK_TTL_MS && this._seconds() < c.expiresAt) return true;
     return this.check().ok;
   }
 

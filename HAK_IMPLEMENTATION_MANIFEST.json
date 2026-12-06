@@ -29,7 +29,7 @@
     "appName": "DGVC - Đơn giá vận chuyển dăm",
     "productId": "com.hakgroup.dgvc",
     "appId": "vn.hakgroup.dgvc",
-    "userData": "Electron userData; dgvc-config.json (+ dgvc-config.lkg.json); dgvc-machine-state.json; dataFolder configurable",
+    "userData": "Electron userData; dgvc-config.json (+ dgvc-configdgvc-config.json.lkg); machine-state.json; dataFolder configurable",
     "databaseIdStrategy": "Stable UUID databaseId in registry & DB manifest; preflightFolder + canonicalPath + canonicalCompareKey (case-insensitive Windows) + unitCode/MST verification before open/attach/relink"
   },
   "runtime": {
@@ -48,8 +48,8 @@
   },
   "storage": {
     "dataRoots": [
-      "userData/dgvc-config.json (+ .lkg.json)",
-      "userData/dgvc-machine-state.json",
+      "userData/dgvc-config.json (+ dgvc-config.json.lkg)",
+      "userData/machine-state.json",
       "userData/install-admin.bin (DPAPI)",
       "userData/recovery-qa/ (.recovery-clock.bin + <accountId>.bin DPAPI)",
       "%LOCALAPPDATA%/HAK/DGVC/ (license.haklic, clock.hakclk, pending-request, licenses/<mst>/)",

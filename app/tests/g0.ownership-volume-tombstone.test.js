@@ -51,13 +51,27 @@ for (const kind of storageKinds()) {
     assert.equal(blockedSetup.error.code, 'VOLUME_OFFLINE');
     assert.equal(fs.existsSync(offlineFolder), false, 'setup.init bị chặn khi cấu hình hiện tại đang mất ổ');
 
-    // Kiểm tra preflight đường dẫn không phải thư mục hoặc không có quyền ghi (giả lập EROFS/EACCES)
+    // Kiểm tra preflight đường dẫn không phải thư mục
     const fileAsFolder = path.join(home, 'not-a-dir.txt');
     fs.writeFileSync(fileAsFolder, 'x');
     assert.equal(probe.preflightFolder(fileAsFolder).code, 'VALIDATION_FAILED');
 
-    // Cắm lại ổ đĩa: mở lại bình thường với đúng databaseId cũ
+    // Cắm lại ổ đĩa: kiểm tra lỗi chỉ đọc (EROFS/EACCES), rồi mở lại bình thường với đúng databaseId cũ
     fs.renameSync(path.join(home, 'usb-ejected'), mountDir);
+    const origWriteFile = fs.writeFileSync;
+    fs.writeFileSync = (p, ...rest) => {
+      if (String(p).includes('.dgvc-probe-')) {
+        const e = new Error('EROFS'); e.code = 'EROFS'; throw e;
+      }
+      return origWriteFile(p, ...rest);
+    };
+    try {
+      const ro = probe.preflightFolder(mountDir);
+      assert.equal(ro.code, 'STORAGE_ERROR');
+      assert.equal(ro.reason, 'READ_ONLY');
+    } finally {
+      fs.writeFileSync = origWriteFile;
+    }
     const reopened = new AppContext({ configFile: cfgFile, defaultStorage: kind, licenseCompany: () => C('DH') });
     reopened.open();
     t.after(() => reopened.close());

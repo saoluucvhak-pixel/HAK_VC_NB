@@ -5,7 +5,7 @@ Bản ứng viên phát hành V1.13.0 nâng cấp trực tiếp từ baseline pr
 ### Trọng tâm hoàn thiện trong 1.13.0
 
 1. **G0 — Ownership, LKG, Preflight, Tombstone & ổ ngoài:**
-   - Lưu bản sao dự phòng cấu hình đã xác minh (`dgvc-config.lkg.json`), fail closed với trạng thái máy hỏng (`INTEGRITY_ERROR`/`STORAGE_ERROR`), bổ sung preflight chỉ đọc (`preflightFolder`), chặn dựng kho trắng khi ổ dữ liệu ngoại tuyến (`VOLUME_OFFLINE`), và vòng đời hồ sơ tombstone (`removeCompany` / `Gỡ hồ sơ` + gắn lại `ATTACH` bảo toàn `USERS`, backup và danh tính kho).
+   - Lưu bản sao dự phòng cấu hình đã xác minh (`dgvc-config.json.lkg`), fail closed với trạng thái máy hỏng (`INTEGRITY_ERROR`/`STORAGE_ERROR`), bổ sung preflight chỉ đọc (`preflightFolder`), chặn dựng kho trắng khi ổ dữ liệu ngoại tuyến (`VOLUME_OFFLINE`), và vòng đời hồ sơ tombstone (`removeCompany` / `Gỡ hồ sơ` + gắn lại `ATTACH` bảo toàn `USERS`, backup và danh tính kho).
 2. **G1 — Bảo mật IPC, Install Admin & Recovery QA (O04-A):**
    - Chuẩn hóa ma trận mục đích Install Admin (`company.remove`, `data.changeFolder`, `data.restore`, `archive.manage`, `storage.migrate`, `period.lock`, `license.renew`, `auth.manage`), ép `InstallAuth.CheckLogon` `public static` và whitelist payload cho `data.restore` (loại bỏ khóa `fault` qua IPC).
    - Bổ sung khóa thời gian đơn điệu mã hóa (`clock.hakclk` dùng chung toàn máy cho V4 và `.recovery-clock.bin` cho Recovery QA), hoàn nguyên giao dịch gia hạn giấy phép (`licenseUpdate.js`) và xác minh golden vector tĩnh HAK V4 + contract HAKR1/HAKRA1 QA.

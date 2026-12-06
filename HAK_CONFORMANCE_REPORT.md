@@ -6,8 +6,8 @@
 
 | Phạm vi | Vị trí / Tệp thực tế | Chủ sở hữu | Chính sách bảo vệ & tách bạch |
 |---|---|---|---|
-| Cấu hình & Registry bản cài | `userData/dgvc-config.json`, `dgvc-config.lkg.json` | Bản cài Windows | Lưu bản LKG mỗi lần ghi thành công; từ chối khởi tạo hoặc ghi đè khi lỗi; lưu `status`/`removedAt` cho tombstone; không mang bí mật khi xuất danh sách công ty. |
-| Trạng thái máy & khóa ADMIN đầu tiên | `userData/dgvc-machine-state.json` | Bản cài Windows | Fail closed (`INTEGRITY_ERROR`/`STORAGE_ERROR`) nếu tệp hỏng/không đọc ghi được; chặn mở lại ngoại lệ ADMIN đầu tiên khi restore kho cũ. |
+| Cấu hình & Registry bản cài | `userData/dgvc-config.json`, `dgvc-config.json.lkg` | Bản cài Windows | Lưu bản LKG mỗi lần ghi thành công; từ chối khởi tạo hoặc ghi đè khi lỗi; lưu `status`/`removedAt` cho tombstone; không mang bí mật khi xuất danh sách công ty. |
+| Trạng thái máy & khóa ADMIN đầu tiên | `userData/machine-state.json` | Bản cài Windows | Fail closed (`INTEGRITY_ERROR`/`STORAGE_ERROR`) nếu tệp hỏng/không đọc ghi được; chặn mở lại ngoại lệ ADMIN đầu tiên khi restore kho cũ. |
 | Install Admin & Recovery QA | `userData/install-admin.bin`, `userData/recovery-qa/.recovery-clock.bin`, `<accountId>.bin` | Windows user / DPAPI | Bảo vệ bằng DPAPI (`safeStorage`); `InstallAuth.cs` đối chiếu Windows SID + `public static CheckLogon`; xóa tệp pending không reset `.recovery-clock.bin`. |
 | Kho giấy phép & đồng hồ HAK V4 | `%LOCALAPPDATA%\HAK\DGVC\` (`license.haklic`, `clock.hakclk`, `pending-request`, `licenses/<mst>/`) | Theo máy + MST | Ngăn cách theo từng MST công ty; đồng hồ đơn điệu `clock.hakclk` dùng chung toàn máy phát hiện lùi giờ giữa các công ty và fail closed khi hỏng. |
 | Kho dữ liệu công ty | `<dataFolder>/dgvc.sqlite` hoặc `tables/` + `manifest.json` + `.lock` | Công ty (`databaseId` UUID + `MST` + `unitCode`) | `preflightFolder()` kiểm read-only / mất ổ (`VOLUME_OFFLINE`) trước khi mở; chặn đường dẫn trùng/lồng/UNC; kiểm `databaseId`/`MST` khi `open`, `ATTACH`, `relinkCompany`. |
@@ -20,7 +20,7 @@
 
 ### 2.1. Tổng hợp thay đổi hoàn thiện V1.13.0
 - **G0 (`app/main/app/AppContext.js`, `app/main/electron/companyPicker.js`, `app/main/electron/main.js`, `app/renderer/views/gate.js`):**
-  - Bổ sung LKG (`dgvc-config.lkg.json`), `preflightFolder` (`VOLUME_OFFLINE`/`READ_ONLY`/`NOT_FOUND`), chặn khởi tạo kho trắng khi ổ dữ liệu mất kết nối, vòng đời `removeCompany` tombstone + `init(ATTACH)` xóa binding cũ không nhân bản hồ sơ và bảo toàn `USERS`.
+  - Bổ sung LKG (`dgvc-config.json.lkg`), `preflightFolder` (`VOLUME_OFFLINE`/`READ_ONLY`/`NOT_FOUND`), chặn khởi tạo kho trắng khi ổ dữ liệu mất kết nối, vòng đời `removeCompany` tombstone + `init(ATTACH)` xóa binding cũ không nhân bản hồ sơ và bảo toàn `USERS`.
 - **G1 (`app/main/electron/installAdmin.js`, `app/main/native/InstallAuth.cs`, `app/main/api/router.js`, `app/main/electron/licenseUpdate.js`):**
   - Chuẩn hóa ma trận mục đích Install Admin (8 action nhạy cảm), mở `public static CheckLogon`, whitelist trường đầu vào `data.restore` (loại bỏ `fault` từ renderer), yêu cầu kép `ADMIN` + `fromMainFrame` + `requireInstallAdmin('license.renew')` khi gia hạn giấy phép.
 - **License V1.1 & Recovery QA O04-A (`app/main/licensing/manager.js`, `store.js`, `recoveryWire.js`, `licenseGate.js`, `recoveryQa.js`, `expiredRecoveryQa.js`):**

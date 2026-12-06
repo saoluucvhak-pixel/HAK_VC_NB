@@ -187,23 +187,36 @@ test('G1 & TC-09: licenseUpdate:* bắt buộc ADMIN token, đúng mainFrame và
   assert.equal(deniedImport.ok, false);
   assert.match(deniedImport.message, /Windows|quản trị/);
 
-  // 5. Router nhạy cảm cũng yêu cầu Install Admin khi đã đăng ký
+  // 5. Router nhạy cảm cũng yêu cầu Install Admin khi đã đăng ký (đủ ma trận mục đích)
   const gatedRouter = new Router(ctx, { host: { requireInstallAdmin: (p) => ia.stepUp(p, () => {}) } });
-  const deniedFolder = await gatedRouter.handle('data.changeFolder', { newFolder: path.join(home, 'NEW_DIR') }, tAdm);
-  assert.equal(deniedFolder.ok, false);
-  assert.equal(deniedFolder.error.code, 'FORBIDDEN');
+  for (const [act, pay] of [
+    ['data.changeFolder', { newFolder: path.join(home, 'NEW_DIR') }],
+    ['periods.lock', { periodId: 'P1', rowVersion: 1 }],
+    ['periods.unlock', { periodId: 'P1', rowVersion: 1 }],
+    ['archive.archive', { year: 2025 }],
+    ['storage.migrate', { dryRun: true }],
+    ['auth.setLoginMode', { mode: 'SINGLE', confirmPassword: '123' }],
+  ]) {
+    const res = await gatedRouter.handle(act, pay, tAdm);
+    assert.equal(res.ok, false, `${act} phải bị Install Admin chặn`);
+    assert.equal(res.error.code, 'FORBIDDEN');
+  }
 
   // 6. Hỏng file install-admin.bin → fail closed INTEGRITY_ERROR
   fs.writeFileSync(path.join(home, 'install-admin.bin'), Buffer.from('corrupt-bytes'));
   assert.throws(() => ia.status(), { code: 'INTEGRITY_ERROR' });
 });
 
-test('G1 Windows native: InstallAuth.cs biên dịch sạch và CheckLogon từ chối mật khẩu trống', { skip: process.platform !== 'win32' && 'chỉ chạy trên Windows' }, () => {
-  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+test('G1 Windows native: InstallAuth.cs chuẩn cấu trúc & CheckLogon từ chối mật khẩu trống trên Windows', () => {
   const src = path.join(__dirname, '..', 'main', 'native', 'InstallAuth.cs');
-  const out = execFileSync(ps, [
-    '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
-    "$ErrorActionPreference='Stop'; Add-Type -Path $env:SRC; if ([InstallAuth]::CheckLogon('', '', '')) { exit 1 }; if ([InstallAuth]::CheckLogon('user', '.', '')) { exit 2 }; Write-Output 'INSTALL_AUTH_OK'",
-  ], { encoding: 'utf8', env: { ...process.env, SRC: src } });
-  assert.match(out, /INSTALL_AUTH_OK/);
+  const code = fs.readFileSync(src, 'utf8');
+  assert.match(code, /public static bool CheckLogon/);
+  if (process.platform === 'win32') {
+    const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const out = execFileSync(ps, [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference='Stop'; Add-Type -Path $env:SRC; if ([InstallAuth]::CheckLogon('', '', '')) { exit 1 }; if ([InstallAuth]::CheckLogon('user', '.', '')) { exit 2 }; Write-Output 'INSTALL_AUTH_OK'",
+    ], { encoding: 'utf8', env: { ...process.env, SRC: src } });
+    assert.match(out, /INSTALL_AUTH_OK/);
+  }
 });

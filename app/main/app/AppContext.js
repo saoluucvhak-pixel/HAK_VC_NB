@@ -820,7 +820,7 @@ class AppContext {
     await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER', 'DATA', 'dataFolder', { dataFolder: old }, { dataFolder: cleanNew }), { user: user.username });
     const dbId = this.store.databaseId;
     if (typeof this.store.checkpoint === 'function') this.store.checkpoint();
-    this.store.close();
+    this.close();
     try {
       fs.mkdirSync(cleanNew, { recursive: true });
       for (const e of fs.readdirSync(old)) if (e !== '.lock' && !/\.sqlite-(wal|shm)$/.test(e)) fs.cpSync(path.join(old, e), path.join(cleanNew, e), { recursive: true }); // SQLite: đã đóng + checkpoint nên chép tệp .sqlite là nhất quán
@@ -855,7 +855,8 @@ class AppContext {
       try { this.open(); } catch { /* báo lỗi gốc */ }
       throw new AppError('STORAGE_ERROR', `Không lưu được cấu hình thư mục mới ${newFolder}: ${e.message} — vẫn dùng thư mục cũ ${old}`);
     }
-    try { this.open(); } catch (e) { // mở ở chỗ mới lỗi (khóa .lock, tệp hỏng…) → trả cấu hình về thư mục cũ và mở lại
+    try { this.open(); } catch (e) { // mở ở chỗ mới lỗi (khóa .lock, tệp hỏng…) → dọn thư mục mới tạo, trả cấu hình về thư mục cũ và mở lại
+      try { if (existed) { for (const x of fs.readdirSync(cleanNew)) fs.rmSync(path.join(cleanNew, x), { recursive: true, force: true }); } else fs.rmSync(cleanNew, { recursive: true, force: true }); } catch { /* cố hết sức */ }
       this.writeConfig(cfg0); try { this.open(); } catch { /* ném lỗi gốc bên dưới */ }
       throw new AppError('STORAGE_ERROR', `Đã chép sang ${newFolder} nhưng không mở được kho ở đó: ${e.message} — vẫn dùng thư mục cũ ${old}`);
     }

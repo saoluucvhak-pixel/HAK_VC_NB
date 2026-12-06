@@ -98,6 +98,18 @@ test('TC-05, TC-46, LC-36, LC-48: lùi đồng hồ ở công ty A → mở côn
   const blkCorrupt = freshB.check();
   assert.equal(blkCorrupt.ok, false);
   assert.equal(blkCorrupt.code, 'LICENSE_CLOCK_INVALID');
+
+  // Lùi đồng hồ NGAY TRONG PHIÊN ĐANG CHẠY (khi cache 30s còn hiệu lực) → stillValid() lập tức rơi về check() và chặn
+  const dirMid = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lic-mid-'));
+  t.after(() => { try { fs.rmSync(dirMid, { recursive: true, force: true }); } catch {} });
+  let midMs = Math.floor(Date.now() / 1000) * 1000;
+  const storeMid = new LicenseStore(dirMid, protector);
+  const mgrMid = new LicenseManager({ issuerKey: issuer.publicRaw, store: storeMid, clockStore: storeMid, machine, now: () => midMs, parseConfig: parseCompany });
+  const rM = mgrMid.begin().request; mgrMid.confirmResponse(L.responseCode(issuer, rM));
+  mgrMid.importFile(L.setupFile(issuer, rM, { config: L.COMPANIES.DH, issuedAt: Math.floor(midMs / 1000) - 60, expiresAt: Math.floor(midMs / 1000) + 3600 }));
+  assert.equal(mgrMid.stillValid(), true);
+  midMs -= 3600 * 1000; // lùi 1 giờ (< CHECK_TTL_MS âm!)
+  assert.equal(mgrMid.stillValid(), false);
 });
 
 test('TC-07, TC-14, LC-15, LC-46: hủy hoặc lỗi pha ghi DB khi gia hạn → hoàn nguyên giữ giấy phép cũ', async (t) => {

@@ -11,7 +11,7 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 - Hoàn thiện Recovery QA O04-A với `.recovery-clock.bin` độc lập và giữ **HAKR1/HAKRA1 production OFF**.
 
 ### Lưu trữ, Ownership & Khôi phục
-- Bổ sung cấu hình dự phòng `dgvc-config.lkg.json`, preflight thư mục chỉ đọc (`VOLUME_OFFLINE`, `READ_ONLY`, `NOT_FOUND`), chặn khởi tạo kho trắng khi thiếu ổ dữ liệu, và vòng đời tombstone `removeCompany` (`Gỡ hồ sơ`) + gắn lại `ATTACH`.
+- Bổ sung cấu hình dự phòng `dgvc-config.json.lkg`, preflight thư mục chỉ đọc (`VOLUME_OFFLINE`, `READ_ONLY`, `NOT_FOUND`), chặn khởi tạo kho trắng khi thiếu ổ dữ liệu, và vòng đời tombstone `removeCompany` (`Gỡ hồ sơ`) + gắn lại `ATTACH`.
 - Bổ sung `SqliteStore.checkpoint()`, hoàn nguyên `changeFolder` / `migrateStorage` khi ghi cấu hình lỗi, ghi nguyên tử `manifest.json` trong `_restore()` và dọn tệp `.part` khi sao lưu gặp `ENOSPC`.
 
 ### Giao diện & Electron E2E

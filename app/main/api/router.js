@@ -238,6 +238,9 @@ const INSTALL_ADMIN_PURPOSES = {
   'archive.restoreFile': 'archive.manage',
   'storage.migrate': 'storage.migrate',
   'storage.revert': 'storage.migrate',
+  'periods.lock': 'period.lock',
+  'periods.unlock': 'period.lock',
+  'periods.reopen': 'period.lock',
   'auth.setLoginMode': 'auth.manage',
   'auth.resetByLicense': 'auth.manage',
 };

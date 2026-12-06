@@ -6,15 +6,15 @@
 
 | Trạng thái | TC (72) | LC (48) | VCNB (30) | RC (60) | Tổng (210) | Ghi chú |
 |---|---:|---:|---:|---:|---:|---|
-| **PASS** | 61 | 17 | 29 | 1 | **108** | Đã có code + kiểm thử tự động thực thi & xác nhận trực tiếp trên nhánh PR #87 |
-| **PARTIAL** | 9 | 8 | 1 | 56 | **74** | Phần lớn là 56 tiêu chí Recovery HAKR1/O04-A **đạt QA** nhưng giữ HAKR1 production OFF theo `VCNB-D05`; cộng `VCNB-28` chờ Poppler Ubuntu CI & `TC-30` chờ ca kích hoạt thực |
+| **PASS** | 60 | 16 | 29 | 1 | **106** | Đã có code + kiểm thử tự động thực thi & xác nhận trực tiếp trên nhánh PR #87 |
+| **PARTIAL** | 10 | 9 | 1 | 56 | **76** | Gồm 56 tiêu chí Recovery HAKR1/O04-A **đạt QA** nhưng giữ HAKR1 production OFF theo `VCNB-D05`, `TC-69` chờ CI/EXE trên SHA cuối, `LC-48`/`TC-71` (xóa clock fallback & snapshot VM) và `VCNB-28` chờ Poppler Ubuntu CI |
 | **NOT_RUN** | 0 | 22 | 0 | 2 | **24** | Thuộc hệ thống License Center / HTML `CapPhep` dùng chung hoặc app khác ngoài phạm vi runtime VC_NB |
 | **BLOCKED** | 1 | 1 | 0 | 1 | **3** | Ca nâng cấp `1.12.0 → 1.13.0` có dữ liệu & giấy phép production đã kích hoạt (chờ máy thử Windows cô lập + kênh cấp phép chủ sở hữu) |
 | **N/A** | 1 | 0 | 0 | 0 | **1** | `TC-25` (DGVC không tích hợp Google Sheets / OAuth) |
 
 | Gate | Trạng thái | Tóm tắt |
 |---|---|---|
-| **G0** | PASS (mô phỏng ổ ngoài) / PARTIAL (rút USB vật lý) | Đã ghim `databaseId`, LKG `dgvc-config.lkg.json`, `canonicalPath`, chống chồng lấn, fail-closed `dgvc-machine-state.json`, `preflightFolder` (`VOLUME_OFFLINE`), tombstone `removeCompany` & `ATTACH` (`26/26` đạt). |
+| **G0** | PASS (mô phỏng ổ ngoài) / PARTIAL (rút USB vật lý) | Đã ghim `databaseId`, LKG `dgvc-config.json.lkg`, `canonicalPath`, chống chồng lấn, fail-closed `machine-state.json`, `preflightFolder` (`VOLUME_OFFLINE`, `READ_ONLY`), tombstone `removeCompany` & `ATTACH` (`26/26` đạt). |
 | **G1** | PASS | Ma trận IPC 90+ route, whitelist `data.restore`, `InstallAuth.CheckLogon` public static, dual-auth `ADMIN + InstallAdmin` trên `licenseUpdate`, clock `clock.hakclk` + `.recovery-clock.bin`, ENOSPC/5 pha restore fault injection (`18/18` + `45/45` đạt). |
 | **G2** | PASS (Windows Edge; chờ Poppler CI) | Đạt `ĐH → HAKQN → HAK → ĐH`, `D.confirmDraft`, `TaskDrain`, `D.navEpoch` (`STALE_CONTEXT`), `ui.contrast-scan.e2e.test.js` (`0` lỗi trên 8 theme), `verify:seed` (`TẤT CẢ KHỚP EXCEL`), `test:electron:win` (`5/5` đạt), SQLite Edge (`638/645 pass, 0 fail`). |
 | **G3** | BLOCKED (ca đã kích hoạt) / READY (smoke cô lập) | Bộ cài `DGVC-Setup-1.13.0.exe` đã nâng version + `dgvc.nsi` khóa tiến trình `DGVC.exe`; **BLOCKED** ca nâng cấp dữ liệu & giấy phép production đã kích hoạt chờ kênh chủ sở hữu. |
@@ -91,9 +91,9 @@
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | Cùng khóa hoặc từ chối; check-only không mutate | PASS | `app/installer/dgvc.nsi` (`.onInit` & `un.onInit` khóa cả `FindWindow` lẫn `tasklist DGVC.exe`) + `tests/windows-installer.ps1 -Isolated -ProductionCheck`: xác nhận trực tiếp abort khi `DGVC.exe` đang mở và không chạm dữ liệu thật. |
 | TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PASS | `tests/acceptance.slice-business.test.js` + `tests/licensing.electron.js` + `tests/electron.draft-and-drain.js`. |
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | BLOCKED | `windows-installer.ps1 -Isolated -ProductionCheck` (`1.12.0 → 1.13.0`) sẵn sàng cho smoke; ca **nâng cấp dữ liệu & giấy phép production đã kích hoạt** BLOCKED chờ máy thử cô lập & kênh riêng từ chủ sở hữu. |
-| TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PASS | `tests/security.ipc-matrix.test.js` (`licenseUpdate:*` kiểm kép `ADMIN` token + `requireInstallAdmin('license.renew')`) & `tests/licensing.electron.js`. |
+| TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PASS | `tests/security.ipc-matrix.test.js` (`licenseUpdate:*` kiểm kép `ADMIN` token + `requireInstallAdmin('license.renew')`). |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | PASS | `tests/backup.restore-journal.test.js` & `tests/restore.windows-phases.test.js`. |
-| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PASS | Chốt 1 commit SHA cuối trên PR #87, log CI xanh đủ job và đúng SHA-256 `DGVC-Setup-1.13.0.exe` + `BUILD_INFO.json`. |
+| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PARTIAL | Đang chốt commit SHA cuối trên PR #87, chờ CI Ubuntu (`# skipped 0`) và `release.yml (publish=false)` hoàn tất kèm `BUILD_INFO.json` & SHA-256 `DGVC-Setup-1.13.0.exe`. |
 | TC-70 | Build QA và production | QA không thể phát hành; kiểm tra khóa ghim và không có bypass | PASS | `app/tools/assert-no-qa-policy.js`, `tests/licensing.release.test.js` & `tests/windows-installer.ps1 -ProductionCheck`. |
 | TC-71 | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | Không tự coi lần đầu; recovery theo policy, nêu giới hạn offline | PARTIAL | `tests/licensing.clock-and-renewal.test.js`, `tests/recovery.o04-full.test.js` (`.recovery-clock.bin`) & `tests/auth.login-mode.test.js`; nêu rõ giới hạn chống rollback snapshot VM phần cứng offline. |
 | TC-72 | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | Kết quả, số liệu, template, quy tắc kỳ và định dạng được bảo toàn | PASS | `tests/acceptance.slice-business.test.js` & `tests/storage.fixes182.test.js`: khớp 100% Excel/cước/dầu/kỳ chốt/BKVC/thuê VC/MISA/`.dgvc` trước và sau JSON→SQLite. |
@@ -149,7 +149,7 @@
 | LC-45 | Hai yêu cầu recovery cùng lúc, phản hồi cũ, crash sau consume — Chỉ request đúng còn hiệu lực; không replay | PASS | `tests/auth.reset-by-license.test.js`, `tests/recovery-qa-adapter.test.js` & `tests/recovery.o04-full.test.js`. |
 | LC-46 | Renewal thất bại ở từng pha ghi license/metadata — Giữ license cũ, DB và pending nhất quán | PASS | `tests/licensing.clock-and-renewal.test.js`: `licenseUpdate` hoàn nguyên `license.haklic` + archive khi `afterImport` lỗi. |
 | LC-47 | Issuer và verifier khác phiên bản — Golden V4 vẫn đạt; capability không hỗ trợ bị chặn | PASS | `tests/licensing.clock-and-renewal.test.js` (`fixtures/hak-v4/vectors.json`) & `tests/recovery.shared-contract.test.js` (`CAPABILITY`). |
-| LC-48 | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy; không giả vờ chống snapshot toàn máy tuyệt đối | PASS | `tests/licensing.clock-and-renewal.test.js` & `tests/recovery.o04-full.test.js`: sửa hỏng `clock.hakclk`/`.recovery-clock.bin` fail closed, xóa `.bin` không xóa mốc thời gian; ghi nhận giới hạn snapshot VM phần cứng. |
+| LC-48 | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy; không giả vờ chống snapshot toàn máy tuyệt đối | PARTIAL | `tests/licensing.clock-and-renewal.test.js` & `tests/recovery.o04-full.test.js`: sửa hỏng `clock.hakclk`/`.recovery-clock.bin` fail closed và xóa `<accountId>.bin` giữ nguyên mốc `.recovery-clock.bin`; trường hợp thiếu hoàn toàn `clock.hakclk` fallback reset mốc nhằm tương thích nâng cấp `1.12.0 → 1.13.0` và giới hạn snapshot VM phần cứng được giữ mở. |
 
 ## VCNB — nghiệp vụ riêng (30 tiêu chí)
 
@@ -157,12 +157,12 @@
 |---|---|---|---|---|
 | VCNB-01 | Cách ly dữ liệu từng công ty | A→B→C→A; DB, auth, cache, backup, audit và context không lẫn | PASS | `tests/acceptance.slice-business.test.js`, `tests/licensing.electron.js` & `tests/electron.draft-and-drain.js`. |
 | VCNB-02 | Danh mục đơn vị | Giữ ID, MST đối tác và quan hệ chủ hồ sơ; không sửa đối tác theo license | PASS | `tests/licensing.company.test.js` & `tests/acceptance.slice-business.test.js`. |
-| VCNB-03 | Danh mục phương tiện | Số lượng, mã xe, biển số, liên kết giữ nguyên | PASS | `tests/acceptance.slice-business.test.js` & `tests/vehicles.*.test.js`. |
-| VCNB-04 | Tuyến vận chuyển | Mã tuyến, khoảng cách và liên kết không đổi | PASS | `tests/acceptance.slice-business.test.js` & `tests/routes.*.test.js`. |
+| VCNB-03 | Danh mục phương tiện | Số lượng, mã xe, biển số, liên kết giữ nguyên | PASS | `tests/acceptance.slice-business.test.js` & `tests/vehicle.*.test.js`. |
+| VCNB-04 | Tuyến vận chuyển | Mã tuyến, khoảng cách và liên kết không đổi | PASS | `tests/acceptance.slice-business.test.js`, `tests/route.code.test.js` & `tests/ui.routes-*.test.js`. |
 | VCNB-05 | Hợp đồng vận chuyển | Hai bên, điều khoản và kỳ hiệu lực khớp baseline | PASS | `tests/acceptance.slice-business.test.js` & `tests/ui.contract-tabs.e2e.test.js`. |
 | VCNB-06 | Hợp đồng xe | Liên kết xe, hợp đồng, hiệu lực giữ nguyên | PASS | `tests/acceptance.slice-business.test.js` & `tests/ui.fixes182.e2e.test.js`. |
 | VCNB-07 | Nhập phiếu cân Excel | Fixture có header, đơn vị và lỗi; kết quả đúng mapping hiện hành | PASS | `tests/acceptance.slice-business.test.js`, `tests/ui.import-profiles.e2e.test.js` & `npm run verify:seed`. |
-| VCNB-08 | Nhập lại phiếu cân | Không nhân đôi khóa nghiệp vụ; báo trùng đúng | PASS | `tests/import.dedup*.test.js` & `tests/spec.roles-sync.test.js`. |
+| VCNB-08 | Nhập lại phiếu cân | Không nhân đôi khóa nghiệp vụ; báo trùng đúng | PASS | `tests/import.e2e.test.js` & `tests/spec.roles-sync.test.js`. |
 | VCNB-09 | Khối lượng vận chuyển | Tổng theo xe/tuyến/kỳ khớp baseline | PASS | `npm run verify:seed` (`TẤT CẢ KHỚP EXCEL`), `tests/acceptance.slice-business.test.js` & `tests/compare.excel.test.js`. |
 | VCNB-10 | Quy đổi đơn vị | Fixture kg/tấn và làm tròn theo policy hiện hành | PASS | `tests/calc.knownanswer.test.js` & `npm run verify:seed`. |
 | VCNB-11 | Đơn giá theo tuyến | Đúng tuyến, hợp đồng và quy tắc lựa chọn | PASS | `tests/calc.knownanswer.test.js` & `tests/acceptance.slice-business.test.js`. |
@@ -180,7 +180,7 @@
 | VCNB-23 | Nhập gói .dgvc | Khác MST đối tác hợp lệ được nhận; sai người nhận/quyền/hợp đồng bị chặn | PASS | `tests/restore.windows-phases.test.js` & `tests/acceptance.slice-business.test.js`. |
 | VCNB-24 | Trùng và xung đột gói | Nhập lặp không nhân đôi; giữ quyết định xung đột và nguồn gốc | PASS | `tests/exchange.test.js` & `tests/acceptance.slice-business.test.js`. |
 | VCNB-25 | Kỳ nhận đối tác | Kỳ IMPORTED chỉ xem/in theo policy; không sửa trái quyền | PASS | `tests/app.e2e.test.js` & `tests/acceptance.slice-business.test.js`. |
-| VCNB-26 | Đối chiếu hai bên | Tổng phiếu, khối lượng, giá trị và kỳ tương ứng khớp | PASS | `tests/reconcile.*.test.js` & `tests/acceptance.slice-business.test.js`. |
+| VCNB-26 | Đối chiếu hai bên | Tổng phiếu, khối lượng, giá trị và kỳ tương ứng khớp | PASS | `tests/reconcile.test.js`, `tests/subcontract.reconcile.test.js`, `tests/ui.reconcile.e2e.test.js` & `tests/acceptance.slice-business.test.js`. |
 | VCNB-27 | Xuất hóa đơn MISA | Cột, định dạng, thuế và tổng đúng mẫu hiện hữu nếu xác minh tính năng | PASS | `tests/misa.invoice.test.js` & `tests/acceptance.slice-business.test.js` (trước và sau JSON→SQLite). |
 | VCNB-28 | Excel/PDF | Đối chiếu từng bảng, tổng và định dạng với golden | PARTIAL | Excel golden & `electron.smoke.js` printToPDF đạt 100%; 4 ca đọc chữ PDF dùng `pdftotext` bị bỏ qua trên Windows thiếu Poppler (chờ CI Ubuntu xác nhận 0 skipped). |
 | VCNB-29 | Migration JSON→SQLite | Đếm dòng, quan hệ, dữ liệu chốt, chứng từ và tổng khớp; chạy lại không nhân đôi | PASS | `tests/acceptance.slice-business.test.js`, `tests/electron.autoupgrade.js` & `tests/storage.fixes182.test.js`. |
@@ -212,11 +212,11 @@ Theo quyết định `VCNB-D05`, **HAKR1/HAKRA1 production giữ OFF** trong `1.
 
 | Nhóm mã chưa PASS | Phân loại | Nguyên nhân chưa đạt | File liên quan | Test / hành động cần bổ sung | Phụ thuộc & phụ trách |
 |---|---|---|---|---|---|
-| `TC-66`, `LC-16`, `RC-59` | **ENVIRONMENT / BLOCKED** | Chưa có máy Windows cách ly đã kích hoạt `1.12.0` bằng giấy phép production thật để chạy nâng cấp thực | `app/tests/windows-installer.ps1`, `docs/KCS_BAN_GIAO...` | Bổ sung giấy phép test qua kênh riêng trên máy Windows cô lập, nâng cấp `1.12.0 → 1.13.0` | Chủ sở hữu cấp phép + KCS |
-| `TC-08`, `TC-30` | **P1 / BUILD** | Đã chạy qua smoke cô lập (`DGVC-Setup-1.13.0.exe` cài đè `1.12.0`); phần nâng cấp có dữ liệu & giấy phép production đã kích hoạt gộp với `TC-66` | `app/tests/windows-installer.ps1`, `.github/workflows/release.yml` | Chạy workflow `release.yml (publish=false)` trên CI + thực nghiệm nâng cấp có dữ liệu kích hoạt | BUILD / CI Windows Runner |
-| `VCNB-28` | **ENVIRONMENT** | Windows host thiếu `pdftotext` (Poppler) nên bỏ qua 4 kiểm tra đọc chữ PDF | `.github/workflows/ci.yml`, `app/tests/report.*.test.js` | Xác nhận job `test` và `test-sqlite` trên Ubuntu CI đạt `0 skipped` | CI Ubuntu Runner |
-| `RC-60` | **P1 / KCS** | Chờ gắn link CI Ubuntu/Windows + SHA-256 EXE duy nhất + ký xác nhận KCS độc lập | `HAK_PROGRESS.md`, `HAK_ACCEPTANCE_MATRIX.md` | Push SHA cuối lên PR #87, lấy link CI & báo cáo KCS độc lập | KCS + DOC Agent |
+| `TC-66`, `LC-16`, `RC-59` | **P0 / ENVIRONMENT** | Chưa có máy Windows cách ly đã kích hoạt `1.12.0` bằng giấy phép production thật để chạy nâng cấp thực | `app/tests/windows-installer.ps1`, `HAK_PROGRESS.md` | Bổ sung giấy phép test qua kênh riêng trên máy Windows cô lập, nâng cấp `1.12.0 → 1.13.0` | Chủ sở hữu cấp phép + KCS |
+| `TC-69`, `RC-60` | **P1 / KCS** | Chờ CI Ubuntu (`# skipped 0`) & Windows `release.yml (publish=false)` chạy xong trên SHA cuối để gắn log CI + SHA-256 `DGVC-Setup-1.13.0.exe` | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `HAK_ACCEPTANCE_MATRIX.md` | Push SHA cuối lên PR #87, lấy link CI & báo cáo KCS cuối | KCS + DOC Agent |
+| `TC-08`, `TC-30` | **P1 / BUILD** | Đã chạy qua smoke cô lập cục bộ (`DGVC-Setup-1.13.0.exe` cài đè `1.12.0`); phần nâng cấp có dữ liệu & giấy phép production đã kích hoạt gộp với `TC-66` | `app/tests/windows-installer.ps1`, `.github/workflows/release.yml` | Chạy `release.yml (publish=false)` trên CI + thực nghiệm nâng cấp có dữ liệu kích hoạt | BUILD / CI Windows Runner |
+| `VCNB-28` | **ENVIRONMENT** | Windows host thiếu `pdftotext` (Poppler) nên bỏ qua 4 kiểm tra đọc chữ PDF | `.github/workflows/ci.yml`, `app/tests/report.multipage.test.js`, `app/tests/reports.test.js` | Xác nhận job `test` và `test-sqlite` trên Ubuntu CI đạt `0 skipped` | CI Ubuntu Runner |
 | `TC-18` | **ENVIRONMENT** | Máy test CI không có USB/ổ gắn ngoài rút nóng vật lý (đã đạt kiểm mô phỏng `VOLUME_OFFLINE`) | `app/main/app/AppContext.js`, `app/renderer/views/gate.js` | Thử rút nóng ổ USB thật trên máy Windows cô lập | Tester Windows |
 | `TC-49`, `TC-50`, `TC-56`, `LC-04`, `LC-17`, `LC-19..23`, `RC-01..52`, `RC-55..57` | **POLICY (`VCNB-D05`)** | Quyết định chủ sở hữu giữ HAKR1/HAKRA1 production = OFF; mọi chức năng O04-A đã nghiệm thu QA | `app/main/electron/recoveryQa.js`, `recoveryWire.js`, `HAK-PublicKey.jwk` | Chỉ kích hoạt production khi có quyết định kiến trúc & issuer chính thức | Chủ sở hữu + Security |
-| `TC-58`, `TC-63`, `TC-71`, `LC-44` | **P1** | Còn một số nhánh crash đa bước lúc onboarding mới / migrate account legacy & giới hạn snapshot VM phần cứng | `app/main/app/AppContext.js`, `app/main/services/AuthService.js` | Bổ sung fault-injection onboarding 3 bước / migrate legacy & kiểm thực nghiệm Windows | STORAGE / SECURITY |
+| `TC-58`, `TC-63`, `TC-71`, `LC-44`, `LC-48` | **P1 / P2** | Còn nhánh crash đa bước lúc onboarding mới / migrate account legacy, thiếu `clock.hakclk` fallback `1.12.0 → 1.13.0` & giới hạn snapshot VM phần cứng | `app/main/app/AppContext.js`, `app/main/licensing/store.js` | Bổ sung fault-injection onboarding 3 bước / migrate legacy & kiểm thực nghiệm Windows | STORAGE / SECURITY |
 | `LC-06..LC-12`, `LC-25..LC-34`, `LC-37..LC-41`, `RC-53`, `RC-54` | **POLICY / EXTERNAL** | Các tiêu chí quản lý vault, sổ phát hành, CSV, WebCrypto của HTML `CapPhep` hoặc app khác (`BaoCaoNgay`, `XuatHang`) ngoài runtime VC_NB | Kho `HAK-CapPhep` / License Center | Nghiệm thu tại kho License Center dùng chung của HAK Group | HAK License Center Team |

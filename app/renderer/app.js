@@ -560,6 +560,12 @@
   window.addEventListener('DOMContentLoaded', async () => {
     const st = await D.api('setup.status', {}, { quiet: true }).catch((e) => ({ error: e }));
     D.state.setup = st;
+    if (st && st.error) {
+      document.getElementById('root').append(h('div', { class: 'card', style: { maxWidth: '560px', margin: '48px auto' } },
+        h('h2', {}, 'Không mở được cấu hình hoặc dữ liệu'),
+        h('p', {}, st.error.message || 'Lỗi kiểm tra trạng thái hệ thống.')));
+      return;
+    }
     D.go(st.initialized ? 'login' : 'setup');
   });
 })();
