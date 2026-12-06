@@ -72,6 +72,7 @@ function runInstaller(installerPath, installDir, { extraArgs = [] } = {}) {
 
 function verifyInstalledAsar(installDir, expectedVersion, expectedIssuerX, requireInstallAuth) {
   const archive = path.join(installDir, 'resources', 'app.asar');
+  asar.uncacheAll(); // @electron/asar cache header theo đường dẫn: sau nâng cấp app.asar đổi nội dung nên phải bỏ cache
   const read = (rel) => asar.extractFile(archive, path.join(...rel.split('/'))).toString('utf8');
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.version, expectedVersion, `Version phải là ${expectedVersion}`);
