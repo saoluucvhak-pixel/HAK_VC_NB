@@ -11,9 +11,9 @@ Thay thế vòng lặp "build → xin cấp phép → sửa code → xin cấp l
 | Nhóm | Tiêu chí | Phạm vi cần để đóng | Ghi chú |
 |---|---|---|---|
 | Nâng cấp trên hồ sơ production đã kích hoạt | `TC-66`, `LC-16`, `RC-59`, `TC-08`, `TC-30`, `TC-71` | **C (một phiên cuối)** | Bằng chứng QA đã có (preflight 1.12.0→1.13.0, repair, rollback đạt). Phần còn thiếu duy nhất là chạy trên giấy phép production thật. Một phiên Windows duy nhất làm cả sáu. |
-| HAKR1/HAKRA1 production | `TC-49`, `TC-50`, `TC-56`, `LC-19..23`, `LC-44`, `RC-01..52`, `RC-56`, `RC-57`, `RC-60` | **Không thuộc đợt này** — giữ OFF theo `VCNB-D05` | Đã có bằng chứng B (O04-A QA). Giữ `PARTIAL`, ghi rõ "production OFF theo D05"; không đòi cấp phép production. |
+| HAKR1/HAKRA1 production | `TC-49`, `TC-50`, `TC-56`, `LC-19..23`, `LC-44`, `RC-01..52`, `RC-56`, `RC-57` | **Không thuộc đợt này** — giữ OFF theo `VCNB-D05` | Đã có bằng chứng B (O04-A QA). Giữ `PARTIAL`, ghi rõ "production OFF theo D05"; không đòi cấp phép production. |
 | Giới hạn phần cứng | `TC-18` | Ghi giới hạn | Đã đạt OS `subst` unmount; rút nóng USB vật lý ngoài khả năng runner. |
-| Chốt cuối | `TC-69` | KCS độc lập đúng SHA cuối | Làm sau khi chốt ứng viên. |
+| Chốt cuối | `TC-69`, `RC-60` | KCS độc lập đúng SHA cuối | Làm sau khi chốt ứng viên. |
 | License Center dùng chung | `LC-06..09`, `LC-25..34`, `LC-37..41`, `RC-53`, `RC-54` (21 `NOT_RUN`) | Gap packet chung, ngoài runtime VC_NB | `docs/HAK_GAP_PACKET_LICENSE_CENTER.md`; không kiểm tay trong VC_NB. `LC-04` thuộc nhóm HAKR1/D05 (PARTIAL), không thuộc gói này. |
 
 Vì vậy phần **C** chỉ còn 6 tiêu chí gói trong một phiên; mọi tiêu chí khác đóng bằng SOURCE/QA hoặc được ghi giới hạn.

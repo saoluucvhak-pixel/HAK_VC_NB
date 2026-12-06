@@ -18,10 +18,11 @@ Trạng thái: áp dụng cho HAK_VC_NB; **chưa** triển khai sang repo khác 
 - Chỉ nhận bình luận của tác giả trong `HAK_SEAL_AUTHORS`; chống phát lại bằng IV theo phiên và khóa tạm duy nhất mỗi phiên.
 - Token được tìm trong bình luận, chịu được chân trang GitHub tự thêm (nguyên nhân lỗi phiên `kY7HrgbFQLhBKtYK`); bảo mật dựa vào AEAD + xác thực payload, **không** dựa vào định dạng hay việc xóa bình luận.
 - Hết hạn: runner sửa bình luận yêu cầu thành "ĐÃ HẾT HẠN" và kết thúc lỗi; cần phiên mới.
-- Dọn dẹp: `.haksetup` tạm ghi ở `RUNNER_TEMP` (0600) và xóa trong `finally`; bước workflow `if: always()` xóa `haksetup-*.haksetup` và `isolated-home`; không có `HAKA4`/`.haksetup` dạng rõ trong Issue, log (đã `add-mask`), artifact hay repo. Artifact chỉ gồm `results.json`, `manifest-check.json`, `preflight.txt`, `channel-request.json`.
+- Dọn dẹp: `.haksetup` tạm ghi ở `RUNNER_TEMP` (quyền 0600 chỉ có tác dụng trên Linux/macOS; trên Windows dựa vào xóa trong `finally` và bước dọn) và xóa trong `finally`; bước workflow `if: always()` xóa `haksetup-*.haksetup` và `isolated-home`; không có `HAKA4`/`.haksetup` dạng rõ trong Issue, log (đã `add-mask`), artifact hay repo. Artifact chỉ gồm `results.json`, `manifest-check.json`, `preflight.txt`, `channel-request.json`.
 - Phân trang bình luận Issue (tối đa 10 trang × 100).
 
 ## Kết luận check-run
+Harness ghi `complete:true` vào `results.json` chỉ ở cuối; lỗi giữa chừng ghi mục `LỖI HARNESS` và `complete:false` → `failure`. `success` còn cần đủ các bước bắt buộc (kích hoạt thật, giữ kích hoạt sau nâng cấp, đối chiếu dữ liệu theo bảng, repair, rollback). Preflight mô phỏng đoạn tạo/đối chiếu dữ liệu (không cần giấy phép) để lộ lỗi sớm.
 `QA Production Upgrade Verification`: `success` **chỉ** khi owner-mode chạy xong với "Kích hoạt production thật" đạt và mọi assertion đạt; preflight đạt → `neutral` ("PREFLIGHT ONLY"); có assertion lỗi → `failure`. Không dùng chuỗi `PASS` trong log để kết luận.
 
 ## Giới hạn

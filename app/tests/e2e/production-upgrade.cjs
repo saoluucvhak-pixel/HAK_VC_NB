@@ -20,6 +20,7 @@ const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 const asar = require('@electron/asar');
 const { _electron: electron } = require('playwright-core');
+const { compareFingerprints } = require('./fingerprint-compare.cjs');
 const { sealForSession, decryptChannel, aadFor, validateSealedPayload, pollSealed } = require('./hak-channel.cjs');
 
 const argv = process.argv.slice(2);
@@ -43,6 +44,7 @@ const ALLOWED_AUTHORS = (process.env.HAK_SEAL_AUTHORS || process.env.GITHUB_REPO
 
 const EXPECTED_112_SHA256 = '918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6';
 const RESULTS = [];
+let COMPLETE = false;
 
 fs.mkdirSync(OUT, { recursive: true });
 const sha256File = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').toLowerCase();
@@ -50,7 +52,7 @@ const addMask = (s) => { if (s && process.env.GITHUB_ACTIONS) console.log(`::add
 
 function record(name, pass, detail = '') {
   RESULTS.push({ name, pass: !!pass, detail: String(detail || ''), at: new Date().toISOString() });
-  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, results: RESULTS }, null, 2));
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, complete: COMPLETE, results: RESULTS }, null, 2));
   console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
   if (!pass) throw new Error(`${name}: ${detail}`);
 }
@@ -109,6 +111,34 @@ async function launchIsolated(exePath, isoHome) {
       DGVC_DOCUMENTS: path.join(isoHome, 'Documents'),
     },
   });
+}
+
+/** Tạo dữ liệu mẫu (không cần giấy phép) bằng AppContext trong Node, sao lưu và lấy dấu vân tay + databaseId + số USERS. */
+async function seedData(home) {
+  const { AppContext } = require('../../main/app/AppContext');
+  const ctx = new AppContext({ configFile: path.join(home, 'userData', 'dgvc-config.json'), documentsDir: path.join(home, 'Documents') });
+  await ctx.init({ mode: 'NEW', dataFolder: path.join(home, 'Documents', 'DGVC_PROD_UPGRADE'), unitCode: 'DH', loginMode: 'ACCOUNT', account: { username: 'prod.owner', password: 'ProdOwner2026!' } });
+  await ctx.svc.backup.backup({ kind: 'manual', note: 'pre-113-upgrade', user: { username: 'prod.owner' } });
+  const snap = { databaseId: ctx.store.databaseId, fingerprint: ctx.store.fingerprint(), users: ctx.store.all('USERS').length };
+  ctx.close();
+  return snap;
+}
+function verifyData(home, snap) {
+  const { AppContext } = require('../../main/app/AppContext');
+  const ctx = new AppContext({ configFile: path.join(home, 'userData', 'dgvc-config.json'), documentsDir: path.join(home, 'Documents') });
+  ctx.open();
+  try {
+    assert.equal(ctx.store.databaseId, snap.databaseId, 'databaseId phải giữ nguyên');
+    assert.equal(ctx.store.all('USERS').length, snap.users, 'Số USERS phải giữ nguyên');
+    const errs = compareFingerprints(snap.fingerprint, ctx.store.fingerprint());
+    assert.deepEqual(errs, [], `Dữ liệu thay đổi: ${errs.join('; ')}`);
+    return ctx.readMachineState();
+  } finally { ctx.close(); }
+}
+async function waitFor(fn, ms, step = 500) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, step)); }
+  return !!fn();
 }
 
 (async () => {
@@ -170,17 +200,31 @@ async function launchIsolated(exePath, isoHome) {
   verifyInstalledAsar(installDir, '1.12.0', officialKeyX, false);
   let app = await launchIsolated(exe, isoHome);
   let req112 = '';
+  let ownerWin = null;
   try {
     const win = await app.firstWindow();
     await win.locator('#request').waitFor({ timeout: 30000 });
     req112 = await win.locator('#request').inputValue();
     assert.ok(req112.startsWith('HAK4.'), '1.12.0 phải xuất mã yêu cầu HAK4.');
     assert.equal(await win.evaluate(() => typeof window.dgvc), 'undefined');
+    // Mỗi lần mở app tạo phiên HAK4 mới (nonce + X25519, `pending` chỉ nằm trong bộ nhớ): owner-mode PHẢI giữ nguyên tiến trình này
+    // trong suốt thời gian chờ phản hồi, nếu không HAKA4 cấp cho `req112` sẽ bị từ chối.
+    if (MODE === 'owner') ownerWin = win;
   } finally {
-    await app.close();
-    killDgvc();
+    if (!ownerWin) { await app.close(); killDgvc(); }
   }
   record('Baseline 1.12.0 cài cô lập & mở cổng kích hoạt HAK4', true, `requestLen=${req112.length}`);
+
+  // Mô phỏng (không cần giấy phép) đoạn tạo dữ liệu → so sánh dấu vân tay, để lộ lỗi sớm trước phiên cấp phép thật.
+  {
+    const simHome = path.join(OUT, 'sim-home');
+    fs.mkdirSync(path.join(simHome, 'userData'), { recursive: true });
+    fs.mkdirSync(path.join(simHome, 'Documents'), { recursive: true });
+    const simSnap = await seedData(simHome);
+    verifyData(simHome, simSnap);
+    fs.rmSync(simHome, { recursive: true, force: true });
+    record('Mô phỏng tạo dữ liệu, sao lưu, mở lại và đối chiếu dấu vân tay (không cần giấy phép)', true);
+  }
 
   if (MODE === 'owner') {
     const session = crypto.randomBytes(12).toString('base64url');
@@ -227,6 +271,7 @@ async function launchIsolated(exePath, isoHome) {
     });
     if (!sealed?.replyCode || !sealed?.setupBase64) {
       if (requestCommentId) gh(['api', '-X', 'PATCH', `repos/${REPO}/issues/comments/${requestCommentId}`, '-f', `body=[HAK-SEAL-REQUEST] Phiên \`${session}\` ĐÃ HẾT HẠN — không còn hiệu lực, cần phiên mới.`]);
+      if (ownerWin) { await app.close().catch(() => {}); killDgvc(); }
       throw new Error(`Hết thời gian chờ (${WAIT_MIN} phút) hoặc phản hồi HAKSEAL1 thiếu replyCode/setupBase64`);
     }
     addMask(sealed.replyCode);
@@ -234,10 +279,10 @@ async function launchIsolated(exePath, isoHome) {
     const tmpSetup = path.join(process.env.RUNNER_TEMP || os.tmpdir(), `haksetup-${session}.haksetup`);
     fs.writeFileSync(tmpSetup, Buffer.from(sealed.setupBase64, 'base64'), { mode: 0o600 });
     try {
-      app = await launchIsolated(exe, isoHome);
       try {
-        const win = await app.firstWindow();
-        await win.locator('#request').waitFor({ timeout: 30000 });
+        const win = ownerWin;
+        const reqNow = await win.locator('#request').inputValue().catch(() => '');
+        assert.equal(reqNow, req112, '1.12.0 đã đổi/đóng phiên yêu cầu HAK4 trong lúc chờ — cần phiên mới');
         await win.locator('#response').fill(sealed.replyCode);
         await win.locator('#check').click();
         await app.evaluate(({ dialog }, target) => {
@@ -258,14 +303,7 @@ async function launchIsolated(exePath, isoHome) {
 
   let preUpgradeSnap = null;
   if (MODE === 'owner') {
-    const { AppContext } = require('../../main/app/AppContext');
-    const cfgPath = path.join(isoHome, 'userData', 'dgvc-config.json');
-    const dataPath = path.join(isoHome, 'Documents', 'DGVC_PROD_UPGRADE');
-    const ctxPre = new AppContext({ configFile: cfgPath, documentsDir: path.join(isoHome, 'Documents') });
-    await ctxPre.init({ mode: 'NEW', dataFolder: dataPath, unitCode: 'DH', loginMode: 'ACCOUNT', account: { username: 'prod.owner', password: 'ProdOwner2026!' } });
-    await ctxPre.svc.backup.backup({ kind: 'manual', note: 'pre-113-upgrade', user: { username: 'prod.owner' } });
-    preUpgradeSnap = { databaseId: ctxPre.store.databaseId, fingerprint: ctxPre.store.fingerprint(), users: ctxPre.store.all('USERS').length };
-    ctxPre.close();
+    preUpgradeSnap = await seedData(isoHome);
   }
 
   // Bước 2: Nâng cấp 1.12.0 → 1.13.0 candidate & kiểm repair / rollback
@@ -275,9 +313,13 @@ async function launchIsolated(exePath, isoHome) {
   try {
     const win = await app.firstWindow();
     if (MODE === 'owner') {
-      await win.waitForTimeout(2000);
-      const url = win.url();
-      record('Sau nâng cấp 1.12.0 → 1.13.0 giữ nguyên kích hoạt (không hỏi lại HAK4)', !/activation/i.test(url), url);
+      const okWin = await waitFor(() => app.windows().some((w) => /renderer[\\/]+index\.html|company-picker/.test(w.url())), 30000);
+      const urls = app.windows().map((w) => w.url()).join(' | ');
+      record('Sau nâng cấp 1.12.0 → 1.13.0 giữ nguyên kích hoạt (mở cửa sổ chính/chọn đơn vị, không hỏi lại HAK4)', okWin && !app.windows().some((w) => /activation/i.test(w.url())), urls);
+      const clkFile = path.join(isoHome, 'LocalAppData', 'HAK', 'DGVC', 'clock.hakclk');
+      const msFile = path.join(isoHome, 'userData', 'machine-state.json');
+      const anchored = await waitFor(() => fs.existsSync(clkFile) && fs.existsSync(msFile) && /licenseClockMaxSec/.test(fs.readFileSync(msFile, 'utf8')), 30000);
+      record('1.13.0 ghi clock.hakclk và neo machine-state (licenseClockMaxSec)', anchored, `clk=${fs.existsSync(clkFile)} ms=${fs.existsSync(msFile)}`);
     } else {
       await win.locator('#request').waitFor({ timeout: 30000 });
       const req113 = await win.locator('#request').inputValue();
@@ -291,18 +333,9 @@ async function launchIsolated(exePath, isoHome) {
   }
 
   if (MODE === 'owner' && preUpgradeSnap) {
-    const { AppContext } = require('../../main/app/AppContext');
-    const ctxPost = new AppContext({ configFile: path.join(isoHome, 'userData', 'dgvc-config.json'), documentsDir: path.join(isoHome, 'Documents') });
-    ctxPost.open();
-    const postFp = ctxPost.store.fingerprint();
-    const ms = ctxPost.readMachineState();
-    const clkExists = fs.existsSync(path.join(isoHome, 'LocalAppData', 'HAK', 'DGVC', 'clock.hakclk'));
-    assert.equal(ctxPost.store.databaseId, preUpgradeSnap.databaseId);
-    assert.equal(ctxPost.store.all('USERS').length, preUpgradeSnap.users);
-    assert.deepEqual(postFp.tables, preUpgradeSnap.fingerprint.tables);
-    assert.ok(clkExists && Number.isSafeInteger(ms.licenseClockMaxSec), '1.13.0 phải khởi tạo clock.hakclk & neo machine-state sau nâng cấp từ 1.12.0');
-    ctxPost.close();
-    record('Đối chiếu dữ liệu, databaseId, USERS, clock & neo machine-state sau nâng cấp 1.12.0 → 1.13.0', true);
+    const ms = verifyData(isoHome, preUpgradeSnap);
+    assert.ok(Number.isSafeInteger(ms.licenseClockMaxSec), 'machine-state phải có licenseClockMaxSec');
+    record('Đối chiếu databaseId, USERS, dấu vân tay theo bảng (AUDIT_LOG chỉ tăng) sau nâng cấp 1.12.0 → 1.13.0', true);
   }
 
   // Repair 1.13.0 → 1.13.0
@@ -317,9 +350,16 @@ async function launchIsolated(exePath, isoHome) {
   verifyInstalledAsar(installDir, buildInfo?.version || '1.13.0', officialKeyX, true);
   record('Rollback về 1.12.0 và tái nâng cấp 1.13.0 sạch', true);
 
+  COMPLETE = true;
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, complete: COMPLETE, results: RESULTS }, null, 2));
   fs.writeFileSync(path.join(OUT, 'preflight.txt'),
     `MODE=${MODE}\nCANDIDATE=${path.basename(CAND_EXE)}\nCANDIDATE_SHA256=${candSha}\nCANDIDATE_BYTES=${candSize}\nBASELINE_SHA256=${stableSha}\nRESULTS=${RESULTS.length}/${RESULTS.length} PASS\n`);
 })().catch((err) => {
   console.error(err);
+  try {
+    RESULTS.push({ name: `LỖI HARNESS: ${String(err && err.message || err).slice(0, 200)}`, pass: false, detail: '', at: new Date().toISOString() });
+    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, complete: false, results: RESULTS }, null, 2));
+  } catch { /* bỏ qua */ }
+  killDgvc();
   process.exit(1);
 });

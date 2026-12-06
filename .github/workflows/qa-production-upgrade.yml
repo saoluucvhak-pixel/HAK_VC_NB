@@ -149,9 +149,13 @@ jobs:
           $parsed = try { $res | ConvertFrom-Json } catch { $null }
           $allPass = $parsed -and $parsed.results -and (@($parsed.results | Where-Object { -not $_.pass }).Count -eq 0)
           $mode = if ($parsed) { $parsed.mode } else { 'unknown' }
-          # Chỉ owner-mode (đã kích hoạt production thật + nâng cấp + kiểm tra) mới được kết luận success. Preflight thành công = neutral.
-          $ownerDone = $allPass -and $mode -eq 'owner' -and ($parsed.results | Where-Object { $_.name -like 'Kích hoạt production thật*' -and $_.pass })
-          $conclusion = if (-not $allPass) { 'failure' } elseif ($ownerDone) { 'success' } else { 'neutral' }
+          $complete = $parsed -and ($parsed.complete -eq $true)
+          # Owner-mode chỉ được `success` khi: harness báo complete=true, mọi assertion đạt và có đủ các bước production bắt buộc.
+          $required = @('Kích hoạt production thật', 'Sau nâng cấp 1.12.0', 'Đối chiếu databaseId', 'Repair cài đè', 'Rollback về 1.12.0')
+          $haveAll = $true
+          foreach ($r in $required) { if (-not ($parsed.results | Where-Object { $_.name -like "$r*" -and $_.pass })) { $haveAll = $false } }
+          $ownerDone = $allPass -and $complete -and $mode -eq 'owner' -and $haveAll
+          $conclusion = if (-not $allPass -or -not $complete) { 'failure' } elseif ($ownerDone) { 'success' } else { 'neutral' }
           $title = if ($conclusion -eq 'success') { 'PRODUCTION OWNER-MODE: ĐẠT' } elseif ($conclusion -eq 'neutral') { 'PREFLIGHT ONLY — chưa xác nhận production (TC-66/LC-16/RC-59 chưa đóng)' } else { 'QA Production Upgrade: KHÔNG ĐẠT' }
           $body = @{
             name = 'QA Production Upgrade Verification'

@@ -70,3 +70,14 @@ test('validateSealedPayload: các nhánh từ chối', () => {
   assert.match(validateSealedPayload(good('S', { nonce: 'a' }), o), /nonce/);
   assert.match(validateSealedPayload(good('S', { replyCode: 'x' }), o), /replyCode/);
 });
+
+test('compareFingerprints: dữ liệu đổi/rỗng bị phát hiện, AUDIT_LOG chỉ được tăng', () => {
+  const { compareFingerprints } = require('./e2e/fingerprint-compare.cjs');
+  const pre = { perTable: { USERS: { rows: 1, sha256: 'a' }, AUDIT_LOG: { rows: 5, sha256: 'x' } } };
+  assert.deepEqual(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'a' }, AUDIT_LOG: { rows: 7, sha256: 'y' } } }), []);
+  assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'b' }, AUDIT_LOG: { rows: 5, sha256: 'x' } } })[0], /USERS/);
+  assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'a' } } })[0], /AUDIT_LOG/);
+  assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'a' }, AUDIT_LOG: { rows: 2, sha256: 'z' } } })[0], /AUDIT_LOG/);
+  assert.equal(compareFingerprints(undefined, undefined).length, 1);
+  assert.equal(compareFingerprints({ perTable: {} }, { perTable: {} }).length, 1);
+});
