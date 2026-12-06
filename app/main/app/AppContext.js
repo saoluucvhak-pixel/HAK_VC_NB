@@ -623,7 +623,7 @@ class AppContext {
    *   mode ATTACH : dùng thư mục dữ liệu có sẵn (cài lại máy, chuyển máy, khôi phục từ ổ khác)
    * Tùy chọn: catalogPackagePath (gói DANH_MUC mới nhất nhận từ nhà máy khác), mirrorFolder (USB / Google Drive).
    */
-  async init({ mode = 'NEW', dataFolder, unitCode, catalogPackagePath = '', mirrorFolder = '', loginMode, account, user = { username: 'setup' } }) {
+  async init({ mode = 'NEW', dataFolder, unitCode, catalogPackagePath = '', mirrorFolder = '', loginMode, account, user = { username: 'setup' }, fault = null } = {}) {
     if (!dataFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục dữ liệu');
     if (this.store) throw new AppError('VALIDATION_FAILED', 'Bản cài đã khởi tạo');
     // Kiểm cấu hình trước khi tạo thư mục hoặc ghi dữ liệu.
@@ -639,6 +639,7 @@ class AppContext {
       const verified = this._verifyAttachIdentity(cleanFolder, storage);
       this._assertNoFolderConflict(cleanFolder, { ignoreMst: lic0 ? lic0.mstKey : '' }, cfg0);
       const before = this.readConfig();
+      const configExisted = fs.existsSync(this.configFile);
       const matchedCompany = lic0 ? this._companyMap(before)[lic0.mstKey] : null;
       if (matchedCompany?.databaseId && matchedCompany.databaseId !== verified.databaseId) {
         throw new AppError('INTEGRITY_ERROR', `Thư mục ${dataFolder} có cơ sở dữ liệu (${verified.databaseId}) khác với sổ công ty đã ghim (${matchedCompany.databaseId}).`);
@@ -646,12 +647,16 @@ class AppContext {
       const { licenseBinding: _oldBinding, ...restBefore } = before;
       this.writeConfig({ ...restBefore, dataFolder, storage });
       try {
+        await fault?.('attach_after_write_config');
         this.open();
+        await fault?.('attach_after_open');
         await this.migrated;
         await this.bindCompany({ user });
+        await fault?.('attach_after_bind');
       } catch (error) {
         this.close();
-        this.writeConfig(before);
+        if (configExisted) this.writeConfig(before);
+        else fs.rmSync(this.configFile, { force: true });
         throw error;
       }
       return { mode, ...this.status() };
@@ -674,33 +679,60 @@ class AppContext {
     if (fs.existsSync(dataFolder) && fs.readdirSync(dataFolder).length) throw new AppError('VALIDATION_FAILED', `Thư mục ${dataFolder} không trống — chọn thư mục trống`);
     // SQLite (WAL) không chịu được thư mục đồng bộ / ổ mạng → bản cài mới đặt ở đó dùng JSON và được nhắc chuyển thư mục
     const kindNew = syncFolderKind(dataFolder) ? 'json' : this.defaultStorage;
-    createStorage(dataFolder, { installCode: unitCode, unitCode, installId: `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`, appVersion: APP_VERSION }, kindNew);
-    const store = newStore(dataFolder, {}, kindNew).open();
-    const mine = new Set(cat.HOP_DONG.filter((c) => c.carrier_unit_code === unitCode || c.customer_unit_code === unitCode).map((c) => c.contract_id));
-    await store.transaction((tx) => {
-      for (const t of CATALOG_TABLES) {
-        if (t === 'USERS' && loginMode) continue;
-        for (const r of cat[t]) {
-          if ((t === 'HOP_DONG' || t === 'HOP_DONG_XE') && !mine.has(r.contract_id)) continue;
-          if (t === 'PRICE_HISTORY' && r.contract_id && !mine.has(r.contract_id)) continue;
-          const row = { ...r };
-          if (t === 'DON_VI' && lic && r.unit_code === unitCode) Object.assign(row, licenseValues(lic));   // cài mới: thông tin công ty đúng như giấy phép
-          if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_FOLDER') row.config_value = mirrorFolder || '';
-          if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_ENABLED') row.config_value = mirrorFolder ? 'TRUE' : 'FALSE';
-          if (t === 'CONFIG' && r.config_key === 'DATA_FOLDER_DEFAULT') row.config_value = dataFolder;
-          if (t === 'USERS') Object.assign(row, { password_hash: '', password_salt: '', password_algo: '', must_change_password: true, failed_attempts: 0, locked_until: '', last_login_at: '' });
-          tx.insert(t, row);
+    const beforeCfg = cfg0;
+    const configExisted = fs.existsSync(this.configFile);
+    const folderExisted = fs.existsSync(dataFolder);
+    let store = null;
+    try {
+      createStorage(dataFolder, { installCode: unitCode, unitCode, installId: `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`, appVersion: APP_VERSION }, kindNew);
+      await fault?.('after_create');
+      store = newStore(dataFolder, {}, kindNew).open();
+      const mine = new Set(cat.HOP_DONG.filter((c) => c.carrier_unit_code === unitCode || c.customer_unit_code === unitCode).map((c) => c.contract_id));
+      await store.transaction((tx) => {
+        for (const t of CATALOG_TABLES) {
+          if (t === 'USERS' && loginMode) continue;
+          for (const r of cat[t]) {
+            if ((t === 'HOP_DONG' || t === 'HOP_DONG_XE') && !mine.has(r.contract_id)) continue;
+            if (t === 'PRICE_HISTORY' && r.contract_id && !mine.has(r.contract_id)) continue;
+            const row = { ...r };
+            if (t === 'DON_VI' && lic && r.unit_code === unitCode) Object.assign(row, licenseValues(lic));   // cài mới: thông tin công ty đúng như giấy phép
+            if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_FOLDER') row.config_value = mirrorFolder || '';
+            if (t === 'CONFIG' && r.config_key === 'BACKUP_MIRROR_ENABLED') row.config_value = mirrorFolder ? 'TRUE' : 'FALSE';
+            if (t === 'CONFIG' && r.config_key === 'DATA_FOLDER_DEFAULT') row.config_value = dataFolder;
+            if (t === 'USERS') Object.assign(row, { password_hash: '', password_salt: '', password_algo: '', must_change_password: true, failed_attempts: 0, locked_until: '', last_login_at: '' });
+            tx.insert(t, row);
+          }
         }
-      }
-      if (owner) tx.insert('USERS', owner);
-      if (loginMode) tx.setManifest('loginSettings', { mode: loginMode, username: owner?.username || '' });
-      tx.audit('SETUP_INIT', 'DATA', unitCode, null, { unitCode, dataFolder, contracts: [...mine], catalog: path.basename(this.catalogFile) });
-    }, { user: user.username });
-    store.close();
-    this.writeConfig({ ...this.readConfig(), dataFolder, storage: kindNew });
-    this.open();
-    await this.migrated;
-    await this.bindCompany({ user });
+        if (owner) tx.insert('USERS', owner);
+        if (loginMode) tx.setManifest('loginSettings', { mode: loginMode, username: owner?.username || '' });
+        tx.audit('SETUP_INIT', 'DATA', unitCode, null, { unitCode, dataFolder, contracts: [...mine], catalog: path.basename(this.catalogFile) });
+      }, { user: user.username });
+      await fault?.('after_seed');
+      store.close();
+      store = null;
+      this.writeConfig({ ...this.readConfig(), dataFolder, storage: kindNew });
+      await fault?.('after_write_config');
+      this.open();
+      await fault?.('after_open');
+      await this.migrated;
+      await this.bindCompany({ user });
+      await fault?.('after_bind');
+    } catch (error) {
+      try { if (store) store.close(); } catch { /* đã đóng */ }
+      try { this.close(); } catch { /* chưa mở */ }
+      try {
+        if (configExisted) writeAtomic(this.configFile, Buffer.from(JSON.stringify(beforeCfg, null, 1)));
+        else fs.rmSync(this.configFile, { force: true });
+      } catch { /* giữ trạng thái tốt nhất */ }
+      try {
+        if (folderExisted) {
+          for (const entry of fs.readdirSync(dataFolder)) fs.rmSync(path.join(dataFolder, entry), { recursive: true, force: true });
+        } else {
+          fs.rmSync(dataFolder, { recursive: true, force: true });
+        }
+      } catch { /* bỏ dở sạch nhất có thể */ }
+      throw error;
+    }
     let catalogImport = null;
     if (catalogPackagePath) {
       const pv = this.svc.exchange.previewPackage({ filePath: catalogPackagePath, user });

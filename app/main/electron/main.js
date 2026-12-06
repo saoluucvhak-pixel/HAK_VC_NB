@@ -342,7 +342,15 @@ app.whenReady().then(async () => {
   let expiredRecovery;
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
-    gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log });
+    const bootProbe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
+    const clockAnchor = {
+      get: () => {
+        const ms = bootProbe.readMachineState();
+        return Number.isSafeInteger(ms.licenseClockMaxSec) && ms.licenseClockMaxSec > 0 ? ms.licenseClockMaxSec : null;
+      },
+      set: (maxSec) => bootProbe.writeMachineState({ licenseClockMaxSec: maxSec }),
+    };
+    gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, clockAnchor, log });
     if (process.platform === 'win32') {
       installAdmin = new InstallAdmin({ file: path.join(app.getPath('userData'), 'install-admin.bin'), protector: safeStorage,
         verifySid: (purpose) => verifyWindowsSid(purpose, app.isPackaged) });

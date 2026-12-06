@@ -20,35 +20,35 @@
 
 ### 2.1. Tổng hợp thay đổi hoàn thiện V1.13.0
 - **G0 (`app/main/app/AppContext.js`, `app/main/electron/companyPicker.js`, `app/main/electron/main.js`, `app/renderer/views/gate.js`):**
-  - Bổ sung LKG (`dgvc-config.json.lkg`), `preflightFolder` (`VOLUME_OFFLINE`/`READ_ONLY`/`NOT_FOUND`), chặn khởi tạo kho trắng khi ổ dữ liệu mất kết nối, vòng đời `removeCompany` tombstone + `init(ATTACH)` xóa binding cũ không nhân bản hồ sơ và bảo toàn `USERS`.
+  - Bổ sung LKG (`dgvc-config.json.lkg`), `preflightFolder` (`VOLUME_OFFLINE`/`READ_ONLY`/`NOT_FOUND`), chặn khởi tạo kho trắng khi ổ dữ liệu mất kết nối, khóa ghi `JsonStore`/`SqliteStore` khi mất đường dẫn giữa phiên + kiểm tra ngắt ổ ảo OS `subst` trên Windows (`TC-18`), tombstone `removeCompany` + `init(ATTACH)` xóa binding cũ không nhân bản hồ sơ (`TC-22/23`), và rollback nguyên tử `AppContext.init()` qua mọi pha `NEW`/`ATTACH` (`TC-58`).
+- **Auth Migration & Lockout (`app/main/services/AuthService.js`):**
+  - Tự đồng bộ lại `firstAdminInstalls` trong `machine-state.json` khi mở lại sau crash giữa commit `_setPassword` và ghi `machine-state.json`; giữ bền `failed_attempts`/`locked_until` và rollback `setLoginMode` không làm rò credential (`TC-63`).
 - **G1 (`app/main/electron/installAdmin.js`, `app/main/native/InstallAuth.cs`, `app/main/api/router.js`, `app/main/electron/licenseUpdate.js`):**
-  - Chuẩn hóa ma trận mục đích Install Admin (8 action nhạy cảm), mở `public static CheckLogon`, whitelist trường đầu vào `data.restore` (loại bỏ `fault` từ renderer), yêu cầu kép `ADMIN` + `fromMainFrame` + `requireInstallAdmin('license.renew')` khi gia hạn giấy phép.
-- **License V1.1 & Recovery QA O04-A (`app/main/licensing/manager.js`, `store.js`, `recoveryWire.js`, `licenseGate.js`, `recoveryQa.js`, `expiredRecoveryQa.js`):**
-  - Đồng hồ đơn điệu `clock.hakclk` dùng chung toàn máy (ghi nhận cả khi `LICENSE_EXPIRED`), `.recovery-clock.bin` độc lập cho Recovery QA, hoàn nguyên giao dịch gia hạn nếu `bindCompany()` thất bại, bổ sung golden vector tĩnh V4 (`app/tests/fixtures/hak-v4/vectors.json`) và giữ **HAKR1/HAKRA1 production OFF**.
+  - Chuẩn hóa ma trận mục đích Install Admin (8 action nhạy cảm), mở `public static CheckLogon`, whitelist trường đầu vào `data.restore`, yêu cầu kép `ADMIN` + `fromMainFrame` + `requireInstallAdmin('license.renew')` khi gia hạn giấy phép.
+- **License V1.1 & Recovery QA O04-A (`app/main/licensing/manager.js`, `store.js`, `recoveryWire.js`, `licenseGate.js`, `main.js`, `recoveryQa.js`, `expiredRecoveryQa.js`):**
+  - Đồng hồ đơn điệu `clock.hakclk` dùng chung toàn máy + **neo mốc `licenseClockMaxSec` trong `machine-state.json`** (`clockAnchor`): nâng cấp mượt `1.12.0 → 1.13.0` (từ bản chưa có clock) và **fail closed `LICENSE_CLOCK_INVALID`** nếu `clock.hakclk` bị xóa sau khi bản `1.13.0` đã neo mốc (`TC-71`, `LC-48`); hoàn nguyên gia hạn `licenseUpdate` nếu `bindCompany` thất bại; cô lập từng hồ sơ `archiveStore` across 3 công ty (`LC-17`); `.recovery-clock.bin` độc lập cho O04-A QA; golden vector V4 (`RC-55`, `LC-01`, `LC-47`); giữ **HAKR1/HAKRA1 production OFF (`VCNB-D05`)**.
 - **Storage & Fault Injection (`app/main/repo/SqliteStore.js`, `app/main/services/BackupService.js`):**
-  - Bổ sung `SqliteStore.checkpoint()` phát hiện WAL busy (`busy > 0`), hoàn nguyên `changeFolder` & `migrateStorage` khi `writeConfig` lỗi, ghi nguyên tử `manifest.json` trong `_restore()` và dọn `.part` khi sao lưu gặp `ENOSPC`.
+  - Bổ sung `SqliteStore.checkpoint()`, rollback `changeFolder` & `migrateStorage` khi `writeConfig` lỗi, ghi nguyên tử `manifest.json` trong `_restore()` và dọn `.part` khi sao lưu gặp `ENOSPC`.
 - **G2 & Giao diện (`app/renderer/app.js`, `app/renderer/luxe.css`, `app/renderer/styles.css`, `app/main/electron/main.js`):**
-  - Thêm `D.navEpoch` (`STALE_CONTEXT`), khóa bấm lặp `Đổi công ty…`, đưa `autoUpgradeStorage` và `updateFlow` vào `TaskDrain`; sửa tương phản `--hero` (`classic/light`, `champagne/light`, `champagne/dark`, `.gate .gl .install`) đạt 0 lỗi tương phản trên toàn bộ 8 biến thể bảng màu × sáng/tối.
-- **G3 Windows Installer (`app/package.json`, `app/package-lock.json`, `app/installer/dgvc.nsi`, `app/tests/windows-installer.ps1`, `.github/workflows/release.yml`):**
-  - Tăng phiên bản `1.13.0`, siết `.onInit` và `un.onInit` kiểm tra `DGVC.exe` đang chạy qua `FindWindow` + `tasklist`, bổ sung kiểm tra `TC-64`/`TC-28` trong `windows-installer.ps1` và xuất `BUILD_INFO.json` + `SHA256SUMS.txt` với `publish=false`.
+  - Thêm `D.navEpoch` (`STALE_CONTEXT`), khóa bấm lặp `Đổi công ty…`, đưa `autoUpgradeStorage` & `updateFlow` vào `TaskDrain`; sửa tương phản `--hero` (`0` lỗi trên 8 theme).
+- **G3 Windows Installer & Harness Production Upgrade (`app/installer/dgvc.nsi`, `app/tests/windows-installer.ps1`, `.github/workflows/release.yml`, `.github/workflows/qa-production-upgrade.yml`, `app/tests/e2e/hak-channel.cjs`, `app/tests/e2e/production-upgrade.cjs`):**
+  - `DGVC-Setup-1.13.0.exe` (`publish=false`), `BUILD_INFO.json` + `SHA256SUMS.txt`; harness kênh niêm phong `HAKSEAL1` (RSA-OAEP-256 + AES-256-GCM) nâng cấp cô lập `1.12.0 → 1.13.0` với `owner_gate=false` (preflight tự động + xác minh SHA-256 EXE từ artifact CI) và `owner_gate=true` (chờ phản hồi HAKA4 + `.haksetup` niêm phong từ chủ sở hữu).
 
-### 2.2. Kết quả chạy kiểm thử đã quan sát trực tiếp
+### 2.2. Bằng chứng CI mốc & quy trình phê duyệt O07 / O08 / Rollback
 
-| Lệnh kiểm thử | Kết quả quan sát | Ghi chú môi trường |
+- **Mốc CI đã xác minh trên commit `d3b7a93a9ca083e860cc6213f6cfe2ef08bcce83`:**
+  - Ubuntu CI (`5/5 success`, `# skipped 0` với Poppler `pdftotext` & Chromium): [Run 47605893148](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/47605893148)
+  - Windows Candidate (`6/6 success`, `publish=false`): [Run 47605890229](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/47605890229) · [Artifact 15970115241](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/47605890229/artifacts/15970115241)
+  - Sau khi hoàn thiện `TC-18`/`TC-58`/`TC-63`/`TC-71`/`LC-17` và harness `qa-production-upgrade.yml`, toàn bộ suite phải chạy lại và đối chiếu đúng **exact HEAD SHA cuối**.
+
+| Cổng quyết định chủ sở hữu | Nội dung & điều kiện mở cổng | Baseline hoàn nguyên (`Rollback`) |
 |---|---|---|
-| `node --test tests/g0.ownership-volume-tombstone.test.js tests/company.registry.test.js tests/storage.appcontext.test.js tests/auth.login-mode.test.js` | **26/26 PASS, 0 FAIL** | JSON & SQLite (G0 LKG, `VOLUME_OFFLINE`, tombstone, `ATTACH`) |
-| `node --test tests/security.ipc-matrix.test.js tests/electron.lifecycle.test.js tests/auth.reset-by-license.test.js tests/spec.roles-sync.test.js` | **18/18 PASS, 0 FAIL** | IPC matrix 90+ routes, native `InstallAuth.cs`, step-up |
-| `node --test tests/licensing.clock-and-renewal.test.js tests/recovery.o04-full.test.js tests/recovery.shared-contract.test.js tests/recovery-qa-adapter.test.js tests/recovery-expired-qa.test.js tests/licensing.hak-admin.test.js tests/licensing.protocol.test.js tests/licensing.release.test.js tests/storage.fault-injection.test.js` | **45/45 PASS, 0 FAIL** | Bao gồm HTML CapPhep qua Edge, V4 golden vector, clock rollback, O04-A `.recovery-clock.bin`, ENOSPC/5 pha restore fault injection |
-| `node --test tests/ui.contrast-scan.e2e.test.js` | **1/1 PASS, 0 FAIL** | Microsoft Edge Chromium Windows, toàn bộ 4 bảng màu × sáng/tối |
-| `npm run verify:seed` + `node tools/assert-no-qa-policy.js` | **PASS** | `TẤT CẢ KHỚP EXCEL`; không có `qa-policy.json` |
-| `npm run test:electron:win` (`electron.smoke`, `licensing.electron` 23 ca, `electron.sqlite.main`, `electron.autoupgrade`, `electron.draft-and-drain`) | **5/5 suite PASS, 0 FAIL** | Electron 45.3.3 Windows; gồm `D.navEpoch` `STALE_CONTEXT` |
-| `makensis /WX installer/dgvc.nsi` + `windows-installer.ps1 -ProductionCheck -Isolated` (`1.12.0 → 1.13.0`) | **PASS, 0 FAIL** | `DGVC-Setup-1.13.0.exe` (SHA-256 ghi nhận trong `BUILD_INFO.json` & artifact CI cùng SHA), `TC-28` & `TC-64` đạt trực tiếp |
-| `node --test --test-concurrency=2 tests/*.test.js` (JSON) | **645 tests: 603 PASS, 0 FAIL, 42 SKIPPED** | Skipped do không truyền `CHROMIUM_PATH` & thiếu Poppler |
-| `DGVC_STORAGE=sqlite CHROMIUM_PATH=...msedge.exe node --test --test-concurrency=2 tests/*.test.js` (SQLite) | **645 tests: 638 PASS, 0 FAIL, 7 SKIPPED** | 3 test định dạng JSON cũ + 4 test `pdftotext` thiếu Poppler trên Windows |
+| **`O07` (Merge `main`)** | Chỉ thực hiện khi có phê duyệt `O07` từ chủ sở hữu **sau khi** CI Ubuntu + Windows `publish=false` + `TC-66/LC-16/RC-59` (`owner_gate=true`) & KCS độc lập đạt trên exact HEAD SHA cuối. | `main` giữ nguyên baseline **`v1.12.0`** (`ad730af4a01cec33b10b06ad482c2e9933db7e75`), `DGVC-Setup-1.12.0.exe` (`SHA-256: 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`). |
+| **`O08` (Tag / Sign / Release / Publish)** | Tách biệt hoàn toàn với `O07`; chỉ dựng release khi chủ sở hữu phê duyệt `v1.13.0` (`G5`) và gắn `publish=true` / ký số theo policy. | Nếu phát hiện lỗi sau cài `1.13.0`, cài lại `DGVC-Setup-1.12.0.exe` (giữ nguyên dữ liệu, `license.haklic` và backup đã tạo). |
 
-## 3. Giới hạn trung thực & Blockers (G3 / G5 / O04 Production)
+## 3. Giới hạn trung thực & Blockers (G1 / G3 / G4 / G5)
 
-1. **Ca nâng cấp Windows `1.12.0 → 1.13.0` với dữ liệu & giấy phép production đã kích hoạt (`TC-08, TC-30, TC-66, LC-16, RC-59`): BLOCKED** cho tới khi có máy thử Windows cách ly gắn giấy phép production và kênh cấp phép riêng từ chủ sở hữu (không dùng CI xanh hay QA thay thế).
-2. **HAKR1/HAKRA1 Production (`VCNB-D05`, `TC-49, TC-50, TC-56, RC-01..57`):** Tiếp tục để **OFF** ở bản phát hành theo đúng chỉ đạo chủ sở hữu; mọi kịch bản O04-A mới nghiệm thu ở phạm vi **QA**.
-3. **PDF `pdftotext` (`VCNB-28`) & Ubuntu full Chromium (`0 skipped`):** Xác nhận qua GitHub Actions Ubuntu CI trên cùng SHA PR #87.
-4. **Rút thiết bị USB/ổ gắn ngoài vật lý (`TC-18`):** Logic `preflightFolder` / `VOLUME_OFFLINE` / chặn dựng kho trắng đã kiểm thử đầy đủ bằng mô phỏng lỗi thư mục ngoại tuyến; rút nóng phần cứng vật lý cần thực hiện thêm khi có thiết bị ngoài.
+1. **Ca nâng cấp Windows `1.12.0 → 1.13.0` với dữ liệu & giấy phép production đã kích hoạt (`TC-66, LC-16, RC-59`): BLOCKED** chờ chủ sở hữu phản hồi kênh niêm phong `HAKSEAL1` qua workflow `.github/workflows/qa-production-upgrade.yml` (`owner_gate=true`).
+2. **HAKR1/HAKRA1 Production (`VCNB-D05`, `TC-49, TC-50, TC-56, RC-01..52, RC-56..57`):** Tiếp tục để **OFF** ở bản phát hành theo đúng chỉ đạo chủ sở hữu; mọi kịch bản O04-A đã nghiệm thu ở phạm vi **QA**.
+3. **Ngoài runtime VC_NB (`LC-06..09, LC-25..34, LC-37..41, RC-53..54`):** Thuộc kho dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`); `TC-25, LC-10, LC-11, LC-12` là **N/A** theo phạm vi sản phẩm `com.hakgroup.dgvc`.
+4. **Giới hạn phần cứng & môi trường offline (`TC-18`, `TC-71`, `LC-48`):** Đã chứng minh ngắt ổ ảo OS `subst` và neo mốc phát hiện xóa `clock.hakclk` trong `1.13.0`, nhưng rút USB vật lý và chống snapshot toàn đĩa hệ điều hành offline vẫn là giới hạn bất biến của môi trường không mạng.

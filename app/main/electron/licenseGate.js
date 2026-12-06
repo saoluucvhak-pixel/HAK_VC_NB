@@ -50,10 +50,10 @@ function issuerKey(app) {
   return qa ? qa.publicKey : loadOfficialIssuerKey();
 }
 
-function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log = () => {} }) {
+function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, clockAnchor = null, log = () => {} }) {
   const protector = makeProtector(app, safeStorage);
   const rootDir = licenseDir(app);
-  const store = new LicenseStore(rootDir, protector);
+  const store = new LicenseStore(rootDir, protector, { clockAnchor });
   const manager = new LicenseManager({ issuerKey: issuerKey(app), store, clockStore: store, machine: currentMachine, parseConfig: parseCompany });
   // Kho giấy phép theo công ty (mỗi mã số thuế một ô) để đổi công ty lúc mở app không phải xin cấp phép lại khi giấy phép còn hạn
   const archiveStore = (mst) => new LicenseStore(path.join(rootDir, 'licenses', String(mst).replace(/\D/g, '')), protector, { clockDir: rootDir });

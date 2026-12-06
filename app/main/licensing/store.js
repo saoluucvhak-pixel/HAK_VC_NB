@@ -13,12 +13,19 @@ const CLOCK_FILE = 'clock.hakclk';
 
 class LicenseStore {
   /** @param {string} dir thư mục lưu @param {{protect(b:Buffer):Buffer, unprotect(b:Buffer):Buffer}} protector */
-  constructor(dir, protector, { clockDir = dir } = {}) {
+  constructor(dir, protector, { clockDir = dir, clockAnchor = null } = {}) {
     this.dir = dir;
     this.clockDir = clockDir;
+    this.clockAnchor = clockAnchor;
     this.protector = protector;
     this.file = path.join(dir, FILE_NAME);
     this.clockFile = path.join(clockDir, CLOCK_FILE);
+  }
+
+  _anchoredClock() {
+    if (!this.clockAnchor || typeof this.clockAnchor.get !== 'function') return null;
+    const v = this.clockAnchor.get();
+    return Number.isSafeInteger(v) && v > 0 ? v : null;
   }
 
   save(session, authorization) {
@@ -28,30 +35,44 @@ class LicenseStore {
     try { fs.writeFileSync(tmp, this.protector.protect(record)); fs.renameSync(tmp, this.file); } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* đã đổi tên */ } }
   }
 
-  /** Đọc mốc đồng hồ đơn điệu (giây); trả null nếu chưa ghi, ném LicenseError nếu tệp hỏng. */
+  /** Đọc mốc đồng hồ đơn điệu (giây); trả null nếu chưa ghi, ném LicenseError nếu tệp hỏng hoặc bị xóa sau khi đã neo mốc. */
   readClock() {
+    const anchored = this._anchoredClock();
     let raw;
-    try { raw = fs.readFileSync(this.clockFile); } catch (e) { if (e.code === 'ENOENT') return null; throw new LicenseError('Không đọc được mốc thời gian giấy phép.', 'LICENSE_CLOCK_INVALID'); }
+    try { raw = fs.readFileSync(this.clockFile); } catch (e) {
+      if (e.code === 'ENOENT') {
+        if (anchored !== null) {
+          throw new LicenseError('Mốc thời gian giấy phép đã bị xóa hoặc thiếu bất thường trên máy đã kích hoạt. Cần kích hoạt lại theo chính sách HAK.', 'LICENSE_CLOCK_INVALID');
+        }
+        return null;
+      }
+      throw new LicenseError('Không đọc được mốc thời gian giấy phép.', 'LICENSE_CLOCK_INVALID');
+    }
     try {
       if (!raw.length || raw.length > 4096) throw new Error('size');
       const rec = JSON.parse(this.protector.unprotect(raw).toString('utf8'));
       if (!rec || rec.version !== 1 || !Number.isSafeInteger(rec.maxSec) || rec.maxSec <= 0) throw new Error('shape');
-      return rec.maxSec;
+      return anchored !== null ? Math.max(rec.maxSec, anchored) : rec.maxSec;
     } catch { throw new LicenseError('Mốc thời gian giấy phép bị hỏng hoặc bị sửa trái phép.', 'LICENSE_CLOCK_INVALID'); }
   }
 
-  /** Cập nhật mốc thời gian đơn điệu: chỉ tiến lên, không bao giờ lùi. */
+  /** Cập nhật mốc thời gian đơn điệu: chỉ tiến lên, không bao giờ lùi; đồng bộ neo mốc nếu có. */
   recordClock(nowSec) {
     if (!Number.isSafeInteger(nowSec) || nowSec <= 0) return null;
     const prev = this.readClock();
     const maxSec = prev ? Math.max(prev, nowSec) : nowSec;
-    if (prev === maxSec) return maxSec;
-    fs.mkdirSync(this.clockDir, { recursive: true });
-    const tmp = path.join(this.clockDir, `.${crypto.randomBytes(6).toString('hex')}.clk.tmp`);
-    try {
-      fs.writeFileSync(tmp, this.protector.protect(Buffer.from(JSON.stringify({ version: 1, maxSec }), 'utf8')));
-      fs.renameSync(tmp, this.clockFile);
-    } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* đã đổi tên */ } }
+    if (prev !== maxSec) {
+      fs.mkdirSync(this.clockDir, { recursive: true });
+      const tmp = path.join(this.clockDir, `.${crypto.randomBytes(6).toString('hex')}.clk.tmp`);
+      try {
+        fs.writeFileSync(tmp, this.protector.protect(Buffer.from(JSON.stringify({ version: 1, maxSec }), 'utf8')));
+        fs.renameSync(tmp, this.clockFile);
+      } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* đã đổi tên */ } }
+    }
+    const anchored = this._anchoredClock();
+    if (this.clockAnchor && typeof this.clockAnchor.set === 'function' && (anchored === null || maxSec > anchored)) {
+      this.clockAnchor.set(maxSec);
+    }
     return maxSec;
   }
 

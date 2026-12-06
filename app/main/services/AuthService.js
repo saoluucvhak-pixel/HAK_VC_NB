@@ -160,8 +160,11 @@ class AuthService {
     const done = Array.isArray(ms.firstAdminInstalls) ? ms.firstAdminInstalls : [];
     if (id && done.includes(id)) return false; // cờ THEO TỪNG BẢN CÀI (installId): cài thêm một bản mới trên cùng máy vẫn được đặt admin đầu tiên
     const active = this.store.find('USERS', (u) => u.password_hash || u.setup_code_hash || u.last_login_at).length > 0;
-    // cờ cũ 1.8.3 (một cờ cho cả máy): chỉ còn giữ cho bản cài đã có hoạt động tài khoản → ghi nhận cho bản cài này; bản cài trống thì không bị khóa nhầm
-    if (ms.firstAdminCompleted && !Array.isArray(ms.firstAdminInstalls) && active && id) { this._setMachineState({ firstAdminInstalls: [id] }); return false; }
+    // cờ cũ 1.8.3 (một cờ cho cả máy) hoặc tự phục hồi sau crash giữa commit DB và ghi machine-state.json → khóa bản cài đã hoạt động
+    if (active && id && !done.includes(id)) {
+      this._setMachineState({ firstAdminCompleted: true, firstAdminInstalls: [...done, id] });
+      return false;
+    }
     return !active;
   }
   /** Số ADMIN đang hoạt động CÓ mật khẩu (đăng nhập được), trừ tài khoản `except`. */

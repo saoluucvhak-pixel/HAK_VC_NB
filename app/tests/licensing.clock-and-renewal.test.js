@@ -112,6 +112,78 @@ test('TC-05, TC-46, LC-36, LC-48: lùi đồng hồ ở công ty A → mở côn
   assert.equal(mgrMid.stillValid(), false);
 });
 
+test('TC-71 & LC-48: nâng cấp từ 1.12.0 (chưa có clock.hakclk) khởi tạo neo mốc; xóa clock.hakclk trên hồ sơ 1.13.0 đã kích hoạt → fail closed LICENSE_CLOCK_INVALID', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lic-anchor-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
+  const issuer = L.makeIssuer();
+  const machine = () => fingerprint('11111111-2222-3333-4444-555555555555', 'VOL-ANC');
+  let nowSec = 1796209200;
+  const anchorFile = path.join(dir, 'machine-anchor.json');
+  const clockAnchor = {
+    get: () => (fs.existsSync(anchorFile) ? JSON.parse(fs.readFileSync(anchorFile, 'utf8')).licenseClockMaxSec : null),
+    set: (maxSec) => fs.writeFileSync(anchorFile, JSON.stringify({ licenseClockMaxSec: maxSec })),
+  };
+
+  // Giả lập bản 1.12.0 đã kích hoạt: đã lưu license.haklic, chưa từng có clock.hakclk và chưa có licenseClockMaxSec
+  const legacyStore = new LicenseStore(dir, protector);
+  const legacyMgr = new LicenseManager({ issuerKey: issuer.publicRaw, store: legacyStore, clockStore: {}, machine, now: () => nowSec * 1000, parseConfig: parseCompany });
+  const r12 = legacyMgr.begin().request; legacyMgr.confirmResponse(L.responseCode(issuer, r12));
+  legacyMgr.importFile(L.setupFile(issuer, r12, { config: L.COMPANIES.DH, issuedAt: nowSec - 60, expiresAt: nowSec + 86400 }));
+  assert.equal(fs.existsSync(path.join(dir, CLOCK_FILE)), false);
+
+  // Nâng cấp sang 1.13.0 (kèm clockAnchor): khởi tạo clock.hakclk + neo mốc thành công ngay lần chạy đầu
+  const anchoredStore = new LicenseStore(dir, protector, { clockAnchor });
+  const mgr13 = new LicenseManager({ issuerKey: issuer.publicRaw, store: anchoredStore, clockStore: anchoredStore, machine, now: () => nowSec * 1000, parseConfig: parseCompany });
+  assert.equal(mgr13.check().ok, true);
+  assert.equal(fs.existsSync(path.join(dir, CLOCK_FILE)), true);
+  assert.equal(clockAnchor.get(), nowSec);
+
+  // Sau khi đã neo mốc 1.13.0, kẻ gian xóa clock.hakclk và lùi đồng hồ → KHÔNG tự coi lần đầu, fail closed LICENSE_CLOCK_INVALID
+  fs.rmSync(path.join(dir, CLOCK_FILE), { force: true });
+  nowSec -= 3600;
+  const freshMgr = new LicenseManager({ issuerKey: issuer.publicRaw, store: anchoredStore, clockStore: anchoredStore, machine, now: () => nowSec * 1000, parseConfig: parseCompany });
+  const res = freshMgr.check();
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'LICENSE_CLOCK_INVALID');
+});
+
+test('LC-17: cấp lại / lỗi giấy phép từng hồ sơ trong 3 công ty (DH/HAKQN/HAK) cô lập hoàn toàn, lỗi một không chặn hồ sơ khác', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lc17-multi-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
+  const issuer = L.makeIssuer();
+  const machine = () => fingerprint('11111111-2222-3333-4444-555555555555', 'VOL-LC17');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const rootClock = new LicenseStore(dir, protector);
+  const archiveOf = (mst) => new LicenseStore(path.join(dir, 'licenses', mst), protector, { clockDir: dir });
+  const mgrOf = (mst) => new LicenseManager({ issuerKey: issuer.publicRaw, store: archiveOf(mst), clockStore: rootClock, machine, parseConfig: parseCompany });
+
+  const seed = (u, extra = {}) => {
+    const comp = parseCompany(L.COMPANIES[u]);
+    const m = mgrOf(comp.mstKey);
+    const req = m.begin().request;
+    m.confirmResponse(L.responseCode(issuer, req));
+    m.importFile(L.setupFile(issuer, req, { config: L.COMPANIES[u], issuedAt: nowSec - 60, expiresAt: nowSec + 86400, ...extra }));
+    return comp.mstKey;
+  };
+  const mstDh = seed('DH');
+  const mstQn = seed('HAKQN');
+  const mstHak = seed('HAK');
+
+  // Làm hỏng tệp lưu trữ của DH (mô phỏng lỗi ổ/lỗi cấp lại công ty 1)
+  fs.writeFileSync(archiveOf(mstDh).file, Buffer.from('corrupt-dh-archive'));
+  assert.equal(mgrOf(mstDh).check().ok, false);
+
+  // Công ty 2 (HAKQN) và 3 (HAK) vẫn kiểm tra hợp lệ và cấp lại độc lập bình thường
+  assert.equal(mgrOf(mstQn).check().ok, true);
+  assert.equal(mgrOf(mstHak).check().ok, true);
+  const renewQn = mgrOf(mstQn);
+  const reqNew = renewQn.begin().request;
+  renewQn.confirmResponse(L.responseCode(issuer, reqNew));
+  const out = renewQn.importFile(L.setupFile(issuer, reqNew, { config: { ...L.COMPANIES.HAKQN, DiaChi: 'Gia hạn Độc Lập' }, issuedAt: nowSec - 10, expiresAt: nowSec + 7200 }));
+  assert.equal(out.config.DiaChi, 'Gia hạn Độc Lập');
+  assert.equal(mgrOf(mstHak).check().ok, true);
+});
+
 test('TC-07, TC-14, LC-15, LC-46: hủy hoặc lỗi pha ghi DB khi gia hạn → hoàn nguyên giữ giấy phép cũ', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lic-renew-'));
   t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });

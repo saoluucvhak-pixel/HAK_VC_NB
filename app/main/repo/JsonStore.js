@@ -252,6 +252,10 @@ class JsonStore {
   _assertWritable() {
     if (!this.opened) throw new AppError('STORAGE_ERROR', 'Kho dữ liệu chưa mở');
     if (this.writeBlocked) throw new AppError('STORAGE_ERROR', 'Lần ghi trước chưa hoàn tất. Đóng và mở lại phần mềm để phục hồi trước khi ghi tiếp.', { code: 'E_RECOVERY_REQUIRED' });
+    if (!fs.existsSync(this.root)) {
+      this.writeBlocked = true;
+      throw new AppError('VOLUME_OFFLINE', 'Không còn truy cập được thư mục dữ liệu (ổ đĩa ngoài đã ngắt kết nối). Khóa ghi để bảo vệ dữ liệu.');
+    }
   }
 
   _commitJournal(files, manifestData) {

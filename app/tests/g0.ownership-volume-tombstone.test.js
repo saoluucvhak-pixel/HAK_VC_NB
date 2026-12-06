@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { AppContext } = require('../main/app/AppContext');
 const { Router } = require('../main/api/router');
 const { parseCompany } = require('../main/licensing/company');
@@ -78,6 +79,67 @@ for (const kind of storageKinds()) {
     assert.equal(reopened.store.databaseId, dbId);
     assert.equal(reopened.status().offlineVolume, false);
   });
+
+  test(`[${kind}] TC-18: rút ổ giữa phiên đang mở → khóa ghi (VOLUME_OFFLINE/STORAGE_ERROR), không tạo DB trắng`, async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-g0-live-unmount-'));
+    t.after(() => { try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {} });
+    const cfgFile = path.join(home, 'dgvc-config.json');
+    const mountDir = path.join(home, 'ext-drive');
+    const dataFolder = path.join(mountDir, 'DGVC_DATA');
+
+    const ctx = new AppContext({ configFile: cfgFile, defaultStorage: kind, licenseCompany: () => C('DH') });
+    await ctx.init({ mode: 'NEW', dataFolder, unitCode: 'DH', loginMode: 'ACCOUNT', account: { username: 'owner.dh', password: 'PassDh2026!' } });
+    const baseVer = ctx.store.dataVersion;
+
+    // Đóng SQLite handle nếu cần giải phóng ổ trên Windows hoặc rút thư mục mount giữa chừng khi store JSON đang mở
+    if (kind === 'sqlite' && ctx.store.db) { ctx.store.db.close(); ctx.store.db = null; }
+    fs.renameSync(mountDir, path.join(home, 'ext-drive-unplugged'));
+    await assert.rejects(
+      ctx.store.transaction((tx) => {
+        const x = tx.all('XE')[0];
+        tx.update('XE', x.plate_no, { note: 'MUST_NOT_WRITE' });
+      }, { user: 'owner.dh' }),
+      (e) => ['VOLUME_OFFLINE', 'STORAGE_ERROR'].includes(e.code)
+    );
+    assert.equal(fs.existsSync(dataFolder), false, 'giao dịch khi mất ổ không được tự tạo lại thư mục hay DB trắng');
+    assert.equal(ctx.store.dataVersion, baseVer);
+    ctx.close();
+  });
+
+  if (process.platform === 'win32') {
+    test(`[${kind}] TC-18 [Windows subst]: ngắt ổ ảo hệ điều hành → VOLUME_OFFLINE, gắn lại mở bình thường`, async (t) => {
+      const freeDrive = ['Z', 'Y', 'X', 'W', 'V', 'U'].find((d) => !fs.existsSync(`${d}:\\`));
+      if (!freeDrive) return;
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-g0-subst-'));
+      t.after(() => {
+        try { execFileSync('subst', [`${freeDrive}:`, '/D'], { stdio: 'ignore' }); } catch {}
+        try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+      });
+      const cfgFile = path.join(home, 'dgvc-config.json');
+      const targetMount = path.join(home, 'ext-root');
+      fs.mkdirSync(targetMount, { recursive: true });
+      execFileSync('subst', [`${freeDrive}:`, targetMount]);
+      const dataFolder = `${freeDrive}:\\DGVC_DATA`;
+
+      const ctx = new AppContext({ configFile: cfgFile, defaultStorage: kind, licenseCompany: () => C('DH') });
+      await ctx.init({ mode: 'NEW', dataFolder, unitCode: 'DH', loginMode: 'ACCOUNT', account: { username: 'owner.dh', password: 'PassDh2026!' } });
+      const dbId = ctx.store.databaseId;
+      ctx.close();
+
+      // Ngắt ổ đĩa ảo bằng `subst X: /D`
+      execFileSync('subst', [`${freeDrive}:`, '/D']);
+      const probe = new AppContext({ configFile: cfgFile, defaultStorage: kind, licenseCompany: () => C('DH') });
+      assert.equal(probe.status().offlineVolume, true);
+      assert.throws(() => probe.open(), (e) => e.code === 'VOLUME_OFFLINE');
+
+      // Gắn lại ổ đĩa ảo và mở lại nguyên vẹn
+      execFileSync('subst', [`${freeDrive}:`, targetMount]);
+      const reopened = new AppContext({ configFile: cfgFile, defaultStorage: kind, licenseCompany: () => C('DH') });
+      reopened.open();
+      t.after(() => reopened.close());
+      assert.equal(reopened.store.databaseId, dbId);
+    });
+  }
 
   test(`[${kind}] TC-22 & TC-23: gỡ hồ sơ (tombstone) giữ nguyên DB/USERS/backup và đăng ký lại không nhân bản`, async (t) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-g0-tomb-'));
