@@ -1,22 +1,29 @@
 name: QA Production Upgrade & Artifact Verification
 
 # Kiểm thử nâng cấp production cô lập (TC-08, TC-30, TC-66, LC-16, RC-59) và đối chiếu SHA-256 / BUILD_INFO của artifact CI.
-# Chạy thủ công qua workflow_dispatch:
-#   - owner_gate=false (mặc định): preflight tự động — tải artifact ứng viên, xác minh EXE SHA-256 & BUILD_INFO, cài 1.12.0 → 1.13.0, repair, rollback, tự test kênh HAKSEAL1.
-#   - owner_gate=true: mở phiên niêm phong RSA-OAEP-256 + AES-256-GCM trên Issue để nhận HAKA4 + .haksetup production thật từ chủ sở hữu.
+# Có thể chạy qua:
+#   - push vào nhánh task/86-v113-checkpoint (khi sửa .github/qa/production-upgrade.json hoặc harness): dùng được TRƯỚC khi merge vào main (O07).
+#   - workflow_dispatch (sau khi merge vào main).
 on:
+  push:
+    branches: ['task/86-v113-checkpoint']
+    paths:
+      - '.github/workflows/qa-production-upgrade.yml'
+      - '.github/qa/production-upgrade.json'
+      - 'app/tests/e2e/production-upgrade.cjs'
+      - 'app/tests/e2e/hak-channel.cjs'
   workflow_dispatch:
     inputs:
       run_id:
         description: 'Release workflow run ID chứa artifact DGVC-Setup-1.13.0'
         type: string
         required: true
-        default: '47605890229'
+        default: '47610787493'
       artifact_id:
         description: 'Artifact ID của DGVC-Setup-1.13.0 cần xác minh'
         type: string
         required: true
-        default: '15970115241'
+        default: '15971234250'
       owner_gate:
         description: 'Bật kênh niêm phong chờ chủ sở hữu cấp HAKA4 + .haksetup production thật'
         type: boolean
@@ -28,11 +35,12 @@ on:
 
 permissions:
   actions: read
+  checks: write
   contents: read
   issues: write
 
 concurrency:
-  group: qa-production-upgrade-${{ github.run_id }}-${{ inputs.owner_gate }}
+  group: qa-production-upgrade-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -57,19 +65,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id }}" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success') { throw "Run ${{ inputs.run_id }} chưa đạt success" }
-          $art = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/${{ inputs.artifact_id }}" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $art.expired -or $art.workflow_run.id -ne $run.id) { throw "Artifact ${{ inputs.artifact_id }} không khớp run ${{ inputs.run_id }}" }
+          $cfg = Get-Content -LiteralPath .github/qa/production-upgrade.json -Raw | ConvertFrom-Json
+          $runId = if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.run_id }}') { '${{ inputs.run_id }}' } else { [string]$cfg.runId }
+          $artId = if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.artifact_id }}') { '${{ inputs.artifact_id }}' } else { [string]$cfg.artifactId }
+          $ownerGate = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.owner_gate }}' -eq 'true' } else { $cfg.ownerGate -eq $true }
+          $issueNum = if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.issue_number }}') { '${{ inputs.issue_number }}' } else { [string]$cfg.issueNumber }
+
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$runId" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success') { throw "Run $runId chưa đạt success" }
+          $art = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$artId" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $art.expired -or $art.workflow_run.id -ne $run.id) { throw "Artifact $artId không khớp run $runId" }
+          if ($cfg.sha -and ($run.head_sha -cne $cfg.sha) -and ('${{ github.event_name }}' -ne 'workflow_dispatch')) {
+            throw "Run $runId có head_sha=$($run.head_sha), khác pinned sha=$($cfg.sha)"
+          }
+
+          "run_id=$runId" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "artifact_id=$artId" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "owner_gate=$(if ($ownerGate) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "issue_number=$issueNum" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "RUN_HEAD_SHA=$($run.head_sha)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "RUN_WORKFLOW=$($run.path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ARTIFACT_NAME=$($art.name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "Artifact=$($art.name) | Run=${{ inputs.run_id }} | HeadSHA=$($run.head_sha)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Tải artifact ứng viên
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ inputs.artifact_id }}
-          run-id: ${{ inputs.run_id }}
+          artifact-ids: ${{ steps.meta.outputs.artifact_id }}
+          run-id: ${{ steps.meta.outputs.run_id }}
           github-token: ${{ github.token }}
           path: candidate-artifact
       - name: Tải baseline production v1.12.0 & in SHA-256 chính xác
@@ -92,7 +112,6 @@ jobs:
           if ($buildInfo) { Write-Host "BUILD_INFO=$(Get-Content -LiteralPath $buildInfo.FullName -Raw)" }
           if ($shaSums) { Write-Host "SHA256SUMS=$(Get-Content -LiteralPath $shaSums.FullName -Raw)" }
 
-          "Baseline 1.12.0 SHA-256: ``$prevHash```nCandidate ($($candExe.Name)) SHA-256: ``$candHash`` ($($candExe.Length) bytes)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           "STABLE_SETUP=$prevExe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CANDIDATE_SETUP=$($candExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CANDIDATE_BUILD_INFO=$(if ($buildInfo) { $buildInfo.FullName } else { '' })" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -102,15 +121,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HAK_WAIT_MINUTES: '90'
-          HAK_RESPONSE_ISSUE: ${{ inputs.issue_number }}
+          HAK_RESPONSE_ISSUE: ${{ steps.meta.outputs.issue_number }}
           HAK_SEAL_AUTHORS: 'saoluucvhak-pixel'
         run: |
-          $mode = if ('${{ inputs.owner_gate }}' -eq 'true') { 'owner' } else { 'preflight' }
+          $mode = if ('${{ steps.meta.outputs.owner_gate }}' -eq 'true') { 'owner' } else { 'preflight' }
           $args = @('tests/e2e/production-upgrade.cjs', '--stable', $env:STABLE_SETUP, '--candidate', $env:CANDIDATE_SETUP, '--mode', $mode, '--out', "$env:RUNNER_TEMP\prod-upgrade-out")
           if ($env:CANDIDATE_BUILD_INFO) { $args += @('--build-info', $env:CANDIDATE_BUILD_INFO) }
           if ($env:CANDIDATE_SHA_SUMS) { $args += @('--sha-sums', $env:CANDIDATE_SHA_SUMS) }
           node @args
           if ($LASTEXITCODE -ne 0) { throw "Kiểm thử nâng cấp ($mode) thất bại" }
+      - name: Xuất Check Run xác minh EXE SHA-256 & kết quả preflight
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $outDir = Join-Path $env:RUNNER_TEMP 'prod-upgrade-out'
+          $mc = if (Test-Path (Join-Path $outDir 'manifest-check.json')) { Get-Content -LiteralPath (Join-Path $outDir 'manifest-check.json') -Raw } else { '{}' }
+          $res = if (Test-Path (Join-Path $outDir 'results.json')) { Get-Content -LiteralPath (Join-Path $outDir 'results.json') -Raw } else { '{}' }
+          $pf = if (Test-Path (Join-Path $outDir 'preflight.txt')) { Get-Content -LiteralPath (Join-Path $outDir 'preflight.txt') -Raw } else { '' }
+          $fence = '```'
+          $textBody = $fence + "text`n" + $pf + "`n" + $fence + "`n" + $fence + "json`n" + $mc + "`n" + $fence + "`n" + $fence + "json`n" + $res + "`n" + $fence
+          $body = @{
+            name = 'QA Production Upgrade Verification'
+            head_sha = '${{ github.sha }}'
+            status = 'completed'
+            conclusion = if ($pf -match 'PASS') { 'success' } else { 'failure' }
+            output = @{
+              title = 'DGVC-Setup-1.13.0.exe SHA-256 & Preflight Results'
+              summary = "Run=${{ steps.meta.outputs.run_id }} Artifact=${{ steps.meta.outputs.artifact_id }} HeadSHA=$env:RUN_HEAD_SHA"
+              text = $textBody
+            }
+          } | ConvertTo-Json -Depth 6
+          $body | gh api "repos/$env:GITHUB_REPOSITORY/check-runs" -X POST --input - | Out-Null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
