@@ -20,7 +20,7 @@ const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 const asar = require('@electron/asar');
 const { _electron: electron } = require('playwright-core');
-const { encryptChannel, decryptChannel, pollSealed } = require('./hak-channel.cjs');
+const { sealForSession, decryptChannel, aadFor, validateSealedPayload, pollSealed } = require('./hak-channel.cjs');
 
 const argv = process.argv.slice(2);
 const arg = (k, def = '') => {
@@ -33,6 +33,7 @@ const CAND_EXE = path.resolve(arg('--candidate'));
 const BUILD_INFO_FILE = arg('--build-info') ? path.resolve(arg('--build-info')) : '';
 const SHA_SUMS_FILE = arg('--sha-sums') ? path.resolve(arg('--sha-sums')) : '';
 const MODE = arg('--mode', 'preflight');
+const EXPECT_GIT_SHA = (arg('--expect-git-sha') || process.env.HAK_EXPECT_GIT_SHA || '').toLowerCase();
 const OUT = path.resolve(arg('--out', 'production-upgrade-out'));
 const ISSUE = process.env.HAK_RESPONSE_ISSUE || '86';
 const REPO = process.env.GITHUB_REPOSITORY || 'saoluucvhak-pixel/HAK_VC_NB';
@@ -128,6 +129,9 @@ async function launchIsolated(exePath, isoHome) {
       `sha=${candSha}, bytes=${candSize}, gitSha=${buildInfo.gitSha}`
     );
   }
+  if (EXPECT_GIT_SHA) {
+    record('BUILD_INFO.gitSha khớp đúng HEAD cần nghiệm thu', (buildInfo?.gitSha || '').toLowerCase() === EXPECT_GIT_SHA, `buildInfo=${buildInfo?.gitSha} expected=${EXPECT_GIT_SHA}`);
+  }
   if (SHA_SUMS_FILE && fs.existsSync(SHA_SUMS_FILE)) {
     const sums = fs.readFileSync(SHA_SUMS_FILE, 'utf8');
     record('Đối chiếu SHA256SUMS.txt chứa đúng EXE SHA-256', sums.toLowerCase().includes(candSha), candSha);
@@ -151,9 +155,9 @@ async function launchIsolated(exePath, isoHome) {
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
   const pubB64 = Buffer.from(kp.publicKey).toString('base64');
-  const probeEnv = encryptChannel({ probe: 'vc-nb-seal-ok' }, pubB64);
-  const probePlain = decryptChannel(probeEnv, kp.privateKey);
-  record('Kênh riêng HAKSEAL1 (RSA-OAEP-256 + AES-256-GCM) tự kiểm thử', probePlain.probe === 'vc-nb-seal-ok');
+  const probeTok = sealForSession('probe', { probe: 'vc-nb-seal-ok' }, pubB64);
+  const probePlain = decryptChannel(JSON.parse(Buffer.from(probeTok.split('.')[2], 'base64url').toString('utf8')), kp.privateKey, aadFor('probe'));
+  record('Kênh riêng HAKSEAL1 (RSA-OAEP-256 + AES-256-GCM, AAD theo phiên) tự kiểm thử', probePlain.probe === 'vc-nb-seal-ok');
 
   const isoHome = path.join(OUT, 'isolated-home');
   const installDir = path.join(OUT, 'DGVC-Isolated-App');
@@ -188,8 +192,16 @@ async function launchIsolated(exePath, isoHome) {
       baseline: '1.12.0',
       candidateSha256: candSha,
     }, null, 2));
-    const post = gh(['issue', 'comment', ISSUE, '--repo', REPO, '--body',
-      `[HAK-SEAL-REQUEST] Phiên \`${session}\` cho **DGVC-Setup-${buildInfo?.version || '1.13.0'}.exe** (\`${candSha}\`).\nVui lòng niêm phong \`{ "replyCode": "HAKA4....", "setupBase64": "..." }\` bằng khóa công khai SPKI:\n\`\`\`\n${pubB64}\n\`\`\`\nVà đăng \`HAKSEAL1.${session}.<base64url>\` từ mã yêu cầu trên bản \`1.12.0\` (\`${req112}\`).`]);
+    const reqHash = crypto.createHash('sha256').update(req112).digest('hex');
+    const expiresAt = new Date(Date.now() + WAIT_MIN * 60000).toISOString();
+    const post = gh(['api', '-X', 'POST', `repos/${REPO}/issues/${ISSUE}/comments`, '-f', 'body=' +
+      `[HAK-SEAL-REQUEST] Phiên \`${session}\` — DGVC-Setup-${buildInfo?.version || '1.13.0'}.exe (\`${candSha}\`), hết hạn ${expiresAt}.\n` +
+      `Mã yêu cầu HAK4 (bản 1.12.0, gắn với runner cách ly): \`${req112}\`\n` +
+      `reqHash(SHA-256): \`${reqHash}\`\n` +
+      `Khóa công khai SPKI dùng một lần của phiên:\n\`\`\`\n${pubB64}\n\`\`\`\n` +
+      'Chủ sở hữu chỉ cần cấp HAKA4 + .haksetup cho mã yêu cầu bằng License Center rồi chuyển cho agent qua kênh riêng đã duyệt; agent niêm phong và chuyển tiếp.'], { encoding: 'utf8' });
+    let requestCommentId = '';
+    try { requestCommentId = String(JSON.parse(post.stdout || '{}').id || ''); } catch { /* bỏ qua */ }
     if (post.status !== 0) throw new Error(`Không đăng được yêu cầu niêm phong lên Issue #${ISSUE}: ${post.stderr}`);
 
     const sealed = await pollSealed({
@@ -199,19 +211,28 @@ async function launchIsolated(exePath, isoHome) {
       deadlineMs: WAIT_MIN * 60000,
       intervalMs: 15000,
       listComments: () => {
-        const res = gh(['api', `repos/${REPO}/issues/${ISSUE}/comments?per_page=100`]);
-        if (res.status !== 0) return [];
-        return JSON.parse(res.stdout).map((c) => ({ id: c.id, user: c.user?.login || '', body: c.body || '' }));
+        const all = [];
+        for (let page = 1; page <= 10; page += 1) { // phân trang: Issue có thể >100 bình luận
+          const res = gh(['api', `repos/${REPO}/issues/${ISSUE}/comments?per_page=100&page=${page}`]);
+          if (res.status !== 0) break;
+          const rows = JSON.parse(res.stdout);
+          all.push(...rows.map((c) => ({ id: c.id, user: c.user?.login || '', body: c.body || '' })));
+          if (rows.length < 100) break;
+        }
+        return all;
       },
       deleteComment: (id) => gh(['api', '-X', 'DELETE', `repos/${REPO}/issues/comments/${id}`]),
+      validate: (plain) => validateSealedPayload(plain, { session, reqHash }),
+      log: (m) => console.log(m),
     });
     if (!sealed?.replyCode || !sealed?.setupBase64) {
+      if (requestCommentId) gh(['api', '-X', 'PATCH', `repos/${REPO}/issues/comments/${requestCommentId}`, '-f', `body=[HAK-SEAL-REQUEST] Phiên \`${session}\` ĐÃ HẾT HẠN — không còn hiệu lực, cần phiên mới.`]);
       throw new Error(`Hết thời gian chờ (${WAIT_MIN} phút) hoặc phản hồi HAKSEAL1 thiếu replyCode/setupBase64`);
     }
     addMask(sealed.replyCode);
     addMask(sealed.setupBase64);
-    const tmpSetup = path.join(os.tmpdir(), `haksetup-${session}.haksetup`);
-    fs.writeFileSync(tmpSetup, Buffer.from(sealed.setupBase64, 'base64'));
+    const tmpSetup = path.join(process.env.RUNNER_TEMP || os.tmpdir(), `haksetup-${session}.haksetup`);
+    fs.writeFileSync(tmpSetup, Buffer.from(sealed.setupBase64, 'base64'), { mode: 0o600 });
     try {
       app = await launchIsolated(exe, isoHome);
       try {

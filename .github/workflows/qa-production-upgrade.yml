@@ -75,7 +75,11 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success') { throw "Run $runId chưa đạt success" }
           $art = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$artId" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $art.expired -or $art.workflow_run.id -ne $run.id) { throw "Artifact $artId không khớp run $runId" }
-          if ($cfg.sha -and ($run.head_sha -cne $cfg.sha) -and ('${{ github.event_name }}' -ne 'workflow_dispatch')) {
+          # Khóa EXE đúng HEAD: workflow_dispatch phải dùng artifact build từ đúng HEAD của ref được dispatch; push dùng SHA ghim trong .github/qa/production-upgrade.json.
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and $run.head_sha -cne '${{ github.sha }}') {
+            throw "Run $runId build từ $($run.head_sha) nhưng workflow đang kiểm HEAD ${{ github.sha }} — cần Release publish=false trên đúng HEAD"
+          }
+          if ('${{ github.event_name }}' -eq 'push' -and $cfg.sha -and ($run.head_sha -cne $cfg.sha)) {
             throw "Run $runId có head_sha=$($run.head_sha), khác pinned sha=$($cfg.sha)"
           }
 
@@ -125,6 +129,7 @@ jobs:
           HAK_SEAL_AUTHORS: 'saoluucvhak-pixel'
         run: |
           $mode = if ('${{ steps.meta.outputs.owner_gate }}' -eq 'true') { 'owner' } else { 'preflight' }
+          $env:HAK_EXPECT_GIT_SHA = $env:RUN_HEAD_SHA
           $args = @('tests/e2e/production-upgrade.cjs', '--stable', $env:STABLE_SETUP, '--candidate', $env:CANDIDATE_SETUP, '--mode', $mode, '--out', "$env:RUNNER_TEMP\prod-upgrade-out")
           if ($env:CANDIDATE_BUILD_INFO) { $args += @('--build-info', $env:CANDIDATE_BUILD_INFO) }
           if ($env:CANDIDATE_SHA_SUMS) { $args += @('--sha-sums', $env:CANDIDATE_SHA_SUMS) }
@@ -141,18 +146,31 @@ jobs:
           $pf = if (Test-Path (Join-Path $outDir 'preflight.txt')) { Get-Content -LiteralPath (Join-Path $outDir 'preflight.txt') -Raw } else { '' }
           $fence = '```'
           $textBody = $fence + "text`n" + $pf + "`n" + $fence + "`n" + $fence + "json`n" + $mc + "`n" + $fence + "`n" + $fence + "json`n" + $res + "`n" + $fence
+          $parsed = try { $res | ConvertFrom-Json } catch { $null }
+          $allPass = $parsed -and $parsed.results -and (@($parsed.results | Where-Object { -not $_.pass }).Count -eq 0)
+          $mode = if ($parsed) { $parsed.mode } else { 'unknown' }
+          # Chỉ owner-mode (đã kích hoạt production thật + nâng cấp + kiểm tra) mới được kết luận success. Preflight thành công = neutral.
+          $ownerDone = $allPass -and $mode -eq 'owner' -and ($parsed.results | Where-Object { $_.name -like 'Kích hoạt production thật*' -and $_.pass })
+          $conclusion = if (-not $allPass) { 'failure' } elseif ($ownerDone) { 'success' } else { 'neutral' }
+          $title = if ($conclusion -eq 'success') { 'PRODUCTION OWNER-MODE: ĐẠT' } elseif ($conclusion -eq 'neutral') { 'PREFLIGHT ONLY — chưa xác nhận production (TC-66/LC-16/RC-59 chưa đóng)' } else { 'QA Production Upgrade: KHÔNG ĐẠT' }
           $body = @{
             name = 'QA Production Upgrade Verification'
             head_sha = '${{ github.sha }}'
             status = 'completed'
-            conclusion = if ($pf -match 'PASS') { 'success' } else { 'failure' }
+            conclusion = $conclusion
             output = @{
-              title = 'DGVC-Setup-1.13.0.exe SHA-256 & Preflight Results'
-              summary = "Run=${{ steps.meta.outputs.run_id }} Artifact=${{ steps.meta.outputs.artifact_id }} HeadSHA=$env:RUN_HEAD_SHA"
+              title = $title
+              summary = "Mode=$mode Run=${{ steps.meta.outputs.run_id }} Artifact=${{ steps.meta.outputs.artifact_id }} BuildHeadSHA=$env:RUN_HEAD_SHA"
               text = $textBody
             }
           } | ConvertTo-Json -Depth 6
           $body | gh api "repos/$env:GITHUB_REPOSITORY/check-runs" -X POST --input - | Out-Null
+      - name: Dọn dữ liệu nhạy cảm của phiên
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'haksetup-*.haksetup' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'prod-upgrade-out\isolated-home') -Recurse -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
