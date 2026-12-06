@@ -27,7 +27,7 @@ const ROUTES = {
   // khởi tạo, đăng nhập
   'setup.status': [[PUBLIC], (ctx) => ctx.status()],
   'setup.units': [[PUBLIC], (ctx) => ({ items: ctx.installableUnits() })],
-  'setup.init': [[PUBLIC], (ctx, p) => { if (ctx.store) throw new AppError('FORBIDDEN', 'Bản cài đã khởi tạo'); return ctx.init({ loginMode: 'SINGLE', ...p, user: { username: 'setup' } }); }],
+  'setup.init': [[PUBLIC], (ctx, p) => { if (ctx.store) throw new AppError('FORBIDDEN', 'Bản cài đã khởi tạo'); if (ctx.status().offlineVolume) throw new AppError('VOLUME_OFFLINE', 'Thư mục dữ liệu đã cấu hình không còn truy cập được — cắm lại ổ đĩa hoặc tìm lại thư mục thay vì tạo kho trắng mới'); return ctx.init({ loginMode: 'SINGLE', ...p, user: { username: 'setup' } }); }],
   'auth.openLocal': [[PUBLIC], (ctx) => needStore(ctx).auth.openLocal()],
   'auth.setLoginMode': [null, (ctx, p, s) => ctx.svc.auth.setLoginMode({ ...p, token: s.token })],
   'auth.login': [[PUBLIC], (ctx, p) => needStore(ctx).auth.login(p)],
@@ -188,7 +188,8 @@ const ROUTES = {
   'data.restore': [null, async (ctx, p, s) => {
     let r;
     // rà soát 1.8.2: khôi phục lỗi SAU khi đã đóng kho → BackupService đã mở lại kho (bản cũ) cho chính nó; gắn kho đó cho cả app, nếu không mọi thao tác sau báo "Kho dữ liệu chưa mở"
-    try { r = await ctx.svc.backup.restore({ ...p, user: s.user }); } catch (e) { const b = ctx.svc.backup.store; if (b && b !== ctx.store) ctx.replaceStore(b); throw e; }
+    const { file, reason, allowOtherInstall } = p || {};
+    try { r = await ctx.svc.backup.restore({ file, reason, allowOtherInstall: !!allowOtherInstall, user: s.user }); } catch (e) { const b = ctx.svc.backup.store; if (b && b !== ctx.store) ctx.replaceStore(b); throw e; }
     ctx.replaceStore(r.store); return { restoredFrom: r.restoredFrom, safetyBackup: r.safetyBackup, dataVersion: r.dataVersion, subcontractFiles: r.subcontractFiles, archiveFiles: r.archiveFiles }; }],
   'data.inspectBackup': [null, (ctx, p) => ctx.svc.backup.inspect(p)],
   'data.exportJson': [null, (ctx, p, s) => (p.file ? ctx.exportJsonShare({ file: p.file, user: s.user }) : ctx.exportJsonSnapshot({ dest: p.dest, user: s.user }))],
@@ -229,6 +230,18 @@ const ROUTES = {
   }],
 };
 
+const INSTALL_ADMIN_PURPOSES = {
+  'data.changeFolder': 'data.changeFolder',
+  'data.restore': 'data.restore',
+  'archive.archive': 'archive.manage',
+  'archive.reopen': 'archive.manage',
+  'archive.restoreFile': 'archive.manage',
+  'storage.migrate': 'storage.migrate',
+  'storage.revert': 'storage.migrate',
+  'auth.setLoginMode': 'auth.manage',
+  'auth.resetByLicense': 'auth.manage',
+};
+
 class Router {
   constructor(ctx, { host = {}, log = () => {} } = {}) { this.ctx = ctx; this.host = { ...DEFAULT_HOST, ...host }; this.log = log; this.activeRequests = 0; this.restoring = false; }
 
@@ -252,6 +265,11 @@ class Router {
         session = { ...this.ctx.svc.auth.check(token), token };
         if (!roles.includes(session.user.role)) throw new AppError('FORBIDDEN', `Vai trò ${session.user.role} không dùng được chức năng này`);
       }
+      let consumeInstallAdmin = null;
+      const installPurpose = INSTALL_ADMIN_PURPOSES[action];
+      if (installPurpose && typeof this.host.requireInstallAdmin === 'function') {
+        consumeInstallAdmin = await this.host.requireInstallAdmin(installPurpose);
+      }
       if (this.restoring || (restore && this.activeRequests)) {
         throw new AppError('DATA_LOCKED', 'Kho đang có tác vụ. Vui lòng thử lại sau.');
       }
@@ -262,6 +280,7 @@ class Router {
       if (session && this.ctx.svc.archive && payload && (payload.dateFrom || payload.dateTo || payload.periodId || (payload.params && (payload.params.dateFrom || payload.params.dateTo || payload.params.periodId)))) {
         await this.ctx.svc.archive.ensureFor(payload.params && typeof payload.params === 'object' ? { ...payload, ...payload.params } : payload);
       }
+      if (typeof consumeInstallAdmin === 'function') consumeInstallAdmin(installPurpose);
       const data = await route[1](this.ctx, payload || {}, session, this.host);
       const warnings = (data && Array.isArray(data.warnings)) ? data.warnings : [];
       if (this.ctx.store && session && action !== 'auth.logout') {

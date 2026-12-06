@@ -30,11 +30,18 @@
   };
   // Ô số nhập sai (NaN) mà gửi đi thì JSON.stringify đổi thành null = trông như ô TRỐNG và có thể lưu im lặng → chặn ngay ở cổng chung, báo rõ ô nào.
   const firstNaN = (o, path = '', depth = 0) => { if (typeof o === 'number') return Number.isNaN(o) ? path : null; if (!o || typeof o !== 'object' || depth > 5) return null; for (const [k, v] of Object.entries(o)) { const r = firstNaN(v, path ? `${path}.${k}` : k, depth + 1); if (r) return r; } return null; };
+  D.navEpoch = 0;
   D.api = async function api(action, payload, { quiet = false } = {}) {
     const badField = firstNaN(payload);
     if (badField) { const e = Object.assign(new Error(`Có ô số nhập sai (${badField.split('.').pop()}): chỉ dùng chữ số, dấu chấm ngăn nghìn và dấu phẩy thập phân. Kiểm tra lại rồi lưu.`), { code: 'VALIDATION_FAILED' }); if (!quiet) D.toast(e.message, 'err', 7000); throw e; }
+    const callEpoch = D.navEpoch;
+    const staleError = () => Object.assign(new Error('Ngữ cảnh hiển thị đã thay đổi.'), { code: 'STALE_CONTEXT', stale: true });
     let res;
-    try { res = await raw(action, payload); } catch (err) { throw ipcFailure(err, quiet); }
+    try { res = await raw(action, payload); } catch (err) {
+      if (D.navEpoch !== callEpoch) throw staleError();
+      throw ipcFailure(err, quiet);
+    }
+    if (D.navEpoch !== callEpoch) throw staleError();
     if (!res || typeof res !== 'object' || typeof res.ok !== 'boolean') throw ipcFailure(new Error('phản hồi không hợp lệ'), quiet);
     if (res && res.meta && Array.isArray(res.meta.archiveMounted)) D.archiveBanner(res.meta.archiveMounted);
     if (!res.ok) {
@@ -392,7 +399,7 @@
   D.go = (view, params = {}) => {
     if (view === 'prices') view = 'pricecodes';
     if (VIEW_ALIAS[view]) [view, params] = VIEW_ALIAS[view](params || {});
-    const g = D.leaveGuard; const go = () => { D.leaveGuard = null; state.view = view; state.params = params; render(); };
+    const g = D.leaveGuard; const go = () => { D.navEpoch += 1; D.leaveGuard = null; state.view = view; state.params = params; render(); };
     // về đăng nhập / khởi tạo (hết phiên, đăng xuất): gỡ mọi hộp thoại còn mở — trước đây lớp phủ nằm đè lên màn đăng nhập (rà soát 1.8.2)
     if (['login', 'setup'].includes(view)) for (const ov of document.querySelectorAll('.overlay')) ov.remove();
     if (!g || ['login', 'setup'].includes(view)) { go(); return; }
@@ -474,7 +481,14 @@
     } finally { main.removeAttribute('aria-busy'); }
   }
   D.render = render;
-  D.refreshBoot = async () => { state.boot = await D.api('meta.bootstrap'); const n = state.boot && state.boot.storageNotice; if (n && n.message && state.shownStorageNotice !== n.message) { state.shownStorageNotice = n.message; D.toast(n.message, n.level === 'warn' ? 'err' : 'ok', 14000); } };
+  D.refreshBoot = async () => {
+    const prevDb = state.boot && state.boot.install && state.boot.install.databaseId;
+    const boot = await D.api('meta.bootstrap');
+    if (prevDb && boot && boot.install && boot.install.databaseId && prevDb !== boot.install.databaseId) D.navEpoch += 1;
+    state.boot = boot;
+    const n = state.boot && state.boot.storageNotice;
+    if (n && n.message && state.shownStorageNotice !== n.message) { state.shownStorageNotice = n.message; D.toast(n.message, n.level === 'warn' ? 'err' : 'ok', 14000); }
+  };
   D.page = (title, crumb, actions, ...content) => h('div', {}, h('div', { class: 'crumb' }, crumb || ''), h('div', { class: 'head' }, h('h1', { class: 'grow' }, title), h('div', { class: 'btns' }, actions || [])), ...content);
   D.contractOptions = (onlyCarrier = false) => state.boot.contracts.filter((c) => !onlyCarrier || c.role === 'CARRIER').sort((a, b) => (b.is_active === false ? 0 : 1) - (a.is_active === false ? 0 : 1))
     .map((c) => [c.contract_id, `${c.contract_code} · ${c.carrier_unit_code} → ${c.customer_unit_code}${c.role === 'CARRIER' ? '' : ' (bên thuê)'}${c.is_active === false ? ' (ngừng dùng)' : ''}`]);

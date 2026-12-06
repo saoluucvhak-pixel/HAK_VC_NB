@@ -52,10 +52,12 @@ function issuerKey(app) {
 
 function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, log = () => {} }) {
   const protector = makeProtector(app, safeStorage);
-  const manager = new LicenseManager({ issuerKey: issuerKey(app), store: new LicenseStore(licenseDir(app), protector), machine: currentMachine, parseConfig: parseCompany });
+  const rootDir = licenseDir(app);
+  const store = new LicenseStore(rootDir, protector);
+  const manager = new LicenseManager({ issuerKey: issuerKey(app), store, clockStore: store, machine: currentMachine, parseConfig: parseCompany });
   // Kho giấy phép theo công ty (mỗi mã số thuế một ô) để đổi công ty lúc mở app không phải xin cấp phép lại khi giấy phép còn hạn
-  const archiveStore = (mst) => new LicenseStore(path.join(licenseDir(app), 'licenses', String(mst).replace(/\D/g, '')), protector);
-  const archiveManager = (mst) => new LicenseManager({ issuerKey: issuerKey(app), store: archiveStore(mst), machine: currentMachine, parseConfig: parseCompany });
+  const archiveStore = (mst) => new LicenseStore(path.join(rootDir, 'licenses', String(mst).replace(/\D/g, '')), protector, { clockDir: rootDir });
+  const archiveManager = (mst) => new LicenseManager({ issuerKey: issuerKey(app), store: archiveStore(mst), clockStore: store, machine: currentMachine, parseConfig: parseCompany });
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
@@ -137,7 +139,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
     enrollInstall(accept, beforeImport) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept, beforeImport); },
     /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
-    reactivate(reason, accept, beforeImport) { return activate(reason, accept, beforeImport); },
+    reactivate(reason, accept, beforeImport, expiredRecovery) { return activate(reason, accept, beforeImport, expiredRecovery); },
     /** Lưu giấy phép đang dùng (đã hợp lệ) vào kho theo công ty; gọi sau mỗi lần kích hoạt / mở app. */
     archiveCurrent() {
       const c = manager.company(); if (!c) return false;

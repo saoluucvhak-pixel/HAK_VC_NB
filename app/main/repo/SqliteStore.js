@@ -216,6 +216,14 @@ class SqliteStore extends JsonStore {
     } catch (e) { try { if (this.db) this.db.close(); } catch { /* đã đóng */ } this.db = null; this._releaseLock(); throw e; }
   }
 
+  checkpoint() {
+    if (!this.db) return;
+    const rows = this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all();
+    if (Array.isArray(rows) && rows.some((r) => Number(r.busy) > 0)) {
+      throw new AppError('STORAGE_ERROR', 'WAL checkpoint còn tiến trình giữ khóa; chưa thể thao tác tệp SQLite an toàn.');
+    }
+  }
+
   close() {
     if (this.db) { try { this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* bỏ qua */ } try { this.db.close(); } catch { /* đã đóng */ } this.db = null; }
     this._releaseLock(); this.opened = false;

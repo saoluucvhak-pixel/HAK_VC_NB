@@ -2,9 +2,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { generateKeyPairSync } = require('node:crypto');
+const { generateKeyPairSync, createPublicKey } = require('node:crypto');
 const vectors = require('./fixtures/hak-recovery/vectors.json');
 const { PRODUCT } = require('../main/licensing/product');
+const VECTOR_PUB = createPublicKey({
+  key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(vectors.publicKey, 'base64url')]),
+  format: 'der',
+  type: 'spki',
+});
 
 async function setup(kind = 'COMPANY_ADMIN') {
   const protocol = await import('./fixtures/hak-recovery/hakr1-prototype.mjs');
@@ -25,10 +30,26 @@ async function setup(kind = 'COMPANY_ADMIN') {
   return { protocol, env, store, now, request, issue, issueOpts, verify, accountId };
 }
 
-test('đọc vector canonical chung từ nguồn HAK đã ghim', async () => {
+const wire = require('../main/licensing/recoveryWire');
+
+test('đọc vector canonical chung và grants từ nguồn HAK đã ghim trực tiếp qua recoveryWire.js', async () => {
   const { canonicalize, parseCanonical } = await import('./fixtures/hak-recovery/hakr1-prototype.mjs');
-  for (const { input, expected } of vectors.canonical) assert.equal(canonicalize(input), expected);
-  for (const text of vectors.rejectCanonical) assert.throws(() => parseCanonical(text));
+  for (const { input, expected } of vectors.canonical) {
+    assert.equal(canonicalize(input), expected);
+    assert.equal(wire.canonicalize(input), expected);
+  }
+  for (const text of vectors.rejectCanonical) {
+    assert.throws(() => parseCanonical(text));
+    assert.throws(() => wire.parseCanonical(text));
+  }
+  for (const g of vectors.grants) {
+    if (g.valid) {
+      const parsed = wire.readGrantWire(g.wire, VECTOR_PUB);
+      assert.equal(parsed.canonical, g.canonical);
+    } else {
+      assert.throws(() => wire.readGrantWire(g.wire, VECTOR_PUB));
+    }
+  }
 });
 
 for (const kind of ['COMPANY_ADMIN', 'INSTALL_ADMIN']) {

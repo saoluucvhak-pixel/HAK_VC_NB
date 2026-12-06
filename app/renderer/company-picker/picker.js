@@ -21,6 +21,13 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
       re.addEventListener('click', async () => { const r = await window.hakPicker.relink(c.mst); if (r.ok) { Object.assign(c, r.item); draw(); $('status').textContent = ''; } else if (r.message) $('status').textContent = r.message; });
       acts.append(re);
     }
+    const rm = el('button', 'secondary', 'Gỡ hồ sơ'); rm.type = 'button';
+    rm.addEventListener('click', async () => {
+      const r = await window.hakPicker.remove(c.mst);
+      if (r.ok) { const idx = data.items.findIndex((x) => x.mst === c.mst); if (idx >= 0) data.items.splice(idx, 1); draw(); $('status').textContent = 'Đã gỡ hồ sơ khỏi danh sách (dữ liệu trên đĩa vẫn được giữ nguyên).'; }
+      else if (r.message) $('status').textContent = r.message;
+    });
+    acts.append(rm);
     row.append(info, acts); $('list').append(row);
   } };
   draw();

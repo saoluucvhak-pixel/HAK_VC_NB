@@ -220,6 +220,12 @@
   D.views.login = {
     async render() {
       const st = await D.api('setup.status', {}, { quiet: true });
+      if (st.offlineVolume) {
+        return h('div', { class: 'card', role: 'alert' },
+          h('h2', {}, 'Không truy cập được thư mục dữ liệu'),
+          h('p', {}, `Thư mục đã cấu hình (${st.dataFolder}) hiện không có mặt hoặc ổ đĩa rời đã bị rút. Phần mềm không tạo kho trắng mới để bảo vệ dữ liệu.`),
+          h('button', { class: 'btn', onclick: () => D.go('login') }, 'Thử lại'));
+      }
       if (!st.initialized) { D.state.setup = st; setTimeout(() => D.go('setup')); return h('div'); }
       if (st.loginMode === 'SINGLE') {
         try {

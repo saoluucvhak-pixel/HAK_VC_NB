@@ -39,12 +39,13 @@ function recoveryQaKey(file = path.join(__dirname, '../licensing/recovery-qa-pol
 }
 
 class RecoveryQa {
-  constructor({ root, protector, publicKey, context, clock = Date.now }) {
+  constructor({ root, protector, publicKey, context, clock = Date.now, clockFile = path.join(root, '.recovery-clock.bin') }) {
     this.root = root;
     this.protector = protector;
     this.publicKey = publicKey;
     this.context = context;
     this.clock = clock;
+    this.clockFile = clockFile;
     this.running = false;
   }
 
@@ -78,9 +79,32 @@ class RecoveryQa {
     }
   }
 
+  _readClockAnchor() {
+    try {
+      const bytes = fs.readFileSync(this.clockFile);
+      if (bytes.length > 4096) throw new Error('size');
+      const v = JSON.parse(this.protector.decryptString(bytes));
+      if (v.version !== 1 || !Number.isSafeInteger(v.maxClock) || v.maxClock <= 0) throw new Error('shape');
+      return v.maxClock;
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw new AppError('INTEGRITY_ERROR', 'Mốc thời gian Recovery QA bị hỏng. Giữ lại tệp để kiểm tra.');
+    }
+  }
+
+  _writeClockAnchor(maxClock) {
+    const prev = this._readClockAnchor();
+    const next = prev ? Math.max(prev, maxClock) : maxClock;
+    if (prev === next) return next;
+    writeAtomic(this.clockFile, this.protector.encryptString(JSON.stringify({ version: 1, maxClock: next })));
+    return next;
+  }
+
   _now(saved) {
     const now = Math.floor(this.clock() / 1000);
-    if (!Number.isSafeInteger(now) || now <= 0 || (saved && now < saved.clock - 60)) throw denied('Đồng hồ không hợp lệ cho khôi phục.');
+    const anchor = this._readClockAnchor();
+    const watermark = Math.max(saved?.clock || 0, anchor || 0);
+    if (!Number.isSafeInteger(now) || now <= 0 || (watermark && now < watermark - 60)) throw denied('Đồng hồ không hợp lệ cho khôi phục.');
     return now;
   }
 
@@ -89,6 +113,8 @@ class RecoveryQa {
     const { target, scope, env, file } = this._binding(username);
     const saved = this._read(file);
     const now = this._now(saved);
+    const nextClock = Math.max(now, saved?.clock || 0, this._readClockAnchor() || 0);
+    this._writeClockAnchor(nextClock);
     if (!renew && saved?.credential === target.version) {
       const { request } = wire.readRequestWire(saved.request);
       if (request.expiresAt > now && request.machine === env.machine && request.installationId === env.installationId && request.scope.mst === scope.mst) {
@@ -96,7 +122,7 @@ class RecoveryQa {
       }
     }
     const { wire: request } = wire.createRequest({ product: PRODUCT, machine: env.machine, installationId: env.installationId, scope, now, store: { pending: new Map() } });
-    writeAtomic(file, this.protector.encryptString(JSON.stringify({ version: 1, request, credential: target.version, clock: Math.max(now, saved?.clock || 0) })));
+    writeAtomic(file, this.protector.encryptString(JSON.stringify({ version: 1, request, credential: target.version, clock: nextClock })));
     return { request };
   }
 
@@ -114,7 +140,9 @@ class RecoveryQa {
       const pending = new Map([[request.requestId, { canonical, state: 'PENDING' }]]);
       const { grantExpiresAt, grant } = wire.verifyGrant({ publicKey: this.publicKey, now, store: { pending }, env, expected: { kinds: [capability] } }, response);
       if (now >= grantExpiresAt) throw denied('Yêu cầu đã hết hạn.');
-      writeAtomic(file, this.protector.encryptString(JSON.stringify({ ...saved, clock: Math.max(now, saved.clock) })));
+      const nextClock = Math.max(now, saved.clock, this._readClockAnchor() || 0);
+      this._writeClockAnchor(nextClock);
+      writeAtomic(file, this.protector.encryptString(JSON.stringify({ ...saved, clock: nextClock })));
       // Commit changes the password hash and salt with the audit entry. Pending for the old credential becomes unusable.
       return await auth.resetByRecoveryQa({ ...target, requestHash: grant.requestHash.slice(0, 12) }, password, () => {
         assertCaller();

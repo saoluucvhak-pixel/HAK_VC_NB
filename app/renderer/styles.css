@@ -155,7 +155,8 @@ body:has(.overlay) .toast-action { visibility: hidden; }
 
 /* đăng nhập / khởi tạo */
 .gate { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
-.gate .gl { background: var(--hero); color: #d8e4ef; padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.gate .gl { background: var(--hero); color: #fff; padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.gate .gl .install { background: rgba(8, 14, 24, .34); border-color: rgba(255, 255, 255, .2); color: #fff; }
 .gate .gl h1 { color: #fff; font-size: 30px; } .gate .gl .sub { color: rgba(255, 255, 255, .85); max-width: 460px; }
 .gate .gr { display: flex; align-items: center; justify-content: center; padding: 32px; }
 .gate .box { width: min(460px, 100%); }

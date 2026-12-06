@@ -9,7 +9,11 @@ const { AppError } = require('../../shared/errors');
 const { writeAtomic } = require('../repo/Journal');
 
 const nativeExec = promisify(execFile);
-const PURPOSES = new Set(['company.add', 'company.import', 'company.relink', 'company.change']);
+const PURPOSES = new Set([
+  'company.add', 'company.import', 'company.relink', 'company.change', 'company.remove',
+  'data.changeFolder', 'data.restore', 'archive.manage', 'storage.migrate',
+  'period.lock', 'license.renew', 'auth.manage',
+]);
 const SID = /^S-1-\d{1,16}(?:-\d{1,10}){1,15}$/;
 
 async function verifyWindowsSid(purpose, packaged) {

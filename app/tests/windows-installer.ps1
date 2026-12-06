@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory=$true)][string]$Installer,
   [Parameter(Mandatory=$true)][string]$PreviousInstaller,
   [Parameter(Mandatory=$true)][string]$TestRoot,
@@ -122,6 +122,18 @@ try {
     $candidateVersion = (Get-Content (Join-Path $PSScriptRoot '../package.json') -Raw | ConvertFrom-Json).version
     $env:DGVC_REQUIRE_INSTALL_ADMIN = '1'
     try { Check-ProductionApp $candidateVersion } finally { Remove-Item Env:DGVC_REQUIRE_INSTALL_ADMIN -ErrorAction SilentlyContinue }
+    # TC-64: cài đè trong lúc DGVC.exe đang mở → phải Abort ngay trước khi ghi đè file
+    $runningProc = Start-Process -FilePath (Join-Path $installDir 'DGVC.exe') -ArgumentList '--no-sandbox' -PassThru
+    try {
+      Start-Sleep -Milliseconds 1500
+      $blockedProc = Start-Process -FilePath $Installer -ArgumentList '/S', '/ACCEPTANCE', '/MODE=update', "/D=$installDir" -WindowStyle Hidden -Wait -PassThru
+      if ($blockedProc.ExitCode -eq 0) { throw 'Bộ cài không chặn khi DGVC.exe đang chạy (TC-64)' }
+    } finally {
+      if ($runningProc -and -not $runningProc.HasExited) { Stop-Process -Id $runningProc.Id -Force -ErrorAction SilentlyContinue }
+    }
+    # TC-28: xác minh không rò rỉ bí mật cấp phép ra HKCU hoặc thư mục cài
+    $leaks = Get-ChildItem -LiteralPath $installDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '\.(hakkey|haksetup|haklic)$|^(?:recovery-)?qa-policy\.json$' }
+    if ($leaks) { throw "Phát hiện tệp nhạy cảm trong thư mục cài: $($leaks.FullName -join ', ')" }
     function Uninstall-ProductionCandidate {
       $uninstaller = Join-Path $installDir 'Go-cai-dat.exe'
       $process = Start-Process -FilePath $uninstaller -ArgumentList '/S', "_?=$installDir" -WindowStyle Hidden -Wait -PassThru

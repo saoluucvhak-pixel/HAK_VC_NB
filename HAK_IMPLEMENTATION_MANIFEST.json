@@ -7,42 +7,55 @@
     "baseBranch": "main",
     "baseSha": "8e5339ed0a2e30d87811e92b44e6aa4b5f61a928",
     "workBranch": "task/86-v113-checkpoint",
-    "headSha": null,
-    "pullRequest": null,
+    "pullRequest": 87,
     "sourceVersion": "1.12.0",
-    "targetVersion": "1.13.0 (chờ quyền bump)"
+    "sourceProductionSha": "ad730af4a01cec33b10b06ad482c2e9933db7e75",
+    "sourceProductionExeSha256": "918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6",
+    "checkpointReferenceSha": "7c62459e6190ca3a16d9576465dae4ea9850e35a",
+    "targetVersion": "1.13.0"
   },
   "permissions": {
     "commit": true,
     "push": true,
     "pullRequest": true,
+    "versionBump": true,
     "merge": false,
     "release": false,
     "tag": false,
     "sign": false,
-    "production": false
+    "productionRecovery": false
   },
   "identity": {
-    "appName": "HAK Vận chuyển nội bộ / Đơn giá vận chuyển",
+    "appName": "DGVC - Đơn giá vận chuyển dăm",
     "productId": "com.hakgroup.dgvc",
     "appId": "vn.hakgroup.dgvc",
-    "userData": "Electron userData; dgvc-config.json; dataFolder configurable",
-    "databaseIdStrategy": "IMPLEMENTED: stable databaseId pinned in config & DB manifest; pre-open/attach/relink verify unitCode + databaseId + MST + canonicalPath"
+    "userData": "Electron userData; dgvc-config.json (+ dgvc-config.lkg.json); dgvc-machine-state.json; dataFolder configurable",
+    "databaseIdStrategy": "Stable UUID databaseId in registry & DB manifest; preflightFolder + canonicalPath + canonicalCompareKey (case-insensitive Windows) + unitCode/MST verification before open/attach/relink"
   },
   "runtime": {
-    "stack": "Electron + Node + SQLite/JSON",
+    "stack": "Electron + Node.js + SQLite (node:sqlite) / JsonStore",
     "versions": {
+      "node": "22+",
       "electron": "45.3.3"
     },
     "platforms": [
-      "Windows",
-      "Linux CI"
+      "Windows x64 (NSIS)",
+      "Linux CI (Ubuntu)"
     ],
-    "nativeHelpers": []
+    "nativeHelpers": [
+      "app/main/native/InstallAuth.cs (CredUI + Windows SID verification, public static CheckLogon)"
+    ]
   },
   "storage": {
-    "dataRoots": [],
-    "dbEngine": "SQLite dgvc.sqlite + legacy JsonStore",
+    "dataRoots": [
+      "userData/dgvc-config.json (+ .lkg.json)",
+      "userData/dgvc-machine-state.json",
+      "userData/install-admin.bin (DPAPI)",
+      "userData/recovery-qa/ (.recovery-clock.bin + <accountId>.bin DPAPI)",
+      "%LOCALAPPDATA%/HAK/DGVC/ (license.haklic, clock.hakclk, pending-request, licenses/<mst>/)",
+      "<dataFolder>/ (dgvc.sqlite | tables/, manifest.json, .lock, journal/, .dgvc-restore-journal/, backups/, archive/<year>/, subcontract/)"
+    ],
+    "dbEngine": "SQLite dgvc.sqlite (default) + JsonStore (export/share/legacy fallback)",
     "schemaVersions": [
       {
         "logical": 1,
@@ -50,52 +63,49 @@
         "companyRegistry": 1
       }
     ],
-    "registry": "dgvc-config.json companies map",
-    "accountStore": "USERS table; AuthService.js",
-    "audit": null,
+    "registry": "dgvc-config.json companies map with tombstone status/removedAt & LKG",
+    "accountStore": "USERS table; AuthService.js (scrypt N=16384 r=8 p=1, durable lockout, last-admin protection)",
+    "audit": "AUDIT_LOG table",
     "backup": [
-      "BackupService.js",
-      "VACUUM INTO",
-      "backup-info.json"
+      "app/main/services/BackupService.js (Manifest V2 SHA-256 + sidecar.json + VACUUM INTO snapshot)",
+      "app/main/repo/RestoreJournal.js (two-phase journal + Windows rmRetry + sidecar rollback)"
     ],
-    "cacheTempDrafts": [],
-    "browserStorage": [],
-    "integrationTokenStores": [],
-    "canonicalPathPolicy": null,
-    "lockPolicy": "Existing .lock; verify interprocess and installer"
+    "cacheTempDrafts": [
+      "renderer localStorage (dgvc.theme, dgvc.skin, dgvc.navClosed, dgvc.lastUser)",
+      "D.leaveGuard / D.confirmDraft + D.navEpoch (STALE_CONTEXT guard)",
+      "TaskDrain (autoUpgradeStorage, updateFlow, licenseUpdate, recovery, API/backup)"
+    ],
+    "canonicalPathPolicy": "fs.realpathSync.native + canonicalCompareKey Windows case-insensitive + overlap/junction rejection",
+    "lockPolicy": "Store .lock PID/heartbeat + NSIS .onInit & un.onInit FindWindow + tasklist DGVC.exe check"
   },
   "license": {
-    "protocol": "HAK4/HAKA4/.haksetup",
-    "issuerPublicFingerprint": null,
-    "bindingPolicy": null,
-    "clockPolicy": null,
+    "protocol": "HAK4/HAKA4/.haksetup (V4 Ed25519 + X25519) + O04-A QA contract (HAKR1/HAKRA1)",
+    "issuerPublicFingerprint": "HAK-PublicKey.jwk Ed25519 (verified against official key)",
+    "bindingPolicy": "Strict productId + machineId + MST + company fields sync on bindCompany",
+    "clockPolicy": "Machine-wide encrypted monotonic clock.hakclk (+ .recovery-clock.bin for RecoveryQa) with skew tolerance 120s",
     "capabilities": {
-      "activation": "implemented",
-      "renewal": "existing; journal to verify",
-      "recoveryCompany": "legacy ticket; purpose-bound protocol BLOCKED",
-      "recoveryInstall": "unverified"
+      "activation": "implemented (V4)",
+      "renewal": "implemented with transactional rollback (licenseUpdate.js + InstallAdmin step-up)",
+      "recoveryCompany": "HAKR1 QA implemented & verified (O04-A); HAKR1 production OFF (VCNB-D05)",
+      "recoveryInstall": "Contract verified (recovery.shared-contract.test.js); InstallAdmin SID CredUI"
     },
-    "lockedFields": [
-      "TenCty",
-      "DiaChi",
-      "MST",
-      "SDT",
-      "NhaMay (optional)"
-    ],
-    "expiryPolicy": null,
-    "goldenFixtures": []
+    "goldenFixtures": [
+      "app/tests/fixtures/hak-v4/vectors.json",
+      "app/tests/fixtures/hak-recovery/vectors.json",
+      "app/tests/fixtures/hak-admin/HAK-CapPhep.html"
+    ]
   },
   "auth": {
-    "installAdmin": null,
+    "installAdmin": "app/main/electron/installAdmin.js + app/main/native/InstallAuth.cs (DPAPI SID, purposes matrix, 2-min TTL single-use grant)",
     "roles": [
       "ADMIN",
-      "KE_TOAN",
+      "KE_TOAN (+ optional canUnlock)",
       "XEM",
-      "direct mode"
+      "SINGLE"
     ],
     "kdf": "scrypt N=16384 r=8 p=1",
-    "lockout": null,
-    "stepUp": null,
+    "lockout": "5 failed attempts -> 15 min durable lockout in USERS",
+    "stepUp": "requireInstallAdmin on Windows when enrolled (company.remove, data.changeFolder, data.restore, archive.manage, storage.migrate, period.lock, license.renew, auth.manage)",
     "endpointPermissions": [
       "app/main/api/router.js",
       "shared/api_spec.json"
@@ -103,11 +113,11 @@
   },
   "migration": {
     "supportedSources": [
-      "JSON legacy→SQLite"
+      "JSON legacy -> SQLite (migrateJsonToSqlite + rollback + double-check)"
     ],
-    "previousProductionInstaller": "DGVC-Setup-1.12.0.exe (reference for proposed 1.13.0; verify)",
-    "journal": "Journal.js; extend registry/license/restore",
-    "rollback": null
+    "previousProductionInstaller": "DGVC-Setup-1.12.0.exe (v1.12.0, ad730af4a01cec33b10b06ad482c2e9933db7e75, SHA-256 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6)",
+    "journal": "RestoreJournal.js + writeAtomic LKG + checkpoint guard",
+    "rollback": "Automatic rollback on restore phase crash, changeFolder error, migrateStorage commit error, and licenseUpdate bindCompany error"
   },
   "build": {
     "commands": {
@@ -116,101 +126,35 @@
       "windows": "cd app && npm run test:electron:win",
       "dist": "cd app && npm run dist"
     },
-    "installer": "app/installer/dgvc.nsi",
+    "installer": "app/installer/dgvc.nsi (NSIS /WX /INPUTCHARSET UTF8, DGVC-Setup-1.13.0.exe)",
     "ciWorkflows": [
       ".github/workflows/ci.yml",
       ".github/workflows/release.yml"
     ],
-    "qaProductionSeparation": null
+    "qaProductionSeparation": "app/tools/assert-no-qa-policy.js + release.yml strip qa-policy before production build"
   },
   "business": {
     "invariants": [
-      "Preserve Product ID, license, data, prices and closed periods",
-      "Cross-MST .dgvc exchange allowed by contract; backup cross-MST denied",
-      "Preserve canUnlock pending approved policy"
+      "Preserve transport formulas, rounding rules, Product ID, license binding and closed period snapshots",
+      "Cross-MST .dgvc exchange allowed between partners (DH <-> HAKQN); cross-MST backup restore rejected",
+      "Preserve ADMIN / KE_TOAN / canUnlock / XEM authorization and E_LAST_ADMIN"
     ],
-    "reports": [],
-    "integrations": [],
-    "appSpecificTests": [
-      "VCNB-01",
-      "VCNB-02",
-      "VCNB-03",
-      "VCNB-04",
-      "VCNB-05",
-      "VCNB-06",
-      "VCNB-07",
-      "VCNB-08",
-      "VCNB-09",
-      "VCNB-10",
-      "VCNB-11",
-      "VCNB-12",
-      "VCNB-13",
-      "VCNB-14",
-      "VCNB-15",
-      "VCNB-16",
-      "VCNB-17",
-      "VCNB-18",
-      "VCNB-19",
-      "VCNB-20",
-      "VCNB-21",
-      "VCNB-22",
-      "VCNB-23",
-      "VCNB-24",
-      "VCNB-25",
-      "VCNB-26",
-      "VCNB-27",
-      "VCNB-28",
-      "VCNB-29",
-      "VCNB-30"
+    "verifiedSuites": [
+      "npm run verify:seed (TẤT CẢ KHỚP EXCEL)",
+      "tests/acceptance.slice-business.test.js",
+      "tests/calc.knownanswer.test.js",
+      "tests/period.golden.test.js",
+      "tests/compare.excel.test.js",
+      "tests/rent.report.test.js",
+      "tests/misa.invoice.test.js"
     ]
   },
-  "evidence": {
-    "baseline": [],
-    "requirements": [],
-    "tests": [],
-    "ciRuns": [
-      {
-        "sha": "8e5339ed0a2e30d87811e92b44e6aa4b5f61a928",
-        "url": "https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/46373870165",
-        "result": "5 jobs success; existing CI only, not independent conformance"
-      }
-    ],
-    "artifacts": []
-  },
-  "progress": {
-    "blockers": [
-      "Recovery official wire/trust approval missing",
-      "Full V3.3 evidence and production upgrade not independently run",
-      "canUnlock policy conflict to resolve"
-    ],
-    "decisions": [
-      "Preserve native identifiers, storage and exchange semantics",
-      "Target 1.13.0 proposed only"
-    ],
-    "nextAction": "Verify main and authorization; baseline, manifest and gap matrix; prioritize pre-open binding and trusted auth"
-  },
-  "notes": "Survey 2026-12-01; null = unverified. No write/merge/release authority inferred.",
-  "executionAddendum": {
-    "revision": "2026-12-02",
-    "entrypoint": "../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md",
-    "o04": {
-      "developmentQA": "DIRECTED_NOT_TESTED",
-      "wireTrust": "REVIEW_PENDING",
-      "production": "OFF_PENDING_GATES_AND_APPROVAL"
-    },
-    "ownership": "REQUIRED_UNVERIFIED",
-    "baseline": "Historical; refresh exact HEAD",
-    "appSpecificTests": 30,
-    "baseCriteria": 210,
-    "additionalOwnershipTracking": "map to existing criteria and OWN cases",
-    "note": "No change to actual permissions, test results or release authorization."
-  },
-  "standardSha": "dea73f55c73e47409db50e122d91e8c1b8482fdb",
   "checkpoint": {
-    "candidateVersion": "1.12.0",
+    "candidateVersion": "1.13.0",
     "publish": false,
-    "headEvidence": "PR head và GitHub Actions chạy theo SHA",
+    "hakr1Production": "OFF",
     "report": "HAK_CONFORMANCE_REPORT.md",
-    "matrix": "HAK_ACCEPTANCE_MATRIX.md"
+    "matrix": "HAK_ACCEPTANCE_MATRIX.md",
+    "releaseNotes": "docs/PHAT_HANH_1.13.0.md"
   }
 }

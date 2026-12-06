@@ -16,7 +16,9 @@ const { fingerprint } = require('../main/licensing/machineId');
 const { PRODUCT } = require('../main/licensing/product');
 const L = require('./licensing-lib');
 
-const CHROME = process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium';
+const CHROME = process.env.CHROMIUM_PATH
+  || ['/opt/pw-browsers/chromium', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find((p) => fs.existsSync(p))
+  || '';
 const HTML = pathToFileURL(path.join(__dirname, 'fixtures/hak-admin/HAK-CapPhep.html')).href;
 const MACHINE = fingerprint('11111111-2222-3333-4444-555555555555', 'SERIAL-A');
 const skip = !fs.existsSync(CHROME) && 'không có Chromium';

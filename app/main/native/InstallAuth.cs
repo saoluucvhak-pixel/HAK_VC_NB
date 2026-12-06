@@ -26,6 +26,14 @@ public static class InstallAuth
         { "company.add", "thêm hồ sơ công ty" },
         { "company.import", "nhập sổ công ty" },
         { "company.relink", "tìm lại thư mục dữ liệu công ty" },
+        { "company.remove", "gỡ hồ sơ công ty khỏi danh sách" },
+        { "data.changeFolder", "đổi thư mục lưu trữ dữ liệu" },
+        { "data.restore", "khôi phục dữ liệu từ sao lưu" },
+        { "archive.manage", "lưu trữ hoặc mở lại năm dữ liệu" },
+        { "storage.migrate", "chuyển đổi định dạng kho dữ liệu" },
+        { "period.lock", "khóa hoặc mở khóa kỳ tính" },
+        { "license.renew", "gia hạn hoặc cập nhật giấy phép" },
+        { "auth.manage", "thay đổi chế độ đăng nhập hoặc đặt lại mật khẩu" },
     };
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -102,7 +110,7 @@ public static class InstallAuth
 
     /// <summary>Xác thực tên/domain/mật khẩu bằng LogonUser và chỉ chấp nhận ĐÚNG tài khoản Windows đang chạy ứng dụng.
     /// internal để lệnh QA của CI kiểm tra cùng một đường xử lý với hộp thoại thật (không có đường riêng cho test).</summary>
-    private static bool CheckLogon(string userName, string domainName, string password)
+    public static bool CheckLogon(string userName, string domainName, string password)
     {
         if (string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(password)) return false; // không chấp nhận mật khẩu trống
         IntPtr token;

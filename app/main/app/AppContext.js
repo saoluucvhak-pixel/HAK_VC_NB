@@ -93,6 +93,8 @@ function validateRegistry(config) {
     if (!/^\d{10}(?:\d{3})?$/.test(mst) || !isObject(company) || company.mst !== mst ||
         typeof company.name !== 'string' || typeof company.dataFolder !== 'string' || !company.dataFolder.trim() ||
         !['', 'json', 'sqlite', undefined].includes(company.storage) ||
+        !['ACTIVE', 'REMOVED', undefined].includes(company.status) ||
+        (company.removedAt !== undefined && typeof company.removedAt !== 'string') ||
         (company.databaseId !== undefined && (typeof company.databaseId !== 'string' || !company.databaseId.trim())) ||
         (company.canonicalPath !== undefined && typeof company.canonicalPath !== 'string')) {
       throw new AppError('VALIDATION_FAILED', 'Có hồ sơ công ty không hợp lệ trong cấu hình DGVC.');
@@ -154,12 +156,32 @@ class AppContext {
     return config;
   }
 
-  /** Ghi nguyên tử sau khi flush tệp tạm. Giữ lại phiên bản hiện có nếu dữ liệu không hợp lệ. */
+  /** Ghi nguyên tử sau khi flush tệp tạm. Lưu kèm bản Last-Known-Good (.lkg) khi hồ sơ hợp lệ. */
   writeConfig(c) {
     this.readConfig();
     validateRegistry(c);
     const next = { ...c, companyRegistryVersion: COMPANY_REGISTRY_VERSION };
-    writeAtomic(this.configFile, Buffer.from(JSON.stringify(next, null, 1)));
+    const raw = Buffer.from(JSON.stringify(next, null, 1));
+    writeAtomic(this.configFile, raw);
+    if (next.dataFolder || Object.keys(next.companies || {}).length) {
+      try { writeAtomic(`${this.configFile}.lkg`, raw); } catch { /* lkg là bản dự phòng bổ sung */ }
+    }
+  }
+
+  /** Đọc và kiểm chứng bản cấu hình Last-Known-Good (.lkg) để phục hồi tường minh khi dgvc-config.json hỏng. */
+  inspectLkgConfig() {
+    const lkg = `${this.configFile}.lkg`;
+    if (!fs.existsSync(lkg)) return null;
+    const cfg = JSON.parse(fs.readFileSync(lkg, 'utf8'));
+    validateRegistry(cfg);
+    return cfg;
+  }
+
+  restoreConfigFromLkg() {
+    const cfg = this.inspectLkgConfig();
+    if (!cfg) throw new AppError('NOT_FOUND', 'Không có bản cấu hình dự phòng (.lkg) hợp lệ.');
+    writeAtomic(this.configFile, Buffer.from(JSON.stringify(cfg, null, 1)));
+    return cfg;
   }
 
   machineStateFilePath() {
@@ -167,24 +189,71 @@ class AppContext {
   }
 
   readMachineState() {
-    try {
-      const f = this.machineStateFilePath();
-      if (!f || !fs.existsSync(f)) return {};
-      return JSON.parse(fs.readFileSync(f, 'utf8'));
-    } catch { return {}; }
+    const f = this.machineStateFilePath();
+    if (!f) return {};
+    let text;
+    try { text = fs.readFileSync(f, 'utf8'); }
+    catch (error) {
+      if (error.code === 'ENOENT') return {};
+      throw new AppError('INTEGRITY_ERROR', 'Không đọc được tệp trạng thái bảo mật machine-state.json.');
+    }
+    let parsed;
+    try { parsed = JSON.parse(text); }
+    catch { throw new AppError('INTEGRITY_ERROR', 'Tệp trạng thái bảo mật machine-state.json bị hỏng.'); }
+    if (!isObject(parsed)) throw new AppError('INTEGRITY_ERROR', 'Cấu trúc tệp trạng thái bảo mật không hợp lệ.');
+    return parsed;
   }
 
   writeMachineState(patch) {
+    const f = this.machineStateFilePath();
+    if (!f) return;
     try {
-      const f = this.machineStateFilePath();
-      if (!f) return;
       fs.mkdirSync(path.dirname(f), { recursive: true });
       const current = this.readMachineState();
       const updated = { ...current, ...patch };
-      const tmp = `${f}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(updated, null, 1));
-      fs.renameSync(tmp, f);
-    } catch { /* không chặn */ }
+      writeAtomic(f, Buffer.from(JSON.stringify(updated, null, 1)));
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError('STORAGE_ERROR', `Không ghi được trạng thái bảo mật máy: ${error.message}`);
+    }
+  }
+
+  /** Kiểm tra tiền điều kiện thư mục / ổ đĩa (read-only/offline/locked) mà không tạo kho trắng. */
+  preflightFolder(folder, { requireWrite = true, checkData = false } = {}) {
+    if (!folder) return { ok: false, code: 'NOT_INITIALIZED', message: 'Chưa cấu hình thư mục dữ liệu.' };
+    const cleanFolder = canonicalPath(folder);
+    if (!fs.existsSync(cleanFolder)) {
+      return { ok: false, code: 'VOLUME_OFFLINE', folder: cleanFolder, message: `Không truy cập được thư mục dữ liệu ${folder} (ổ đĩa chưa gắn hoặc đã rút). Không tạo kho trắng mới.` };
+    }
+    let st;
+    try { st = fs.statSync(cleanFolder); } catch (e) {
+      return { ok: false, code: 'VOLUME_OFFLINE', folder: cleanFolder, message: `Không đọc được thư mục dữ liệu ${folder}: ${e.message}` };
+    }
+    if (!st.isDirectory()) {
+      return { ok: false, code: 'VALIDATION_FAILED', folder: cleanFolder, message: `${folder} không phải là thư mục.` };
+    }
+    if (requireWrite) {
+      const probe = path.join(cleanFolder, `.dgvc-probe-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+      try {
+        fs.writeFileSync(probe, 'ok', { flag: 'wx' });
+      } catch (e) {
+        if (['EROFS', 'EACCES', 'EPERM'].includes(e.code)) {
+          return { ok: false, code: 'STORAGE_ERROR', reason: 'READ_ONLY', folder: cleanFolder, message: `Thư mục dữ liệu ${folder} chỉ đọc hoặc không có quyền ghi (${e.code}).` };
+        }
+        return { ok: false, code: 'STORAGE_ERROR', folder: cleanFolder, message: `Không thể ghi vào thư mục dữ liệu ${folder}: ${e.message}` };
+      } finally {
+        try { if (fs.existsSync(probe)) fs.rmSync(probe, { force: true }); } catch { /* bỏ qua */ }
+      }
+    }
+    const hasJson = fs.existsSync(path.join(cleanFolder, 'manifest.json'));
+    const hasSqlite = fs.existsSync(path.join(cleanFolder, 'dgvc.sqlite'));
+    const pendingRestore = hasPendingRestore(cleanFolder);
+    const kind = hasSqlite && (!hasJson || fs.existsSync(path.join(cleanFolder, 'STORAGE_MIGRATED.json'))) ? 'sqlite' : hasJson ? 'json' : '';
+    const locked = fs.existsSync(path.join(cleanFolder, '.lock'));
+    if (checkData && !hasJson && !hasSqlite && !pendingRestore) {
+      return { ok: false, code: 'NOT_FOUND', folder: cleanFolder, locked, hasData: false, message: `Thư mục ${folder} không chứa dữ liệu DGVC.` };
+    }
+    return { ok: true, folder: cleanFolder, kind, hasData: hasJson || hasSqlite || pendingRestore, pendingRestore, locked };
   }
   /** Thông tin kho cho màn hình Cài đặt: loại kho, vùng đồng bộ, dấu chuyển, khả năng chuyển / quay lại. */
   storageInfo() {
@@ -371,6 +440,7 @@ class AppContext {
         ...prevMap,
         [lic.mstKey]: {
           ...prevEntry,
+          status: 'ACTIVE',
           mst: lic.mstKey, name: lic.TenCty, unitCode: unit.unit_code,
           dataFolder: rawFolder, canonicalPath: folder, databaseId: dbId,
           storage: cfg2.storage || this.storageKind(), lastOpenedAt: new Date().toISOString(),
@@ -395,10 +465,33 @@ class AppContext {
     }
     return map;
   }
-  /** Danh sách công ty có dữ liệu trên máy (mới mở gần nhất trước); `exists` = thư mục dữ liệu còn trên đĩa. */
-  companies() {
-    return Object.values(this._companyMap()).map((c) => ({ ...c, exists: this._hasData(c.dataFolder, c.storage === 'sqlite' || c.storage === 'json' ? c.storage : (fs.existsSync(path.join(c.dataFolder || '', 'dgvc.sqlite')) ? 'sqlite' : 'json')) }))
+  /** Danh sách công ty có dữ liệu trên máy (mới mở gần nhất trước); mặc định ẩn hồ sơ đã gỡ (tombstone). */
+  companies({ includeRemoved = false } = {}) {
+    return Object.values(this._companyMap())
+      .filter((c) => includeRemoved || c.status !== 'REMOVED')
+      .map((c) => ({ ...c, removed: c.status === 'REMOVED', exists: this._hasData(c.dataFolder, c.storage === 'sqlite' || c.storage === 'json' ? c.storage : (fs.existsSync(path.join(c.dataFolder || '', 'dgvc.sqlite')) ? 'sqlite' : 'json')) }))
       .sort((a, b) => String(b.lastOpenedAt).localeCompare(String(a.lastOpenedAt)));
+  }
+  /** Gỡ hồ sơ công ty khỏi sổ chọn nhanh (tombstone): giữ nguyên thư mục dữ liệu, USERS, backups và giấy phép lưu trữ. */
+  removeCompany(mst) {
+    const cfg = this.readConfig();
+    const map = this._companyMap(cfg);
+    const c = map[mst];
+    if (!c) throw new AppError('NOT_FOUND', 'Công ty này chưa có trong danh sách');
+    const isActive = (cfg.licenseBinding?.mst === mst)
+      || (cfg.dataFolder && canonicalCompareKey(cfg.dataFolder) === canonicalCompareKey(c.dataFolder));
+    if (isActive && this.store) this.close();
+    const nextCompanies = {
+      ...map,
+      [mst]: { ...c, status: 'REMOVED', removedAt: new Date().toISOString() },
+    };
+    if (isActive) {
+      const { dataFolder, storage, licenseBinding, previousDataFolder, ...rest } = cfg;
+      this.writeConfig({ ...rest, companies: nextCompanies });
+    } else {
+      this.writeConfig({ ...cfg, companies: nextCompanies });
+    }
+    return { removed: true, mst, preservedFolder: c.dataFolder, databaseId: c.databaseId || '' };
   }
   /** Xuất sổ công ty để chuyển máy (chỉ tên / MST / thư mục / loại kho / databaseId — KHÔNG có giấy phép: giấy phép gắn với từng máy, máy mới phải xin cấp lại). */
   exportCompanies() {
@@ -459,7 +552,7 @@ class AppContext {
       ...(nextBinding ? { licenseBinding: nextBinding } : {}),
       companies: {
         ...map,
-        [mst]: { ...c, dataFolder: folder, canonicalPath: cleanFolder, databaseId: manifest.databaseId, storage: kind },
+        [mst]: { ...c, status: 'ACTIVE', dataFolder: folder, canonicalPath: cleanFolder, databaseId: manifest.databaseId, storage: kind },
       },
     });
     return this.companies().find((x) => x.mst === mst);
@@ -511,10 +604,12 @@ class AppContext {
     const folder = cfg.dataFolder || '';
     const kind = this.storageKind();
     const exists = this._hasData(folder, kind);
+    const folderReachable = !!folder && fs.existsSync(folder);
+    const offlineVolume = !!folder && (!folderReachable || !exists);
     const manifest = exists ? this._readManifest(folder, kind) : null;
     const auth = this.store && this.svc.auth;
     const loginMode = auth?.settings().mode || null;
-    return { initialized: exists && (!!manifest || hasPendingRestore(folder)), dataFolder: folder, defaultDataFolder: this.suggestFolder(), installId: manifest && manifest.installId,
+    return { initialized: exists && (!!manifest || hasPendingRestore(folder)), configured: !!folder, folderReachable, offlineVolume, dataFolder: folder, defaultDataFolder: this.suggestFolder(), installId: manifest && manifest.installId,
       installCode: manifest && manifest.installCode, unitCode: manifest && manifest.unitCode, schemaVersion: manifest && manifest.schemaVersion,
       loginMode, usersNeedPassword: auth?.usersNeedPassword() || [],
       firstAdminOpen: loginMode === 'LEGACY' && auth.firstAdminOpen(), singleUserName: auth?.singleUserName() || '',
@@ -548,7 +643,8 @@ class AppContext {
       if (matchedCompany?.databaseId && matchedCompany.databaseId !== verified.databaseId) {
         throw new AppError('INTEGRITY_ERROR', `Thư mục ${dataFolder} có cơ sở dữ liệu (${verified.databaseId}) khác với sổ công ty đã ghim (${matchedCompany.databaseId}).`);
       }
-      this.writeConfig({ ...before, dataFolder, storage });
+      const { licenseBinding: _oldBinding, ...restBefore } = before;
+      this.writeConfig({ ...restBefore, dataFolder, storage });
       try {
         this.open();
         await this.migrated;
@@ -619,6 +715,8 @@ class AppContext {
     const { dataFolder } = cfg;
     if (!dataFolder) throw new AppError('NOT_INITIALIZED', 'Bản cài chưa khởi tạo');
     const cleanFolder = canonicalPath(dataFolder);
+    const pre = this.preflightFolder(dataFolder, { requireWrite: true, checkData: true });
+    if (!pre.ok) throw new AppError(pre.code, pre.message, { folder: dataFolder, reason: pre.reason || pre.code });
     const kind = this.storageKind();
     const map = this._companyMap(cfg);
     const matched = (cfg.licenseBinding?.mst && map[cfg.licenseBinding.mst])
@@ -721,6 +819,7 @@ class AppContext {
     const existed = fs.existsSync(cleanNew);
     await this.store.transaction((tx) => tx.audit('CHANGE_FOLDER', 'DATA', 'dataFolder', { dataFolder: old }, { dataFolder: cleanNew }), { user: user.username });
     const dbId = this.store.databaseId;
+    if (typeof this.store.checkpoint === 'function') this.store.checkpoint();
     this.store.close();
     try {
       fs.mkdirSync(cleanNew, { recursive: true });
@@ -743,13 +842,19 @@ class AppContext {
     const nextBinding = cfg0.licenseBinding
       ? { ...cfg0.licenseBinding, dataFolder: newFolder, canonicalPath: cleanNew, databaseId: cfg0.licenseBinding.databaseId || dbId }
       : undefined;
-    this.writeConfig({
-      ...cfg0,
-      ...(Object.keys(nextCompanies).length ? { companies: nextCompanies } : {}),
-      ...(nextBinding ? { licenseBinding: nextBinding } : {}),
-      dataFolder: newFolder,
-      previousDataFolder: old,
-    });
+    try {
+      this.writeConfig({
+        ...cfg0,
+        ...(Object.keys(nextCompanies).length ? { companies: nextCompanies } : {}),
+        ...(nextBinding ? { licenseBinding: nextBinding } : {}),
+        dataFolder: newFolder,
+        previousDataFolder: old,
+      });
+    } catch (e) {
+      try { if (existed) { for (const x of fs.readdirSync(cleanNew)) fs.rmSync(path.join(cleanNew, x), { recursive: true, force: true }); } else fs.rmSync(cleanNew, { recursive: true, force: true }); } catch { /* cố hết sức */ }
+      try { this.open(); } catch { /* báo lỗi gốc */ }
+      throw new AppError('STORAGE_ERROR', `Không lưu được cấu hình thư mục mới ${newFolder}: ${e.message} — vẫn dùng thư mục cũ ${old}`);
+    }
     try { this.open(); } catch (e) { // mở ở chỗ mới lỗi (khóa .lock, tệp hỏng…) → trả cấu hình về thư mục cũ và mở lại
       this.writeConfig(cfg0); try { this.open(); } catch { /* ném lỗi gốc bên dưới */ }
       throw new AppError('STORAGE_ERROR', `Đã chép sang ${newFolder} nhưng không mở được kho ở đó: ${e.message} — vẫn dùng thư mục cũ ${old}`);
@@ -809,7 +914,8 @@ class AppContext {
    */
   async migrateStorage({ user = { username: 'system' }, dryRun = false } = {}) {
     if (this.storageKind() === 'sqlite') throw new AppError('VALIDATION_FAILED', 'Bản cài đã dùng kho SQLite');
-    const { dataFolder } = this.readConfig(); if (!dataFolder) throw new AppError('NOT_INITIALIZED', 'Bản cài chưa khởi tạo');
+    const cfgBefore = this.readConfig();
+    const { dataFolder } = cfgBefore; if (!dataFolder) throw new AppError('NOT_INITIALIZED', 'Bản cài chưa khởi tạo');
     const blocked = this.storageInfo().blockedReason; if (blocked) throw new AppError('BUSINESS_RULE', blocked, { code: 'E_STORAGE_BLOCKED' });
     const { migrateJsonToSqlite } = require('../repo/migrate/migrate');
     const sessions = this.svc ? this.svc.auth.sessions : null;
@@ -818,8 +924,15 @@ class AppContext {
     try { res = await migrateJsonToSqlite({ root: dataFolder, dryRun, user: user.username }); }
     catch (e) { this.open(); throw e; }
     if (dryRun) { this.open(); return res; }
-    this.writeConfig({ ...this.readConfig(), storage: 'sqlite', sqliteMigratedAt: res.report.startedAt, jsonSourceManifestSha256: res.report.source.manifestSha256 }); // ĐIỂM CHỐT
-    this.open();
+    try {
+      this.writeConfig({ ...cfgBefore, storage: 'sqlite', sqliteMigratedAt: res.report.startedAt, jsonSourceManifestSha256: res.report.source.manifestSha256 }); // ĐIỂM CHỐT
+      this.open();
+    } catch (e) {
+      try { this.close(); } catch { /* chưa mở */ }
+      try { this.writeConfig(cfgBefore); } catch { /* giữ được bản ghi trước */ }
+      try { this.open(); } catch { /* ném lỗi gốc */ }
+      throw e;
+    }
     if (sessions) this.svc.auth.sessions = sessions;
     await this.store.transaction((tx) => tx.audit('MIGRATE_STORAGE', 'DATA', 'storage', { storage: 'json', dataVersion: res.report.source.dataVersion }, { storage: 'sqlite', rows: res.report.verification.rows, fingerprint: res.report.verification.fingerprint }, { reason: 'chuyển kho JSON → SQLite' }), { user: user.username });
     return res;

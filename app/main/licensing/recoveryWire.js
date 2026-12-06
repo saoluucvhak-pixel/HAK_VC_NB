@@ -142,4 +142,19 @@ function verifyGrant({ publicKey, now, store, env, expected }, grantWire) {
   return { grant, grantExpiresAt: Math.min(now + GRANT_TTL_S, grant.expiresAt) };
 }
 
-module.exports = { createRequest, readRequestWire, verifyGrant, sha256b64 };
+function readGrantWire(grantWire, publicKey = null) {
+  const parts = typeof grantWire === 'string' ? grantWire.split('.') : [];
+  if (parts.length !== 3 || parts[0] !== 'HAKRA1' || grantWire.length > 4096) fail('GRANT_WIRE', 'Mã phản hồi HAKRA1 không hợp lệ.');
+  const canonical = new TextDecoder('utf-8', { fatal: true }).decode(unb64(parts[1]));
+  const signature = unb64(parts[2], 64);
+  if (publicKey && !verify(null, Buffer.from(DOMAIN + canonical, 'utf8'), publicKey, signature)) fail('SIGNATURE', 'Chữ ký không hợp lệ.');
+  const grant = parseCanonical(canonical);
+  const keys = ['expiresAt', 'installationId', 'issuedAt', 'kid', 'machine', 'product', 'purpose', 'requestHash', 'requestId', 'responseId', 'scope', 'type', 'v'];
+  if (Object.keys(grant).sort().join() !== keys.join() || grant.v !== 1 || grant.type !== 'recovery-response') fail('GRANT_FIELDS', 'Phản hồi có trường thừa hoặc thiếu.');
+  if (publicKey && grant.kid !== keyId(publicKey)) fail('KEY_ID', 'Khóa cấp không khớp.');
+  unb64(grant.responseId, 16);
+  requireScope(grant.scope);
+  return { grant, canonical, signature };
+}
+
+module.exports = { createRequest, readRequestWire, readGrantWire, verifyGrant, canonicalize, parseCanonical, sha256b64 };

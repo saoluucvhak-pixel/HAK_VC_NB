@@ -591,8 +591,9 @@
       /** Sửa thông tin pháp lý = ĐỀ NGHỊ CẬP NHẬT TỪ GIẤY PHÉP: HAK sửa ở CapPhep và cấp lại mã HAKA4 + file .haksetup (cùng mã số thuế) → app lấy thông tin mới. */
       const legalUpdate = async (x) => {
         const R = window.dgvc && window.dgvc.licenseUpdate;
+        const tok = () => (window.DGVC && window.DGVC.state && window.DGVC.state.token) || '';
         if (!R) { D.toast('Cập nhật từ giấy phép chỉ có trong bản cài Windows', 'err'); return; }
-        const info = await R.begin();
+        const info = await R.begin(tok());
         if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
         const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
         const say = (t, ok) => { status.textContent = t; status.style.color = ok ? 'var(--ok, #1b6b3a)' : 'var(--bad, #a12020)'; };
@@ -606,15 +607,15 @@
           h('p', { class: 'small muted' }, 'Thông tin pháp lý (đánh dấu *) lấy theo giấy phép HAK. Muốn đổi: nhờ HAK sửa ở CapPhep và cấp lại mã phản hồi + file .haksetup, rồi nạp vào đây. Mã số thuế phải trùng công ty của dữ liệu này.'),
           h('div', { class: 'card', style: { padding: '8px 12px' } }, legalRows.map(([k, v]) => h('div', { class: 'small' }, h('b', {}, `${k}: `), v))),
           h('p', { class: 'small' }, '1. Gửi mã yêu cầu cho HAK và giữ cửa sổ này mở khi chờ phản hồi:'),
-          h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
+          h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(tok()); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
           h('p', { class: 'small muted' }, `Mã máy: ${info.machine}`),
           field('2. Mã phản hồi HAKA4 do HAK cấp', response), h('div', { class: 'row' }, check, load), status) });
         check.onclick = async () => {
-          const r = await R.confirm(response.value);
+          const r = await R.confirm(tok(), response.value);
           if (r.ok) { check.disabled = true; response.readOnly = true; load.disabled = false; load.focus(); say('Mã hợp lệ. Bấm Nạp file .haksetup… và chọn file HAK gửi.', true); } else say(r.message, false);
         };
         load.onclick = async () => {
-          const r = await R.importFile();
+          const r = await R.importFile(tok());
           if (r.ok) { modal.close(); D.toast(r.synced ? `Đã cập nhật thông tin pháp lý theo giấy phép mới:\n${(r.changes || []).join('\n')}` : 'Đã nạp giấy phép mới — thông tin pháp lý không đổi', 'ok', 9000); await D.refreshBoot(); D.go('units', { tab: 'mine' }); } else if (r.message) say(r.message, false);
         };
       };

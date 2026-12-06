@@ -154,6 +154,21 @@ const pickerWindow = async (app, ms = 25000) => {
     await w.locator('.ct-items .pc-code').first().waitFor();
     await w.locator('.ct-items .pc-code').first().click();
     assert.equal(await w.getByLabel('Ghi chú').inputValue(), 'đã lưu qua modal nháp');
+    // Kiểm tra G2 late async: phản hồi lỗi về sau khi chuyển màn KHÔNG làm hiện toast lỗi đè màn mới (D.navEpoch)
+    const lateAsyncRes = await w.evaluate(async () => {
+      const D = window.DGVC;
+      const origApi = window.dgvc.api;
+      window.dgvc.api = () => new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: { code: 'VALIDATION_FAILED', message: 'LỖI_CŨ_TRỄ' } }), 80));
+      const p = D.api('units.list', {});
+      D.go('dashboard');
+      let errCode = null;
+      try { await p; } catch (e) { errCode = e.code; }
+      window.dgvc.api = origApi;
+      const toasts = [...document.querySelectorAll('.toasts .toast')].map((x) => x.textContent);
+      return { errCode, toasts };
+    });
+    assert.equal(lateAsyncRes.errCode, 'STALE_CONTEXT');
+    assert.equal(lateAsyncRes.toasts.some((t) => t.includes('LỖI_CŨ_TRỄ')), false, 'không được bật toast lỗi từ màn cũ');
     await closeApp(app);
   } finally {
     await closeApp(app);

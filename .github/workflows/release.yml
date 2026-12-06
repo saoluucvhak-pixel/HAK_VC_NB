@@ -127,11 +127,32 @@ jobs:
         run: |
           ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREDECESSOR" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate') -ProductionCheck -Isolated
           'Production candidate: cài 1.12.0 thật, cài đè bản mới, kiểm version và khóa chính thức trong ASAR, mở qua cổng kích hoạt, gỡ và cài lại giữ thư mục thử: ĐẠT. Nâng cấp với dữ liệu đã kích hoạt production: BLOCKED nếu chưa có giấy phép thử từ issuer trên máy Windows cô lập.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-      - name: SHA-256 + kích thước
+      - name: SHA-256 + BUILD_INFO + kích thước
         run: |
           $f = "dist\DGVC-Setup-$env:VERSION.exe"
           $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+          $asar = 'dist\win-unpacked\resources\app.asar'
+          $asarHash = if (Test-Path $asar) { (Get-FileHash $asar -Algorithm SHA256).Hash.ToLower() } else { '' }
           "$h  DGVC-Setup-$env:VERSION.exe" | Out-File -FilePath "dist\DGVC-Setup-$env:VERSION.exe.sha256" -Encoding ascii
+          "$h  DGVC-Setup-$env:VERSION.exe`n$asarHash  win-unpacked/resources/app.asar" | Out-File -FilePath "dist\SHA256SUMS.txt" -Encoding ascii
+          $buildInfo = [ordered]@{
+            app = 'DGVC'
+            appId = 'vn.hakgroup.dgvc'
+            product = 'com.hakgroup.dgvc'
+            version = $env:VERSION
+            gitSha = '${{ github.sha }}'
+            builtAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            installer = "DGVC-Setup-$env:VERSION.exe"
+            installerSha256 = $h
+            installerBytes = (Get-Item $f).Length
+            appAsarSha256 = $asarHash
+            baselineVersion = '1.12.0'
+            baselineTag = 'v1.12.0'
+            baselineSha256 = '918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6'
+            signed = $false
+            hakr1Production = $false
+          }
+          $buildInfo | ConvertTo-Json -Depth 4 | Out-File -FilePath "dist\BUILD_INFO.json" -Encoding utf8
           "SHA256=$h" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$f  $h  $((Get-Item $f).Length) byte" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - uses: actions/upload-artifact@v4
@@ -140,6 +161,8 @@ jobs:
           path: |
             app/dist/DGVC-Setup-${{ env.VERSION }}.exe
             app/dist/DGVC-Setup-${{ env.VERSION }}.exe.sha256
+            app/dist/SHA256SUMS.txt
+            app/dist/BUILD_INFO.json
       - name: Tạo GitHub Release
         if: ${{ (inputs.publish || startsWith(github.ref, 'refs/tags/v')) && success() }}
         env:

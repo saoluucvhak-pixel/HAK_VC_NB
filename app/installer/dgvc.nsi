@@ -10,7 +10,7 @@ Unicode true
 
 !define APPNAME "Đơn giá vận chuyển dăm"
 !define APPKEY  "DGVC"
-!define VERSION "1.12.0"
+!define VERSION "1.13.0"
 !define SRC     "..\dist\win-unpacked"
 
 Name "${APPNAME}"
@@ -124,6 +124,11 @@ Function .onInit
   FindWindow $0 "" "${APPNAME}"
   StrCmp $0 0 +3
     MessageBox MB_OK|MB_ICONEXCLAMATION "Phần mềm đang mở. Hãy đóng phần mềm rồi chạy lại bộ cài." /SD IDOK
+    Abort
+  nsExec::Exec 'cmd.exe /D /C tasklist /FI "IMAGENAME eq DGVC.exe" /NH | find /I "DGVC.exe" >nul'
+  Pop $1
+  StrCmp $1 0 0 +3
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Tiến trình DGVC.exe vẫn đang chạy. Hãy đóng hoàn toàn phần mềm rồi chạy lại bộ cài." /SD IDOK
     Abort
 FunctionEnd
 
@@ -252,6 +257,15 @@ Function un.onInit
   StrCpy $AcceptanceMode 0
   IfFileExists "$INSTDIR\.dgvc-acceptance" 0 +2
     StrCpy $AcceptanceMode 1
+  FindWindow $0 "" "${APPNAME}"
+  StrCmp $0 0 +3
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Phần mềm đang mở. Hãy đóng phần mềm rồi gỡ cài đặt." /SD IDOK
+    Abort
+  nsExec::Exec 'cmd.exe /D /C tasklist /FI "IMAGENAME eq DGVC.exe" /NH | find /I "DGVC.exe" >nul'
+  Pop $1
+  StrCmp $1 0 0 +3
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Tiến trình DGVC.exe vẫn đang chạy. Hãy đóng hoàn toàn phần mềm rồi gỡ cài đặt." /SD IDOK
+    Abort
 FunctionEnd
 
 Section "Uninstall"

@@ -6,7 +6,7 @@ const { fromMainFrame } = require('./lifecycle');
  */
 const path = require('node:path');
 
-function pickCompany({ BrowserWindow, ipcMain, items, relink, title = 'Chọn công ty làm việc', note = '' }) {
+function pickCompany({ BrowserWindow, ipcMain, items, relink, remove, title = 'Chọn công ty làm việc', note = '' }) {
   return new Promise((resolve) => {
     const win = new BrowserWindow({ width: 720, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title, backgroundColor: '#F5F7FA',
       icon: path.join(__dirname, `../../build/icon.${process.platform === 'win32' ? 'ico' : 'png'}`),
@@ -39,10 +39,29 @@ function pickCompany({ BrowserWindow, ipcMain, items, relink, title = 'Chọn c�
       } catch (err) { return { ok: false, message: err.message }; }
       finally { relinking = false; }
     });
+    ipcMain.handle('companyPicker:remove', async (e, mst) => {
+      if (!own(e) || !remove || !items.some((i) => i.mst === mst)) return { ok: false, message: 'Không hợp lệ.' };
+      if (relinking) return { ok: false, message: 'Đang xử lý thao tác thư mục.' };
+      relinking = true;
+      try {
+        const assertCaller = () => { if (!own(e)) throw new Error('Cửa sổ chọn công ty đã đóng.'); };
+        await remove(mst, assertCaller);
+        const idx = items.findIndex((i) => i.mst === mst);
+        if (idx >= 0) items.splice(idx, 1);
+        return { ok: true, mst };
+      } catch (err) { return { ok: false, message: err.message }; }
+      finally { relinking = false; }
+    });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.once('ready-to-show', () => win.show());
-    win.on('closed', () => { ipcMain.removeHandler('companyPicker:list'); ipcMain.removeHandler('companyPicker:choose'); ipcMain.removeHandler('companyPicker:relink'); resolve(result); });
+    win.on('closed', () => {
+      ipcMain.removeHandler('companyPicker:list');
+      ipcMain.removeHandler('companyPicker:choose');
+      ipcMain.removeHandler('companyPicker:relink');
+      ipcMain.removeHandler('companyPicker:remove');
+      resolve(result);
+    });
     win.loadFile(path.join(__dirname, '../../renderer/company-picker/index.html'));
   });
 }

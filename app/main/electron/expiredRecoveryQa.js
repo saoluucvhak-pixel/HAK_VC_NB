@@ -5,7 +5,7 @@ const { AuthService } = require('../services/AuthService');
 const { RecoveryQa } = require('./recoveryQa');
 const { AppError } = require('../../shared/errors');
 
-function createExpiredRecoveryQa({ probe, manager, protector, publicKey, root }) {
+function createExpiredRecoveryQa({ probe, manager, protector, publicKey, root, clock = Date.now }) {
   const unavailable = () => new AppError('FORBIDDEN', 'Cần đúng giấy phép đã hết hạn và hồ sơ công ty để khôi phục QA.');
   return {
     available() {
@@ -34,7 +34,7 @@ function createExpiredRecoveryQa({ probe, manager, protector, publicKey, root })
             throw unavailable();
           }
         };
-        const recovery = new RecoveryQa({ root, protector, publicKey, context: () => {
+        const recovery = new RecoveryQa({ root, protector, publicKey, clock, context: () => {
           assertBound();
           return { license: { mstKey: mst }, machine: manager.machine(), store, auth };
         } });

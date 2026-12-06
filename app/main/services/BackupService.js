@@ -152,7 +152,14 @@ class BackupService {
     const createdAt = new Date(info.createdAt);
     const name = `DGVC_${m.unitCode}_${stamp(createdAt)}-${String(createdAt.getMilliseconds()).padStart(3, '0')}_${kind}${note ? `_${note.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}` : ''}_${crypto.randomUUID()}.zip`;
     const file = path.join(this._dir(kind), name);
-    const buf = zip.toBuffer(); fs.writeFileSync(`${file}.part`, buf); fs.renameSync(`${file}.part`, file);
+    const buf = zip.toBuffer();
+    try {
+      fs.writeFileSync(`${file}.part`, buf);
+      fs.renameSync(`${file}.part`, file);
+    } catch (e) {
+      try { fs.rmSync(`${file}.part`, { force: true }); } catch { /* không có */ }
+      throw e;
+    }
     const out = { file, kind, sizeBytes: buf.length, sha256: sha(buf), mirrored: null, createdAt: info.createdAt };
     out.mirrored = this._mirror(file);
     this._rotate();
@@ -436,7 +443,10 @@ class BackupService {
         if (fs.existsSync(journal)) {
           fs.renameSync(journal, journalBak);
         }
-        fs.renameSync(tablesNew, tables); fs.copyFileSync(path.join(tmp, 'manifest.json'), manifest0);
+        fs.renameSync(tablesNew, tables);
+        const manTmp = `${manifest0}.part`;
+        fs.writeFileSync(manTmp, fs.readFileSync(path.join(tmp, 'manifest.json')));
+        fs.renameSync(manTmp, manifest0);
         if (fault) fault('after_swap_store');
         swapSub();
         if (fault) fault('after_swap_sidecars');
