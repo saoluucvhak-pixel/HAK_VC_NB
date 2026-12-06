@@ -259,8 +259,8 @@ Theo quyết định `VCNB-D05`, **HAKR1/HAKRA1 production giữ OFF** trong `1.
 
 | Nhóm tiêu chí | Mức độ | Hành động & phụ thuộc thực tế |
 |---|---|---|
-| `TC-66`, `LC-16`, `RC-59` (`TC-08`, `TC-30`, `TC-71`) | **P0 / OWNER CHANNEL** | Chạy `.github/workflows/qa-production-upgrade.yml` với `owner_gate=true` trên máy Windows cô lập, chủ sở hữu niêm phong `HAKSEAL1` (HAKA4 + `.haksetup`) cho bản `1.12.0` (`918c6cb0...`) rồi nâng cấp lên `DGVC-Setup-1.13.0.exe`. |
+| `TC-66`, `LC-16`, `RC-59`, `TC-08`, `TC-30`, `TC-71` | **P0 / PRODUCTION (phạm vi C — một phiên cuối)** | Chỉ mở **một** phiên owner-mode khi ứng viên đã chốt SHA, CI xanh, `publish=false` khớp `BUILD_INFO`/SHA-256 và KCS đã rà (`docs/HAK_PHAM_VI_NGHIEM_THU_1.13.0.md`). Chủ sở hữu chỉ cấp `HAKA4`/`.haksetup` từ mã `HAK4`; agent niêm phong và chuyển (`docs/HAK_QA_OWNER_CHANNEL.md`). Hiện **chưa có bằng chứng production, không tự PASS**; bằng chứng QA preflight (1.12.0→1.13.0, repair, rollback) đã đạt. |
 | `TC-69`, `RC-60` | **P1 / CI & KCS** | Chạy đầy đủ Ubuntu `CI`, `Release (Windows)` (`publish=false`) & `qa-production-upgrade` (`preflight`) trên **exact HEAD SHA cuối** của PR #87 và KCS độc lập xác nhận. |
 | `TC-18` (phần cứng) | **ENVIRONMENT** | Đã đạt `subst` ngắt ổ ảo OS & khóa ghi giữa phiên; thử rút nóng USB vật lý nếu cần trên máy trạm ngoài. |
 | `TC-49, 50, 56`, `LC-04, 19..23, 44`, `RC-01..52, 56, 57` | **POLICY (`VCNB-D05`)** | Chủ sở hữu quyết định giữ HAKR1 production **OFF**; chỉ cutover khi có đặc tả chính thức & phiên bản License Center hỗ trợ `#recovery`. |
-| `LC-06..09, 25..34, 37..41`, `RC-53, 54` | **EXTERNAL SCOPE** | Thuộc repo dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`), không triển khai lại trong VC_NB. |
+| `LC-06..09, 25..34, 37..41`, `RC-53, 54` | **EXTERNAL SCOPE** | Thuộc repo dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`), không triển khai lại trong VC_NB. Gói đề nghị bằng chứng: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md` (chưa gửi, chưa có phản hồi). |
