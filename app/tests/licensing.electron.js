@@ -314,7 +314,8 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
       await pk.locator('.company').first().waitFor();
       assert.equal(await pk.locator('.company').count(), 3);
       const company = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
-      await company.getByRole('button', { name: 'Mở' }).click();
+      // Bấm "Mở" làm cửa sổ chọn công ty tự đóng ngay: Playwright có thể báo "Target page ... closed" khi click vừa thực hiện xong (đua), đó là hành vi mong đợi.
+      await company.getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/has been closed|closed/i.test(String(e && e.message))) throw e; });
       const mw = await mainWindow(app);
       assert.ok(mw);
       const api = (action, payload, token) => mw.evaluate((p) => window.dgvc.api(...p), [action, payload, token]);
