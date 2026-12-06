@@ -149,3 +149,26 @@ for (const kind of storageKinds()) {
     assert.equal(opened, false);
   });
 }
+
+test('sổ công ty cập nhật loại kho sau nâng cấp JSON→SQLite và quay lại, selectCompany không mở kho JSON cũ đã đóng băng', async (t) => {
+  if (!storageKinds().includes('sqlite')) return t.skip('Không có SQLite');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-up-'));
+  const ADMIN = { username: 'admin', role: 'ADMIN' };
+  const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: 'json', documentsDir: path.join(home, 'docs'), licenseCompany: () => C('DH') });
+  t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+  const f1 = ctx.status().defaultDataFolder;
+  await ctx.init({ dataFolder: f1, unitCode: 'DH' });
+  assert.equal(ctx.store.storageKind, 'json');
+  const mst = C('DH').mstKey;
+  await ctx.migrateStorage({ user: ADMIN });
+  assert.equal(ctx.store.storageKind, 'sqlite');
+  assert.equal(ctx.readConfig().companies[mst].storage, 'sqlite', 'sổ công ty phải ghi sqlite');
+  const ver = ctx.store.dataVersion;
+  ctx.close();
+  ctx.selectCompany(mst);
+  ctx.open(); await ctx.migrated;
+  assert.equal(ctx.store.storageKind, 'sqlite', 'chọn lại công ty phải mở SQLite, không mở kho JSON cũ');
+  assert.equal(ctx.store.dataVersion, ver);
+  await ctx.revertStorage({ user: ADMIN });
+  assert.equal(ctx.readConfig().companies[mst].storage, 'json');
+});

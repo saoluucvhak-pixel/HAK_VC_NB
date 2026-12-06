@@ -266,6 +266,7 @@ class JsonStore {
   }
 
   _commit(tx) {
+    if (!this.opened) throw new AppError('STORAGE_ERROR', 'Kho dữ liệu đã đóng — không ghi.');
     // 1. kiểm schema + ràng buộc trên dữ liệu mới
     this._validateTx(tx);
     // 2. dựng file mới cho các phân vùng bị chạm

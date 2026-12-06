@@ -451,6 +451,14 @@ class AppContext {
   }
 
   /** Sổ công ty trên máy này: mỗi công ty (theo mã số thuế) một thư mục dữ liệu; được ghi khi cấp phép / mở dữ liệu. Bản cài cũ: dựng từ licenseBinding. */
+  /** Khi đổi loại kho (JSON↔SQLite) của công ty đang mở, ghi cùng lúc vào sổ công ty để `selectCompany` không mở lại kho cũ đã đóng băng. */
+  _withRegistryStorage(cfg) {
+    const mst = cfg.licenseBinding && cfg.licenseBinding.mst;
+    const map = this._companyMap(cfg);
+    if (!mst || !map[mst] || !cfg.storage) return cfg;
+    return { ...cfg, companies: { ...map, [mst]: { ...map[mst], storage: cfg.storage } } };
+  }
+
   _companyMap(cfg = this.readConfig()) {
     const map = { ...(cfg.companies || {}) };
     const b = cfg.licenseBinding;
@@ -654,9 +662,11 @@ class AppContext {
         await this.bindCompany({ user });
         await fault?.('attach_after_bind');
       } catch (error) {
+        const bg = this.migrated;
         this.close();
+        try { await bg?.catch(() => {}); } catch { /* tác vụ nền đã kết thúc */ }
         if (configExisted) this.writeConfig(before);
-        else fs.rmSync(this.configFile, { force: true });
+        else { fs.rmSync(this.configFile, { force: true }); fs.rmSync(`${this.configFile}.lkg`, { force: true }); }
         throw error;
       }
       return { mode, ...this.status() };
@@ -718,11 +728,13 @@ class AppContext {
       await this.bindCompany({ user });
       await fault?.('after_bind');
     } catch (error) {
+      const bg = this.migrated;
       try { if (store) store.close(); } catch { /* đã đóng */ }
       try { this.close(); } catch { /* chưa mở */ }
+      try { await bg?.catch(() => {}); } catch { /* tác vụ nền đã kết thúc */ }   // chờ compaction/backfill nền xong rồi mới xóa thư mục, tránh ghi dở vào thư mục đã dọn
       try {
-        if (configExisted) writeAtomic(this.configFile, Buffer.from(JSON.stringify(beforeCfg, null, 1)));
-        else fs.rmSync(this.configFile, { force: true });
+        if (configExisted) { const raw = Buffer.from(JSON.stringify(beforeCfg, null, 1)); writeAtomic(this.configFile, raw); if (fs.existsSync(`${this.configFile}.lkg`)) writeAtomic(`${this.configFile}.lkg`, raw); }
+        else { fs.rmSync(this.configFile, { force: true }); fs.rmSync(`${this.configFile}.lkg`, { force: true }); }
       } catch { /* giữ trạng thái tốt nhất */ }
       try {
         if (folderExisted) {
@@ -958,7 +970,7 @@ class AppContext {
     catch (e) { this.open(); throw e; }
     if (dryRun) { this.open(); return res; }
     try {
-      this.writeConfig({ ...cfgBefore, storage: 'sqlite', sqliteMigratedAt: res.report.startedAt, jsonSourceManifestSha256: res.report.source.manifestSha256 }); // ĐIỂM CHỐT
+      this.writeConfig(this._withRegistryStorage({ ...cfgBefore, storage: 'sqlite', sqliteMigratedAt: res.report.startedAt, jsonSourceManifestSha256: res.report.source.manifestSha256 })); // ĐIỂM CHỐT
       this.open();
     } catch (e) {
       try { this.close(); } catch { /* chưa mở */ }
@@ -984,7 +996,7 @@ class AppContext {
     const mp = path.join(root, 'manifest.json'); const sha = crypto.createHash('sha256').update(fs.readFileSync(mp)).digest('hex');
     if (sha !== marker.sourceManifestSha256) throw new AppError('INTEGRITY_ERROR', 'Kho JSON cũ đã bị thay đổi sau khi chuyển — không dùng làm đường lui');
     this.close();
-    this.writeConfig({ ...cfg, storage: 'json' });
+    this.writeConfig(this._withRegistryStorage({ ...cfg, storage: 'json' }));
     this.open();
     await this.store.transaction((tx) => tx.audit('REVERT_STORAGE', 'DATA', 'storage', { storage: 'sqlite' }, { storage: 'json' }, { reason: 'quay lại kho JSON' }), { user: user.username });
     return { storage: 'json', dataVersion: this.store.dataVersion };

@@ -7,6 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen, safeStorage, clipboard } = require('electron');
 const { AppContext } = require('../app/AppContext');
+const { AppError } = require('../../shared/errors');
 const { assertSafeOpenPath } = require('../app/openPathPolicy');
 const { Router } = require('../api/router');
 const { electronPdfRenderer } = require('../reports/pdf');
