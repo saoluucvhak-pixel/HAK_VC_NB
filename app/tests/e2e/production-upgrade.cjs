@@ -117,7 +117,7 @@ async function launchIsolated(exePath, isoHome) {
 async function seedData(home) {
   const { AppContext } = require('../../main/app/AppContext');
   const ctx = new AppContext({ configFile: path.join(home, 'userData', 'dgvc-config.json'), documentsDir: path.join(home, 'Documents') });
-  await ctx.init({ mode: 'NEW', dataFolder: path.join(home, 'Documents', 'DGVC_PROD_UPGRADE'), unitCode: 'DH', loginMode: 'ACCOUNT', account: { username: 'prod.owner', password: 'ProdOwner2026!' } });
+  await ctx.init({ mode: 'NEW', dataFolder: path.join(home, 'Documents', 'DGVC_PROD_UPGRADE'), unitCode: 'HAK', loginMode: 'ACCOUNT', account: { username: 'prod.owner', password: 'ProdOwner2026!' } });
   await ctx.svc.backup.backup({ kind: 'manual', note: 'pre-113-upgrade', user: { username: 'prod.owner' } });
   const snap = { databaseId: ctx.store.databaseId, fingerprint: ctx.store.fingerprint(), users: ctx.store.all('USERS').length };
   ctx.close();
