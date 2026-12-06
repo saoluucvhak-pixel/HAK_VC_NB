@@ -315,7 +315,15 @@ async function waitFor(fn, ms, step = 500) {
     if (MODE === 'owner') {
       const okWin = await waitFor(() => app.windows().some((w) => /renderer[\\/]+index\.html|company-picker/.test(w.url())), 30000);
       const urls = app.windows().map((w) => w.url()).join(' | ');
-      record('Sau nâng cấp 1.12.0 → 1.13.0 giữ nguyên kích hoạt (mở cửa sổ chính/chọn đơn vị, không hỏi lại HAK4)', okWin && !app.windows().some((w) => /activation/i.test(w.url())), urls);
+      const actWin = app.windows().find((w) => /activation/i.test(w.url()));
+      let diag = '';
+      if (actWin) {
+        const reason = await actWin.locator('#reason').innerText().catch(() => '');
+        let logTail = '';
+        try { logTail = fs.readFileSync(path.join(isoHome, 'userData', 'dgvc-main.log'), 'utf8').split(/\r?\n/).filter((l) => /licen|company|bind|choose|install-admin|clock/i.test(l)).slice(-12).join(' ¦ ').slice(0, 1500); } catch { /* chưa có nhật ký */ }
+        diag = ` | lý do: ${String(reason).slice(0, 400)} | nhật ký: ${logTail}`;
+      }
+      record('Sau nâng cấp 1.12.0 → 1.13.0 giữ nguyên kích hoạt (mở cửa sổ chính/chọn đơn vị, không hỏi lại HAK4)', okWin && !actWin, urls + diag);
       const clkFile = path.join(isoHome, 'LocalAppData', 'HAK', 'DGVC', 'clock.hakclk');
       const msFile = path.join(isoHome, 'userData', 'machine-state.json');
       const anchored = await waitFor(() => fs.existsSync(clkFile) && fs.existsSync(msFile) && /licenseClockMaxSec/.test(fs.readFileSync(msFile, 'utf8')), 30000);
