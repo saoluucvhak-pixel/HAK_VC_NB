@@ -29,7 +29,7 @@
     "appName": "DGVC - Đơn giá vận chuyển dăm",
     "productId": "com.hakgroup.dgvc",
     "appId": "vn.hakgroup.dgvc",
-    "userData": "Electron userData; dgvc-config.json (+ dgvc-configdgvc-config.json.lkg); machine-state.json; dataFolder configurable",
+    "userData": "Electron userData; dgvc-config.json (+ dgvc-config.json.lkg); machine-state.json; dataFolder configurable",
     "databaseIdStrategy": "Stable UUID databaseId in registry & DB manifest; preflightFolder + canonicalPath + canonicalCompareKey (case-insensitive Windows) + unitCode/MST verification before open/attach/relink"
   },
   "runtime": {

@@ -42,7 +42,7 @@
 | `node --test tests/ui.contrast-scan.e2e.test.js` | **1/1 PASS, 0 FAIL** | Microsoft Edge Chromium Windows, toàn bộ 4 bảng màu × sáng/tối |
 | `npm run verify:seed` + `node tools/assert-no-qa-policy.js` | **PASS** | `TẤT CẢ KHỚP EXCEL`; không có `qa-policy.json` |
 | `npm run test:electron:win` (`electron.smoke`, `licensing.electron` 23 ca, `electron.sqlite.main`, `electron.autoupgrade`, `electron.draft-and-drain`) | **5/5 suite PASS, 0 FAIL** | Electron 45.3.3 Windows; gồm `D.navEpoch` `STALE_CONTEXT` |
-| `makensis /WX installer/dgvc.nsi` + `windows-installer.ps1 -ProductionCheck -Isolated` (`1.12.0 → 1.13.0`) | **PASS, 0 FAIL** | `DGVC-Setup-1.13.0.exe` (SHA-256 cục bộ `AE0A68E27E9FE63DD41594464163DF65B12567E6A37C5B154E50585C0E897473`), `TC-28` & `TC-64` đạt trực tiếp |
+| `makensis /WX installer/dgvc.nsi` + `windows-installer.ps1 -ProductionCheck -Isolated` (`1.12.0 → 1.13.0`) | **PASS, 0 FAIL** | `DGVC-Setup-1.13.0.exe` (SHA-256 ghi nhận trong `BUILD_INFO.json` & artifact CI cùng SHA), `TC-28` & `TC-64` đạt trực tiếp |
 | `node --test --test-concurrency=2 tests/*.test.js` (JSON) | **645 tests: 603 PASS, 0 FAIL, 42 SKIPPED** | Skipped do không truyền `CHROMIUM_PATH` & thiếu Poppler |
 | `DGVC_STORAGE=sqlite CHROMIUM_PATH=...msedge.exe node --test --test-concurrency=2 tests/*.test.js` (SQLite) | **645 tests: 638 PASS, 0 FAIL, 7 SKIPPED** | 3 test định dạng JSON cũ + 4 test `pdftotext` thiếu Poppler trên Windows |
 
