@@ -437,6 +437,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
         const biz = mw ? await mw.evaluate(async () => { try { await window.DGVC.api('setup.status', {}); return 'api-ok'; } catch (e) { return `api-err:${e && e.code}`; } }).catch(() => 'no-api') : 'khong-co-cua-so-nghiep-vu';
         await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, code, biz };
       };
+      if (!issuer) await sleep(150000);                     // giấy phép owner có issuedAt = lúc cấp: chờ đủ tuổi để lùi 100 s không đưa giờ về trước issuedAt
       await openState();                                    // mở bình thường để mốc = giờ thật hiện tại
       record('TC-71 [giờ thật]: lùi đồng hồ hệ thống -100 s (trong dung sai 120 s) → vẫn mở bình thường', shiftClock(-100), 'đặt -100 s');
       let st = await openState();
