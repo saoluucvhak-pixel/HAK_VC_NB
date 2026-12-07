@@ -20,6 +20,9 @@ on:
       wait_minutes:
         description: 'Số phút chờ mỗi giấy phép (chỉ mode owner)'
         default: '120'
+      provide_delay:
+        description: 'Chỉ rehearsal: trễ (giây) trước mỗi giấy phép, mô phỏng độ trễ của owner'
+        default: '0'
 
 permissions:
   actions: read
@@ -112,6 +115,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HAK_WAIT_MINUTES: ${{ github.event.inputs.wait_minutes || '120' }}
+          HAK_PROVIDE_DELAY_SEC: ${{ github.event.inputs.provide_delay || '0' }}
           HAK_RESPONSE_ISSUE: '86'
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'exe-acceptance-out'

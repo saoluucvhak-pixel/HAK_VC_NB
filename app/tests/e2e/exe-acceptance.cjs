@@ -62,6 +62,7 @@ const licDir = () => (MODE === 'qa-unpackaged' ? path.join(HOME, 'lic') : LICDIR
 let seq = 0;
 async function provide(requestCode, label, unit) {
   if (issuer) {
+    const delay = Number(process.env.HAK_PROVIDE_DELAY_SEC || 0); if (delay > 0) await sleep(delay * 1000);   // mô phỏng độ trễ cấp phép của chủ sở hữu (chẩn đoán lỗi chỉ thấy ở owner-mode)
     return { replyCode: L.responseCode(issuer, requestCode), setup: L.setupFile(issuer, requestCode, { config: L.COMPANIES[unit], expiresAt: Math.floor(Date.now() / 1000) + 30 * 86400 }) };
   }
   const session = crypto.randomBytes(12).toString('base64url');
@@ -126,7 +127,10 @@ async function wizard(w, unit, { enroll = false, app = null } = {}) {
   if (!found) {
     const dump = [];
     for (const x of (app ? app.windows() : [w])) { let t = ''; try { t = (await x.locator('body').innerText({ timeout: 3000 })).replace(/\s+/g, ' ').slice(0, 500); } catch (e) { t = `(không đọc được: ${String(e.message).slice(0, 80)})`; } dump.push(`${x.url().split(/[\\/]/).slice(-2).join('/')}: ${t}`); }
-    record(`Chẩn đoán trình hướng dẫn ${unit}: không thấy "${STEP1}"`, false, dump.join(' || ').slice(0, 1800));
+    let st = '';
+    for (const x of (app ? app.windows() : [w])) { try { const r = await x.evaluate(async () => JSON.stringify(await window.DGVC.api('setup.status', {}))); st += `[${x.url().split(/[\\/]/).pop()}] ${r.slice(0, 300)} `; } catch (e) { st += `[status lỗi: ${String(e.message).slice(0, 60)}] `; } }
+    let cfgDump = ''; try { const cj = cfgNow(); cfgDump = Object.entries(cj.companies || {}).map(([k, v]) => `${k}:${String(v.dataFolder || '').split(/[\\/]/).slice(-2).join('/')}`).join(' ; ') + ` | active=${cj.activeCompany || cj.currentCompany || ''}`; } catch (e) { cfgDump = `(không đọc cấu hình: ${String(e.message).slice(0, 60)})`; }
+    record(`Chẩn đoán trình hướng dẫn ${unit}: không thấy "${STEP1}"`, false, (dump.join(' || ') + ` || setup.status: ${st} || cfg: ${cfgDump}`).slice(0, 2400));
     throw new Error('Không thấy bước 1 của trình hướng dẫn');
   }
   w = found; w.setDefaultTimeout(30000);
