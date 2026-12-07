@@ -358,12 +358,12 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
         const lic = await provide(req, `TC71-${tag}`, 'DH');
         await aw.fill('#response', lic.replyCode); await aw.click('#check');
         await aw.waitForFunction(() => /Mã hợp lệ/.test(document.getElementById('status').textContent));
-        const ol = oldLic();
+        const ol = oldLic(); const clkBefore = fs.existsSync(clk) ? fs.readFileSync(clk) : null;
         if (ol) {
           await stubFile(app, ol); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
           const rejected = await aw.waitForFunction(() => document.getElementById('status').className === 'bad' && /khác|không hợp lệ|hết hạn|thiết bị/i.test(document.getElementById('status').textContent), null, { timeout: 15000 }).then(() => true, () => false);
           const st = await aw.locator('#status').innerText().catch(() => '');
-          record(`TC-71 [${tag}]: giấy phép CŨ bị từ chối, không khôi phục, không tạo clock`, rejected && !fs.existsSync(clk), `status=${st.slice(0, 160)}`);
+          record(`TC-71 [${tag}]: giấy phép CŨ bị từ chối, không khôi phục, tệp mốc không đổi`, rejected && (clkBefore === null ? !fs.existsSync(clk) : (fs.existsSync(clk) && fs.readFileSync(clk).equals(clkBefore))), `status=${st.slice(0, 160)}`);
         }
         const f = path.join(OUT, `lic-TC71-${tag}-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
         await stubFile(app, f); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
