@@ -180,7 +180,8 @@ const pickerWindow = async (app, ms = 25000) => {
     const pk = await pickerWindow(app);
     assert.ok(pk, 'phải mở màn chọn công ty bước 3');
     await pk.locator('.company').first().waitFor();
-    await pk.locator('.company', { hasText: '4000956057' }).getByRole('button', { name: 'Mở' }).click();
+    // Màn chọn công ty tự đóng ngay khi bấm "Mở": Playwright có thể báo 'closed' giữa chừng — chấp nhận, vẫn kiểm cửa sổ chính ngay sau.
+    await pk.locator('.company', { hasText: '4000956057' }).getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
     const w = await mainWindow(app);
     assert.ok(w, 'phải mở cửa sổ chính HAKQN bước 3');
     w.setDefaultTimeout(20000);
