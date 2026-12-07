@@ -13,6 +13,8 @@ const L = require('./licensing-lib');
 const { licensedEnv, testIssuer } = require('./licensing-electron-lib');
 const { currentMachine } = require('../main/licensing/machineId');
 const P = require('../main/licensing/protocol');
+/** Bản ghi giấy phép bỏ trường clockFloor (mốc đồng hồ nhúng được nâng khi chạy; mọi trường còn lại phải giữ nguyên). */
+const licBody = (b) => { const r = JSON.parse(Buffer.from(b).toString('utf8')); delete r.clockFloor; return r; };
 
 const appDir = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lic-ui-'));
@@ -136,7 +138,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await lw.fill('[aria-label="Mật khẩu mới"]', 'yeu'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'yeu'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click(); await rstatus(/ít nhất 8 ký tự/);
     await lw.fill('[aria-label="Mật khẩu mới"]', 'MatKhauMoi2026'); await lw.fill('[aria-label="Nhập lại mật khẩu mới"]', 'MatKhauMoi2026'); await lw.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
     await lw.getByRole('heading', { name: 'Tổng quan' }).waitFor();
-    assert.deepEqual(fs.readFileSync(path.join(lenv.dir, 'license.haklic')), before, 'giấy phép đang dùng không bị ghi đè');
+    assert.deepEqual(licBody(fs.readFileSync(path.join(lenv.dir, 'license.haklic'))), licBody(before), 'giấy phép đang dùng không bị ghi đè');
     await closeApp(app);
     const after = new AppContext({ configFile: path.join(rhome, 'userData', 'dgvc-config.json') }); after.open();
     assert.deepEqual(after.store.all('USERS').map((u) => [u.username, u.role]), [[OWNER.username, 'ADMIN']]);
@@ -164,7 +166,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await w.click('#import');
     await status(w, process.platform === 'win32' ? /Đăng ký quản trị bản cài/ : /Mã số thuế không giống nhau/);
     assert.deepEqual(fs.readFileSync(cfgFile), profileBeforeDenied);
-    assert.deepEqual(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')), licenseBeforeDenied);
+    assert.deepEqual(licBody(fs.readFileSync(path.join(hakqn.dir, 'license.haklic'))), licBody(licenseBeforeDenied));
     assert.equal(await mainWindow(app, 500), null);
     await pickFile(app, writeFile('m-right.haksetup', L.setupFile(issuer, mreq, { config: L.COMPANIES.DH }))); await w.click('#import');
     const mm = await mainWindow(app); assert.ok(mm, 'đúng công ty → mở app'); await closeApp(app);
@@ -189,7 +191,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     await pickFile(app, writeFile('n.haksetup', L.setupFile(issuer, r, { config: L.COMPANIES.HAKQN }))); await w.click('#import');
     if (process.platform === 'win32') {
       await status(w, /Đăng ký quản trị bản cài/);
-      assert.deepEqual(fs.readFileSync(path.join(hakqn.dir, 'license.haklic')), licBefore);
+      assert.deepEqual(licBody(fs.readFileSync(path.join(hakqn.dir, 'license.haklic'))), licBody(licBefore));
       assert.ok(fs.existsSync(cfgFile));
       assert.equal((await app.evaluate(() => globalThis.__asked)).length, 0);
       await w.click('#close', { noWaitAfter: true, timeout: 5000 }).catch(() => {});
@@ -450,7 +452,7 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
       await blocked.locator('#recovery-confirm').fill('SauHetHan456');
       await blocked.locator('#recovery-reset').click();
       await blocked.waitForFunction(() => /Cần giấy phép hợp lệ/.test(document.querySelector('#recovery-status').textContent));
-      assert.deepEqual(fs.readFileSync(storedLicense), expiredBytes);
+      assert.deepEqual(licBody(fs.readFileSync(storedLicense)), licBody(expiredBytes));
       assert.equal(await blocked.evaluate(() => typeof window.dgvc), 'undefined');
       assert.equal(await mainWindow(qaApp, 500), null);
       const renewal = await blocked.inputValue('#request');
