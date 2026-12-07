@@ -20,7 +20,7 @@ const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 const asar = require('@electron/asar');
 const { _electron: electron } = require('playwright-core');
-const { compareFingerprints } = require('./fingerprint-compare.cjs');
+const { compareFingerprints, auditRowHashes, compareAuditPrefix } = require('./fingerprint-compare.cjs');
 const { sealForSession, decryptChannel, aadFor, validateSealedPayload, pollSealed } = require('./hak-channel.cjs');
 
 const argv = process.argv.slice(2);
@@ -119,7 +119,7 @@ async function seedData(home) {
   const ctx = new AppContext({ configFile: path.join(home, 'userData', 'dgvc-config.json'), documentsDir: path.join(home, 'Documents') });
   await ctx.init({ mode: 'NEW', dataFolder: path.join(home, 'Documents', 'DGVC_PROD_UPGRADE'), unitCode: 'HAK', loginMode: 'ACCOUNT', account: { username: 'prod.owner', password: 'ProdOwner2026!' } });
   await ctx.svc.backup.backup({ kind: 'manual', note: 'pre-113-upgrade', user: { username: 'prod.owner' } });
-  const snap = { databaseId: ctx.store.databaseId, fingerprint: ctx.store.fingerprint(), users: ctx.store.all('USERS').length };
+  const snap = { databaseId: ctx.store.databaseId, fingerprint: ctx.store.fingerprint(), users: ctx.store.all('USERS').length, auditHashes: auditRowHashes(ctx.store.all('AUDIT_LOG')) };
   ctx.close();
   return snap;
 }
@@ -132,6 +132,8 @@ function verifyData(home, snap) {
     assert.equal(ctx.store.all('USERS').length, snap.users, 'Số USERS phải giữ nguyên');
     const errs = compareFingerprints(snap.fingerprint, ctx.store.fingerprint(), { licenseSynced: ['DON_VI'] });
     assert.deepEqual(errs, [], `Dữ liệu thay đổi: ${errs.join('; ')}`);
+    const auditErrs = compareAuditPrefix(snap.auditHashes, auditRowHashes(ctx.store.all('AUDIT_LOG')));
+    assert.deepEqual(auditErrs, [], `Nhật ký AUDIT_LOG: ${auditErrs.join('; ')}`);
     return ctx.readMachineState();
   } finally { ctx.close(); }
 }

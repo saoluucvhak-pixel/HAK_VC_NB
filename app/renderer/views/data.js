@@ -10,8 +10,8 @@
   const monthEnd = (y, m) => isoOf(new Date(y, m, 0));
   /** 24 tháng gần nhất (mới → cũ) cho ô "Kỳ". */
   const recentMonths = () => { const now = new Date(); const out = []; for (let i = 0; i < 24; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); out.push({ value: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`, label: `Tháng ${d.getMonth() + 1}/${d.getFullYear()}` }); } return out; };
-  const sfLoad = (id) => { try { const s = JSON.parse(window.localStorage.getItem(`dgvc.sf.last.${id}`) || 'null'); return s && typeof s === 'object' ? D.sf.normalize(s) : null; } catch { return null; } };
-  const sfKeep = (id, s) => { try { window.localStorage.setItem(`dgvc.sf.last.${id}`, JSON.stringify(s)); } catch { /* không lưu được thì bỏ qua */ } };
+  const sfLoad = (id) => { try { const s = JSON.parse(D.ls.get(`dgvc.sf.last.${id}`) || 'null'); return s && typeof s === 'object' ? D.sf.normalize(s) : null; } catch { return null; } };
+  const sfKeep = (id, s) => { try { D.ls.set(`dgvc.sf.last.${id}`, JSON.stringify(s)); } catch { /* không lưu được thì bỏ qua */ } };
   /** Nút chọn nhanh khoảng ngày: Hôm nay · 7 ngày · Tháng này · Tháng trước · Từ kỳ tính gần nhất. setRange(từ, đến) do màn hình áp dụng. */
   const rangeButtons = (setRange, lastPeriodEnd) => {
     const b = (label, fn, title) => h('button', { type: 'button', class: 'btn small sf-ghost', title: title || '', onclick: fn }, label);

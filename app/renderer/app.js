@@ -115,6 +115,7 @@
     ACTIVE: ['Đang dùng', 'ok'], CLOSED: ['Đã đóng', 'mute'], OPEN: ['Chờ sửa', 'warn'], DONE: ['Đã xong', 'ok'], CONFIRMED: ['Đã xác nhận', 'ok'], LOCKED: ['Đã khóa', 'ok'],
     CARRIER: ['Bên vận chuyển', 'ok'], info: ['', 'info'], warn: ['', 'warn'], ok: ['', 'ok'], err: ['', 'err'], CUSTOMER: ['Bên thuê', 'info'], OTHER: ['Khác', 'mute'], IMPORTED: ['Nhận từ gói', 'info'], LOCAL: ['Tại bản cài', 'mute'] };
   D.tag = (code, text) => { const s = STATUS[code] || [code, 'mute']; return h('span', { class: `tag ${s[1]}` }, text || s[0]); };
+  window.DGVCLsScope.install(D, window);
   // ───────── giao diện sáng / tối & bảng màu (HAK Enterprise Design System: Luxury / Xanh ngọc / Trung tính / Vàng champagne) ─────────
   const THEMES = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']];
   const SKINS = [['luxe', 'Luxury · HAK Enterprise'], ['classic', 'Xanh ngọc'], ['neutral', 'Trung tính'], ['champagne', 'Vàng champagne']];
@@ -486,6 +487,7 @@
     const boot = await D.api('meta.bootstrap');
     if (prevDb && boot && boot.install && boot.install.databaseId && prevDb !== boot.install.databaseId) D.navEpoch += 1;
     state.boot = boot;
+    if (boot && boot.install) D.setLsScope(boot.install.installId);
     const n = state.boot && state.boot.storageNotice;
     if (n && n.message && state.shownStorageNotice !== n.message) { state.shownStorageNotice = n.message; D.toast(n.message, n.level === 'warn' ? 'err' : 'ok', 14000); }
   };
@@ -536,7 +538,7 @@
         });
         setTimeout(() => inp.focus(), 50);
       },
-      storage: () => { try { return window.localStorage; } catch { return null; } }
+      storage: () => D.scopedStorage()
     });
   }
 
@@ -560,6 +562,7 @@
   window.addEventListener('DOMContentLoaded', async () => {
     const st = await D.api('setup.status', {}, { quiet: true }).catch((e) => ({ error: e }));
     D.state.setup = st;
+    if (st && !st.error) D.setLsScope(st.installId);
     if (st && st.error) {
       document.getElementById('root').append(h('div', { class: 'card', style: { maxWidth: '560px', margin: '48px auto' } },
         h('h2', {}, 'Không mở được cấu hình hoặc dữ liệu'),

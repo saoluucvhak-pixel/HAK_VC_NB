@@ -99,5 +99,10 @@ test('Chromium: tạo một tài khoản ngay khi cài, đăng xuất và đăng
     await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Vào phần mềm' }).click();
     await dashboard.waitFor();
+    // localStorage theo công ty: tên đăng nhập chỉ được nhớ dưới khóa gắn installId, không có khóa chung
+    const keys = await page.evaluate(() => Object.keys(window.localStorage));
+    const installId = srv.ctx.store.installId;
+    assert.ok(keys.includes(`dgvc.lastUser@${installId}`), `thiếu khóa theo công ty: ${keys.join(',')}`);
+    assert.ok(!keys.includes('dgvc.lastUser'), 'không được còn khóa chung dgvc.lastUser');
   } finally { await browser.close(); await srv.close(); }
 });

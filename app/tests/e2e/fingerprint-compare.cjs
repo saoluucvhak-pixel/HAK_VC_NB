@@ -17,4 +17,19 @@ function compareFingerprints(pre, post, { appendOnly = ['AUDIT_LOG'], licenseSyn
   }
   return errors;
 }
-module.exports = { compareFingerprints };
+
+/** Băm TỪNG dòng AUDIT_LOG theo thứ tự (canonical) — để chứng minh phần đầu nhật ký không bị ghi đè / cắt / chèn lại, chỉ có dòng mới nối đuôi. */
+function auditRowHashes(rows) {
+  const crypto = require('node:crypto');
+  const { canonical } = require('../../main/repo/JsonStore');
+  return rows.map((r) => crypto.createHash('sha256').update(canonical(r)).digest('hex'));
+}
+/** Phần đầu (số dòng trước nâng cấp) của nhật ký sau nâng cấp phải TRÙNG KHỚP từng dòng, đúng thứ tự; không chỉ so số dòng. */
+function compareAuditPrefix(preHashes, postHashes) {
+  if (!Array.isArray(preHashes) || !preHashes.length) return ['không có băm từng dòng AUDIT_LOG trước nâng cấp'];
+  if (!Array.isArray(postHashes)) return ['không có băm từng dòng AUDIT_LOG sau nâng cấp'];
+  if (postHashes.length < preHashes.length) return [`AUDIT_LOG bị cắt: ${preHashes.length} → ${postHashes.length} dòng`];
+  for (let i = 0; i < preHashes.length; i += 1) if (preHashes[i] !== postHashes[i]) return [`AUDIT_LOG dòng ${i + 1} bị đổi / chèn / đảo thứ tự so với trước nâng cấp`];
+  return [];
+}
+module.exports = { compareFingerprints, auditRowHashes, compareAuditPrefix };

@@ -3,8 +3,8 @@
 (function () {
   const D = window.DGVC; const { h } = D;
   // localStorage có thể bị chặn / ném lỗi (cửa sổ riêng tư, chính sách máy) — không để làm hỏng màn đăng nhập
-  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* không nhớ được tên đăng nhập — vẫn đăng nhập bình thường */ } };
+  const lsGet = (k) => D.ls.get(k);
+  const lsSet = (k, v) => { D.ls.set(k, v); };
 
   const left = (title, sub, extra) => h('section', { class: 'gl' }, h('div', { class: 'logo', style: { width: '52px', height: '52px', fontSize: '20px' } }, 'VC'),
     h('h1', {}, title), h('p', { class: 'sub' }, sub), extra || null);
@@ -32,8 +32,8 @@
 
   const enter = async (session, username) => {
     D.state.token = session.token;
+    await D.refreshBoot(); // đặt phạm vi công ty (installId) cho localStorage trước khi nhớ tên đăng nhập — bản cài mới chưa có installId ở màn khởi tạo
     if (username) lsSet('dgvc.lastUser', username);
-    await D.refreshBoot();
     D.go('dashboard');
   };
 

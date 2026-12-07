@@ -232,8 +232,14 @@ class AuthService {
     if (u.locked_until && Date.parse(u.locked_until) > this.now()) {
       throw new AppError('ACCOUNT_LOCKED', `Tài khoản đang bị khóa đến ${new Date(Date.parse(u.locked_until)).toLocaleTimeString('vi-VN')} do nhập sai mã nhiều lần`, { lockedUntil: u.locked_until });
     }
-    if (!(u.role === 'ADMIN' && !u.setup_code_hash && this.firstAdminOpen())) await this._checkSetupCode(u, setupCode); // ngoại lệ bản cài mới: ADMIN đầu tiên (chưa được cấp mã) không cần mã
-    return this._setPassword(u, newPassword, 'SET_FIRST_PASSWORD', 'LEGACY');
+    const viaException = u.role === 'ADMIN' && !u.setup_code_hash && this.firstAdminOpen();
+    if (!viaException) await this._checkSetupCode(u, setupCode); // ngoại lệ bản cài mới: ADMIN đầu tiên (chưa được cấp mã) không cần mã
+    // Điều kiện ngoại lệ phải được kiểm LẠI bên trong giao dịch tuần tự: hai yêu cầu đồng thời cùng thấy "bản cài mới" ở trên, nhưng chỉ yêu cầu
+    // chạy trước được ghi mật khẩu; yêu cầu sau thấy đã có tài khoản hoạt động → bị từ chối như người dùng thường (phải có mã kích hoạt).
+    const guard = viaException ? () => {
+      if (!this.firstAdminOpen()) throw new AppError('AUTH_FAILED', 'Bản cài đã có tài khoản quản trị đầu tiên — cần mã kích hoạt do ADMIN cấp');
+    } : null;
+    return this._setPassword(u, newPassword, 'SET_FIRST_PASSWORD', 'LEGACY', undefined, guard);
   }
 
   async _checkSetupCode(u, code) {
@@ -305,11 +311,12 @@ class AuthService {
     return this._setPassword(u, newPassword, 'CHANGE_PASSWORD', s.mode);
   }
 
-  async _setPassword(u, pw, action, mode, onCommit) {
+  async _setPassword(u, pw, action, mode, onCommit, guard = null) {
     checkStrength(pw);
     const salt = crypto.randomBytes(16).toString('hex');
     await this.store.transaction((tx) => {
       if (this.settings().mode !== mode) throw new AppError('SESSION_EXPIRED', 'Cách sử dụng đã thay đổi. Hãy đăng nhập lại');
+      guard?.();
       tx.update('USERS', u.username, { password_hash: hash(pw, salt), password_salt: salt, password_algo: ALGO,
         must_change_password: false, failed_attempts: 0, locked_until: '', last_login_at: tx.now, ...NO_CODE },
       { expectedRowVersion: u.row_version });

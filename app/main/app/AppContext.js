@@ -168,20 +168,41 @@ class AppContext {
     }
   }
 
-  /** Đọc và kiểm chứng bản cấu hình Last-Known-Good (.lkg) để phục hồi tường minh khi dgvc-config.json hỏng. */
+  /** Đọc và kiểm chứng bản cấu hình Last-Known-Good (.lkg) để phục hồi tường minh khi dgvc-config.json hỏng. Null nếu không có; hỏng → AppError (không bao giờ dùng bản hỏng). */
   inspectLkgConfig() {
     const lkg = `${this.configFile}.lkg`;
     if (!fs.existsSync(lkg)) return null;
-    const cfg = JSON.parse(fs.readFileSync(lkg, 'utf8'));
-    validateRegistry(cfg);
+    let cfg;
+    try { cfg = JSON.parse(fs.readFileSync(lkg, 'utf8')); } catch { throw new AppError('VALIDATION_FAILED', 'Bản cấu hình dự phòng (.lkg) cũng bị hỏng — không dùng được.'); }
+    try { validateRegistry(cfg); } catch (e) { throw new AppError('VALIDATION_FAILED', `Bản cấu hình dự phòng (.lkg) không hợp lệ: ${e.message}`); }
     return cfg;
   }
 
+  /** Tóm tắt bản .lkg để người dùng xem TRƯỚC khi khôi phục: công ty (tên, MST, thư mục, còn dữ liệu không), công ty đang mở, thời điểm ghi. */
+  describeLkgConfig() {
+    const cfg = this.inspectLkgConfig();
+    if (!cfg) return null;
+    const map = this._companyMap(cfg);
+    let savedAt = ''; try { savedAt = fs.statSync(`${this.configFile}.lkg`).mtime.toISOString(); } catch { /* không đọc được thời gian */ }
+    const kindOf = (c) => (c.storage === 'sqlite' || c.storage === 'json' ? c.storage : (fs.existsSync(path.join(c.dataFolder || '', 'dgvc.sqlite')) ? 'sqlite' : 'json'));
+    return {
+      savedAt, activeMst: (cfg.licenseBinding && cfg.licenseBinding.mst) || '', dataFolder: cfg.dataFolder || '',
+      companies: Object.values(map).filter((c) => c.status !== 'REMOVED').map((c) => ({ mst: c.mst, name: c.name, dataFolder: c.dataFolder, exists: this._hasData(c.dataFolder, kindOf(c)) })),
+    };
+  }
+
+  /** Khôi phục cấu hình từ .lkg. Tệp hỏng được GIỮ lại (dgvc-config.json.corrupt-<thời gian>) để điều tra; chỉ ghi khi .lkg hợp lệ. Trả { config, backup }. */
   restoreConfigFromLkg() {
     const cfg = this.inspectLkgConfig();
     if (!cfg) throw new AppError('NOT_FOUND', 'Không có bản cấu hình dự phòng (.lkg) hợp lệ.');
+    let backup = '';
+    if (fs.existsSync(this.configFile)) {
+      backup = `${this.configFile}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+      fs.copyFileSync(this.configFile, backup);
+    }
     writeAtomic(this.configFile, Buffer.from(JSON.stringify(cfg, null, 1)));
-    return cfg;
+    this.readConfig(); // phải đọc lại được sau khi ghi, nếu không coi như thất bại
+    return { config: cfg, backup };
   }
 
   machineStateFilePath() {
@@ -908,6 +929,28 @@ class AppContext {
   }
 
   /**
+   * Trạng thái nâng cấp kho (JSON→SQLite) THEO TỪNG CÔNG TY — không dùng cờ toàn cục: công ty A thất bại không được làm công ty B bị bỏ qua,
+   * và trạng thái của A không được dùng cho B. Công ty có sổ (theo MST) → ghi trong `companies[mst].storageUpgrade`; bản cài cũ chưa có MST →
+   * ghi `storageUpgrade` kèm `folder` và chỉ áp dụng khi đúng thư mục dữ liệu đang mở. Cờ toàn cục cũ (không `folder`) của công ty có MST bị bỏ qua.
+   * Gọi không tham số → đọc; có `record` → ghi. Trả về bản ghi hiện hành hoặc null.
+   */
+  _storageUpgradeRecord(record) {
+    const cfg = this.readConfig();
+    const mst = cfg.licenseBinding && cfg.licenseBinding.mst;
+    const map = this._companyMap(cfg);
+    if (mst && map[mst]) {
+      if (record === undefined) return map[mst].storageUpgrade || null;
+      const { storageUpgrade: _legacy, ...rest } = cfg;
+      this.writeConfig({ ...rest, companies: { ...map, [mst]: { ...map[mst], storageUpgrade: record } } });
+      return record;
+    }
+    const folder = cfg.dataFolder || '';
+    if (record === undefined) { const t = cfg.storageUpgrade; return t && t.folder && t.folder === folder ? t : null; }
+    this.writeConfig({ ...cfg, storageUpgrade: { ...record, folder } });
+    return record;
+  }
+
+  /**
    * Nâng cấp TỰ ĐỘNG bản cài cũ (kho JSON) sang SQLite — gọi một lần lúc khởi động. An toàn: sao lưu trước, đối chiếu từng bảng và từng kỳ đã chốt,
    * kho JSON cũ được giữ nguyên làm dự phòng; lỗi bất kỳ → vẫn dùng JSON. Không làm khi thư mục dữ liệu nằm trong vùng đồng bộ / ổ mạng.
    * Đã thất bại ở đúng bản app này thì không thử lại (tránh vòng lặp) — vẫn chuyển tay được ở Cài đặt.
@@ -917,15 +960,15 @@ class AppContext {
     const info = this.storageInfo();
     if (!info.sqliteAvailable) return { state: 'skip', reason: 'no-sqlite' };
     if (info.syncFolder) { this.storageNotice = { level: 'warn', message: `Dữ liệu đang ở thư mục đồng bộ / ổ mạng (${info.syncFolder}) nên chưa dùng được kho SQLite. Chuyển thư mục dữ liệu sang ổ cục bộ (vd D:\\DGVC_DATA) trong Cài đặt để app tự nâng cấp.` }; return { state: 'blocked' }; }
-    const tried = this.readConfig().storageUpgrade;
+    const tried = this._storageUpgradeRecord();
     if (tried && tried.state === 'failed' && tried.version === APP_VERSION) return { state: 'skip', reason: 'failed-before' };
     try {
       await this.migrateStorage({ user: { username: 'system' } });
-      this.writeConfig({ ...this.readConfig(), storageUpgrade: { state: 'done', at: new Date().toISOString(), version: APP_VERSION } });
+      this._storageUpgradeRecord({ state: 'done', at: new Date().toISOString(), version: APP_VERSION });
       this.storageNotice = { level: 'ok', message: 'Dữ liệu đã được nâng cấp sang kho SQLite (đã sao lưu và đối chiếu; kho JSON cũ được giữ làm dự phòng).' };
       return { state: 'done' };
     } catch (e) {
-      this.writeConfig({ ...this.readConfig(), storageUpgrade: { state: 'failed', at: new Date().toISOString(), version: APP_VERSION, message: e.message } });
+      this._storageUpgradeRecord({ state: 'failed', at: new Date().toISOString(), version: APP_VERSION, message: e.message });
       this.storageNotice = { level: 'warn', message: `Chưa nâng cấp được sang SQLite (${e.message}). Vẫn dùng kho JSON — dữ liệu an toàn.` };
       if (!this.store) { try { this.open(); } catch { /* báo ở nơi gọi */ } }
       return { state: 'failed', error: e.message };

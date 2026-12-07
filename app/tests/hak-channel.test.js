@@ -86,3 +86,18 @@ test('compareFingerprints: dữ liệu đổi/rỗng bị phát hiện, AUDIT_LO
   assert.equal(compareFingerprints(undefined, undefined).length, 1);
   assert.equal(compareFingerprints({ perTable: {} }, { perTable: {} }).length, 1);
 });
+
+test('compareAuditPrefix: phần đầu AUDIT_LOG phải trùng từng dòng; ghi đè đầu + thêm dòng, cắt đầu, đảo thứ tự đều bị phát hiện', () => {
+  const { auditRowHashes, compareAuditPrefix } = require('./e2e/fingerprint-compare.cjs');
+  const rows = [{ log_id: 'AL-1', action: 'A' }, { log_id: 'AL-2', action: 'B' }, { log_id: 'AL-3', action: 'C' }];
+  const pre = auditRowHashes(rows);
+  assert.deepEqual(compareAuditPrefix(pre, auditRowHashes([...rows, { log_id: 'AL-4', action: 'D' }])), []);
+  assert.deepEqual(compareAuditPrefix(pre, auditRowHashes(rows)), []);
+  // đếm dòng không đủ: ghi đè dòng đầu rồi thêm 1 dòng mới thì số dòng tăng nhưng phải bị bắt
+  assert.match(compareAuditPrefix(pre, auditRowHashes([{ log_id: 'AL-1', action: 'X' }, rows[1], rows[2], { log_id: 'AL-4' }]))[0], /dòng 1/);
+  assert.match(compareAuditPrefix(pre, auditRowHashes([rows[1], rows[2], { log_id: 'AL-4' }, { log_id: 'AL-5' }]))[0], /dòng 1/);
+  assert.match(compareAuditPrefix(pre, auditRowHashes([rows[0], rows[2], rows[1]]))[0], /dòng 2/);
+  assert.match(compareAuditPrefix(pre, auditRowHashes(rows.slice(0, 2)))[0], /bị cắt/);
+  assert.equal(compareAuditPrefix([], []).length, 1);
+  assert.equal(compareAuditPrefix(pre, undefined).length, 1);
+});

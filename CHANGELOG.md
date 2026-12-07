@@ -4,6 +4,14 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 
 ## [1.13.0] — Candidate (PR #87, `publish=false`)
 
+### Sửa theo KCS cuối (PR #87)
+- `localStorage` renderer tách theo công ty (installId); khóa chung cũ chuyển một lần cho công ty đầu tiên.
+- Trạng thái nâng cấp kho JSON→SQLite theo từng công ty (không còn cờ toàn cục làm công ty khác bị bỏ qua).
+- `setFirstPassword`: kiểm lại ngoại lệ "ADMIN đầu tiên" trong giao dịch, chặn race hai yêu cầu đồng thời.
+- Phục hồi cấu hình từ `.lkg` có hộp thoại xác nhận nêu rõ công ty/thư mục, giữ tệp hỏng.
+- Khôi phục dữ liệu: định danh tiến trình chủ nhật ký (thời điểm bắt đầu), không dựa riêng PID.
+- Harness nâng cấp: so tiền tố băm từng dòng `AUDIT_LOG`.
+
 ### Bảo mật & Cấp phép
 - Siết kiểm tra quyền quản trị bản cài (`installAdmin.js` + `InstallAuth.cs` `public static CheckLogon`) cho các tác vụ nhạy cảm (`company.remove`, `data.changeFolder`, `data.restore`, `archive.manage`, `storage.migrate`, `period.lock`, `license.renew`, `auth.manage`).
 - Whitelist rõ trường đầu vào `data.restore` tại `router.js`, loại bỏ khả năng truyền tham số `fault` từ renderer.

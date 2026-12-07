@@ -11,7 +11,47 @@ const NAME = '.dgvc-restore-journal';
 const FORMAT = 1;
 const SIDECARS = ['subcontract', 'archive'];
 const REOPENING = new Set();
+// Định danh TIẾN TRÌNH (không chỉ PID): PID bị hệ điều hành tái sử dụng sau khi tiến trình cũ kết thúc.
+const BOOT_ID = crypto.randomBytes(8).toString('hex');
+const STARTED_AT_MS = Math.round(Date.now() - process.uptime() * 1000);
+const START_TOLERANCE_MS = 5000;
 const allowed = (kind) => kind === 'json' ? ['manifest.json', 'tables', 'journal'] : ['dgvc.sqlite'];
+
+/** Thời điểm (ms epoch) tiến trình `pid` bắt đầu chạy, hoặc null nếu không xác định được. Chỉ gọi ở đường khôi phục hiếm gặp. */
+function processStartMs(pid) {
+  try {
+    if (process.platform === 'linux') {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      const ticks = Number(rest[19]); const btime = Number((fs.readFileSync('/proc/stat', 'utf8').match(/^btime\s+(\d+)/m) || [])[1]);
+      if (!Number.isFinite(ticks) || !Number.isFinite(btime)) return null;
+      return Math.round((btime + ticks / 100) * 1000); // CLK_TCK = 100 trên mọi bản Linux phổ biến
+    }
+    const cp = require('node:child_process');
+    if (process.platform === 'win32') {
+      const out = cp.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Number(pid)}).StartTime.ToUniversalTime().ToString('o')`], { encoding: 'utf8', timeout: 8000, windowsHide: true }).trim();
+      const t = Date.parse(out); return Number.isFinite(t) ? t : null;
+    }
+    const out = cp.execFileSync('ps', ['-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 5000 }).trim();
+    const t = Date.parse(out); return Number.isFinite(t) ? t : null;
+  } catch { return null; }
+}
+
+/**
+ * Chủ của nhật ký khôi phục còn đang chạy không? PID đơn thuần KHÔNG phải bằng chứng: tiến trình cũ đã chết có thể bị gán lại PID cho tiến trình khác
+ * (kể cả chính tiến trình hiện tại). Chỉ coi là còn sống khi PID tồn tại VÀ định danh khớp (cùng lần chạy `bootId` nếu là chính mình; thời điểm
+ * bắt đầu của tiến trình trùng thời điểm đã ghi trong nhật ký). Không xác minh được định danh → coi là còn sống (an toàn, giữ nhật ký).
+ */
+function restoreOwnerAlive(state, { selfPid = process.pid, kill = process.kill.bind(process), startMsOf = processStartMs } = {}) {
+  const { pid, startedAtMs, createdAt } = state;
+  if (pid === selfPid) return false; // chính tiến trình này (cùng lần chạy) hoặc PID bị dùng lại bởi lần chạy này → không có chủ nào khác đang giữ nhật ký
+  try { kill(pid, 0); } catch (error) { if (error && error.code === 'ESRCH') return false; if (!(error && error.code === 'EPERM')) throw error; }
+  const start = startMsOf(pid);
+  if (start === null || start === undefined) return true;
+  const created = Date.parse(createdAt);
+  if (Number.isFinite(created) && start > created + START_TOLERANCE_MS) return false; // tiến trình hiện giữ PID này sinh ra SAU nhật ký
+  if (Number.isSafeInteger(startedAtMs) && Math.abs(start - startedAtMs) > START_TOLERANCE_MS) return false; // khác tiến trình đã ghi nhật ký
+  return true;
+}
 
 function rmRetry(target) {
   try {
@@ -122,7 +162,7 @@ function beginRestore(root, store, sidecars, { fault } = {}) {
     }
     if (fault) fault('prepare_after_copy');
     const state = {
-      format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, host: os.hostname(),
+      format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, bootId: BOOT_ID, startedAtMs: STARTED_AT_MS, host: os.hostname(),
       phase: 'SWAPPING', createdAt: new Date().toISOString(),
       saved: Object.keys(fingerprints), fingerprints,
     };
@@ -175,12 +215,7 @@ function recoverRestore(root, kind, { ownRestore = false, fault } = {}) {
   }
   if (!ownRestore) {
     if (host !== os.hostname()) throw new AppError('DATA_LOCKED', 'Khôi phục đang chờ trên máy khác.');
-    if (pid !== process.pid) {
-      try {
-        process.kill(pid, 0);
-        throw new AppError('DATA_LOCKED', 'Tiến trình khôi phục vẫn đang chạy.');
-      } catch (error) { if (error.code !== 'ESRCH') throw error; }
-    }
+    if (restoreOwnerAlive(state)) throw new AppError('DATA_LOCKED', 'Tiến trình khôi phục vẫn đang chạy.');
   }
   const previous = path.join(dir, 'previous');
   for (const name of saved) {
@@ -208,4 +243,4 @@ function recoverRestore(root, kind, { ownRestore = false, fault } = {}) {
   finishRestore(root);
 }
 
-module.exports = { beginRestore, finishRestore, hasPendingRestore, pendingRestoreKind, recoverRestore, reopenDuringRestore, markRestorePhase, cleanRestoreArtifacts };
+module.exports = { restoreOwnerAlive, processStartMs, beginRestore, finishRestore, hasPendingRestore, pendingRestoreKind, recoverRestore, reopenDuringRestore, markRestorePhase, cleanRestoreArtifacts };

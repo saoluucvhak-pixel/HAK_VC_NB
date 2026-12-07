@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen, safeStorage, clipboard } = require('electron');
 const { AppContext } = require('../app/AppContext');
 const { AppError } = require('../../shared/errors');
+const { offerConfigRecovery } = require('./configRecovery');
 const { assertSafeOpenPath } = require('../app/openPathPolicy');
 const { Router } = require('../api/router');
 const { electronPdfRenderer } = require('../reports/pdf');
@@ -344,6 +345,7 @@ app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     const bootProbe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
+    { const rec = offerConfigRecovery(bootProbe, { dialog, log }); if (rec === 'declined' || rec === 'unavailable') { app.exit(1); return; } }
     const clockAnchor = {
       get: () => {
         const ms = bootProbe.readMachineState();
