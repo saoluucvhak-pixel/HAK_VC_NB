@@ -114,8 +114,22 @@ async function activate(app, w, unit, label) {
 }
 
 /** Trình hướng dẫn khởi tạo công ty mới (thư mục riêng, tài khoản quản trị). */
-async function wizard(w, unit, { enroll = false } = {}) {
-  await w.getByText('Bước 1 — Thư mục dữ liệu').waitFor({ timeout: 40000 });
+async function wizard(w, unit, { enroll = false, app = null } = {}) {
+  // Cửa sổ làm việc có thể được tạo lại sau khi nạp giấy phép → dò mọi cửa sổ; khi quá hạn, ghi lại nội dung từng cửa sổ để chẩn đoán.
+  const STEP1 = 'Bước 1 — Thư mục dữ liệu';
+  const t0 = Date.now(); let found = null;
+  while (Date.now() - t0 < 60000 && !found) {
+    const cand = app ? app.windows() : [w];
+    for (const x of cand) { try { if (await x.getByText(STEP1).first().isVisible({ timeout: 500 })) { found = x; break; } } catch { /* cửa sổ đang đóng/tải */ } }
+    if (!found) await sleep(500);
+  }
+  if (!found) {
+    const dump = [];
+    for (const x of (app ? app.windows() : [w])) { let t = ''; try { t = (await x.locator('body').innerText({ timeout: 3000 })).replace(/\s+/g, ' ').slice(0, 500); } catch (e) { t = `(không đọc được: ${String(e.message).slice(0, 80)})`; } dump.push(`${x.url().split(/[\\/]/).slice(-2).join('/')}: ${t}`); }
+    record(`Chẩn đoán trình hướng dẫn ${unit}: không thấy "${STEP1}"`, false, dump.join(' || ').slice(0, 1800));
+    throw new Error('Không thấy bước 1 của trình hướng dẫn');
+  }
+  w = found; w.setDefaultTimeout(30000);
   if (enroll && process.platform === 'win32') {   // đăng ký quản trị bản cài Windows (hộp thoại mật khẩu Windows — do credui-helper nhập thay người dùng)
     await w.getByRole('button', { name: 'Đăng ký quản trị bản cài Windows…' }).click();
     await w.getByText('Đã đăng ký quản trị bản cài Windows.').waitFor({ timeout: 180000 });
@@ -127,6 +141,7 @@ async function wizard(w, unit, { enroll = false } = {}) {
   await w.getByRole('button', { name: 'Tiếp' }).click(); await w.getByRole('button', { name: 'Tiếp' }).click();
   await completeAccountSetup(w, userOf(unit), PASS);
   await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
+  return w;
 }
 async function login(w, unit) {
   await w.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
@@ -245,7 +260,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       app = await launch(); w = await mainWin(app);
       if (!w) { const aw3 = await activationWin(app, 5000); if (aw3) { await activate(app, aw3, c.unit, `${c.key}-lai`); w = await mainWin(app); } }
     }
-    await wizard(w, c.unit, { enroll: c.key === 'A' });
+    w = await wizard(w, c.unit, { enroll: c.key === 'A', app });
     record(`${c.key}: khởi tạo công ty ${c.unit} (thư mục dữ liệu riêng) + tài khoản quản trị → Tổng quan`, true);
     installIds[c.key] = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).installId).catch(() => '');
     await w.evaluate((k) => { window.DGVC.ls.set('qa.draft', `bản nháp ${k}`); }, c.key);
