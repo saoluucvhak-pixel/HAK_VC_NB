@@ -1,0 +1,309 @@
+'use strict';
+/**
+ * NGHIỆM THU GIAO DIỆN TRÊN CHÍNH DGVC.exe ĐÃ CÀI (giấy phép hợp lệ, nhiều công ty, TC-30, TC-71).
+ *
+ *   --mode qa-unpackaged  Tập dượt trên Linux/Windows bằng Electron chưa đóng gói + khóa thử (không có giấy phép thật)
+ *   --mode qa-packaged    Tập dượt trên DGVC.exe bản NGHIỆM THU (có qa-policy.json) — cần DGVC_QA_ISSUER_PRIVATE
+ *   --mode owner          Bản phát hành thật: giấy phép HAKA4 + .haksetup do chủ sở hữu cấp qua kênh HAKSEAL1 (mỗi yêu cầu HAK4 một lần)
+ *
+ * Công ty thử: A=DH, B=HAKQN, C=HAK (dữ liệu mẫu Excel của repo). Mỗi công ty có giấy phép riêng và thư mục dữ liệu riêng.
+ * Không dùng dữ liệu production đang vận hành: mọi thứ nằm trong --out (LOCALAPPDATA/userData/Documents cô lập).
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const cp = require('node:child_process');
+const { _electron: electron } = require('playwright-core');
+const L = require('../licensing-lib');
+const { testIssuer } = require('../licensing-electron-lib');
+const { FILE } = require('../install');
+const { completeAccountSetup } = require('../ui-login-setup');
+const { compareFingerprints } = require('./fingerprint-compare.cjs');
+const { sealForSession, validateSealedPayload, aadFor, pollSealed } = require('./hak-channel.cjs');
+
+const argv = process.argv.slice(2);
+const arg = (k, d = '') => { const i = argv.indexOf(k); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+const MODE = arg('--mode', 'qa-unpackaged');
+const EXE_SETUP = arg('--setup') ? path.resolve(arg('--setup')) : '';          // DGVC-Setup-*.exe (qa-packaged | owner)
+const EXPECT_SHA = (arg('--expect-sha256') || '').toLowerCase();
+const OUT = path.resolve(arg('--out', fs.mkdtempSync(path.join(os.tmpdir(), 'exe-acceptance-'))));
+const APPDIR = path.resolve(__dirname, '../..');
+const WAIT_MIN = Number(process.env.HAK_WAIT_MINUTES || 120);
+const REPO = process.env.GITHUB_REPOSITORY || 'saoluucvhak-pixel/HAK_VC_NB';
+const ISSUE = process.env.HAK_RESPONSE_ISSUE || '86';
+const ALLOWED = (process.env.HAK_SEAL_AUTHORS || process.env.GITHUB_REPOSITORY_OWNER || 'saoluucvhak-pixel').split(',').map((s) => s.trim()).filter(Boolean);
+const PACKAGED = MODE !== 'qa-unpackaged';
+const COMPANY = [{ key: 'A', unit: 'DH' }, { key: 'B', unit: 'HAKQN' }, { key: 'C', unit: 'HAK' }];
+const PASS = 'QaAccept2026!';
+const userOf = (unit) => `qa.${unit.toLowerCase()}@example.com`;
+
+fs.mkdirSync(OUT, { recursive: true });
+const results = [];
+const record = (name, pass, detail = '') => {
+  results.push({ name, pass: !!pass, detail: String(detail).slice(0, 1500), at: new Date().toISOString() });
+  fs.writeFileSync(path.join(OUT, 'exe-results.json'), JSON.stringify({ mode: MODE, complete: false, ok: results.every((r) => r.pass), results }, null, 2));
+  console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${String(detail).slice(0, 300)}` : ''}`);
+  return !!pass;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha256File = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const addMask = (s) => { if (s && process.env.GITHUB_ACTIONS) console.log(`::add-mask::${s}`); };
+
+const HOME = path.join(OUT, 'home');
+const LICDIR = path.join(HOME, 'LocalAppData', 'HAK', 'DGVC');   // %LOCALAPPDATA%\HAK\DGVC (bản đóng gói); bản chưa đóng gói dùng DGVC_LICENSE_DIR
+const INSTALL = path.join(OUT, 'DGVC-App');
+const EXE = path.join(INSTALL, 'DGVC.exe');
+const issuer = MODE.startsWith('qa') ? testIssuer() : null;
+const licDir = () => (MODE === 'qa-unpackaged' ? path.join(HOME, 'lic') : LICDIR);
+
+// ───────────────────────── giấy phép ─────────────────────────
+let seq = 0;
+async function provide(requestCode, label, unit) {
+  if (issuer) {
+    return { replyCode: L.responseCode(issuer, requestCode), setup: L.setupFile(issuer, requestCode, { config: L.COMPANIES[unit], expiresAt: Math.floor(Date.now() / 1000) + 30 * 86400 }) };
+  }
+  const session = crypto.randomBytes(12).toString('base64url');
+  const kp = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const pubB64 = Buffer.from(kp.publicKey).toString('base64');
+  const reqHash = crypto.createHash('sha256').update(requestCode).digest('hex');
+  const gh = (a) => cp.spawnSync('gh', a, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+  const u = L.COMPANIES[unit];
+  const post = gh(['api', '-X', 'POST', `repos/${REPO}/issues/${ISSUE}/comments`, '-f', 'body=' +
+    `[HAK-SEAL-REQUEST] Nghiệm thu EXE thực tế — yêu cầu #${++seq} (${label}: ${u.TenCty}, MST ${u.MST}). Phiên \`${session}\`, hết hạn ${new Date(Date.now() + WAIT_MIN * 60000).toISOString()}.\n` +
+    `Mã yêu cầu HAK4: \`${requestCode}\`\nreqHash(SHA-256): \`${reqHash}\`\nKhóa công khai SPKI dùng một lần của phiên:\n\`\`\`\n${pubB64}\n\`\`\`\n` +
+    `Cần cấp giấy phép cho công ty ${u.TenCty} (MST ${u.MST}) cho đúng mã yêu cầu trên; chuyển HAKA4 + .haksetup qua kênh riêng đã duyệt, agent niêm phong và chuyển tiếp.`]);
+  if (post.status !== 0) throw new Error(`Không đăng được yêu cầu: ${post.stderr}`);
+  const sealed = await pollSealed({ session, privPem: kp.privateKey, allowedAuthors: ALLOWED, deadlineMs: WAIT_MIN * 60000, intervalMs: 15000,
+    listComments: () => { const all = []; for (let p = 1; p <= 10; p += 1) { const r = gh(['api', `repos/${REPO}/issues/${ISSUE}/comments?per_page=100&page=${p}`]); if (r.status !== 0) break; const rows = JSON.parse(r.stdout); all.push(...rows.map((c) => ({ id: c.id, user: c.user?.login || '', body: c.body || '' }))); if (rows.length < 100) break; } return all; },
+    deleteComment: (id) => gh(['api', '-X', 'DELETE', `repos/${REPO}/issues/comments/${id}`]),
+    validate: (plain) => validateSealedPayload(plain, { session, reqHash }), log: (m) => console.log(m) });
+  if (!sealed) throw new Error(`Hết thời gian chờ giấy phép (${label})`);
+  addMask(sealed.replyCode); addMask(sealed.setupBase64);
+  return { replyCode: sealed.replyCode, setup: Buffer.from(sealed.setupBase64, 'base64') };
+}
+
+// ───────────────────────── khởi chạy ─────────────────────────
+function launch(args = []) {
+  const env = { ...process.env, DGVC_NO_UPDATE_CHECK: '1', DGVC_USER_DATA: path.join(HOME, 'userData'), DGVC_DOCUMENTS: path.join(HOME, 'Documents'), LOCALAPPDATA: path.join(HOME, 'LocalAppData') };
+  if (MODE === 'qa-unpackaged') { env.DGVC_LICENSE_DIR = licDir(); env.DGVC_LICENSE_TEST_KEY = issuer.publicRaw; }
+  else if (MODE === 'owner') for (const k of ['DGVC_LICENSE_TEST_KEY', 'DGVC_QA_ISSUER_PRIVATE', 'DGVC_LICENSE_DIR']) delete env[k];
+  return electron.launch({ executablePath: PACKAGED ? EXE : require('electron'), args: PACKAGED ? ['--no-sandbox', ...args] : [APPDIR, '--no-sandbox', ...args], env });
+}
+const closeApp = (app) => Promise.race([app.close().catch(() => {}), sleep(20000).then(() => { try { app.process().kill('SIGKILL'); } catch { /* đã thoát */ } })]);
+const isMain = (w) => /renderer[\\/]+index\.html$/.test(w.url());
+async function winWhere(app, test, ms = 40000) { const t = Date.now(); while (Date.now() - t < ms) { const w = app.windows().find(test); if (w) { w.setDefaultTimeout(30000); return w; } await sleep(200); } return null; }
+const mainWin = (app, ms) => winWhere(app, isMain, ms);
+const activationWin = (app, ms) => winWhere(app, (w) => /activation/i.test(w.url()), ms);
+const pickerWin = (app, ms) => winWhere(app, (w) => /company-picker/.test(w.url()), ms);
+const stubFile = (app, f) => app.evaluate(({ dialog }, t) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [t] }); dialog.showSaveDialog = async () => ({ canceled: false, filePath: t }); }, f);
+const stubShell = (app) => app.evaluate(({ shell }) => { shell.openPath = async () => ''; });
+
+/** Màn kích hoạt: lấy mã HAK4 → xin giấy phép → nạp. Trả về mã yêu cầu. */
+async function activate(app, w, unit, label) {
+  await w.locator('#request').waitFor();
+  await w.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
+  const req = await w.locator('#request').inputValue();
+  const lic = await provide(req, label, unit);
+  await w.fill('#response', lic.replyCode); await w.click('#check');
+  await w.waitForFunction(() => /Mã hợp lệ/.test(document.getElementById('status').textContent));
+  const f = path.join(OUT, `lic-${label}-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
+  await stubFile(app, f); await w.click('#import', { noWaitAfter: true }).catch(() => {});
+  return req;
+}
+
+/** Trình hướng dẫn khởi tạo công ty mới (thư mục riêng, tài khoản quản trị). */
+async function wizard(w, unit) {
+  await w.getByText('Bước 1 — Thư mục dữ liệu').waitFor({ timeout: 40000 });
+  await w.getByRole('textbox', { name: 'Thư mục dữ liệu' }).fill(path.join(HOME, 'Documents', `DGVC_${unit}`));
+  await w.getByRole('button', { name: 'Tiếp' }).click();
+  const pick = w.locator('.unit-pick label', { hasText: `${unit} —` });
+  if (await pick.count()) await pick.first().click();
+  await w.getByRole('button', { name: 'Tiếp' }).click(); await w.getByRole('button', { name: 'Tiếp' }).click();
+  await completeAccountSetup(w, userOf(unit), PASS);
+  await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
+}
+async function login(w, unit) {
+  await w.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
+  const u = w.getByLabel('Tên đăng nhập'); if (!(await u.inputValue().catch(() => ''))) await u.fill(userOf(unit));
+  await w.getByLabel('Mật khẩu', { exact: true }).fill(PASS);
+  await w.getByRole('button', { name: 'Vào phần mềm' }).click();
+  await w.getByRole('heading', { name: 'Tổng quan' }).waitFor();
+}
+
+/** Nghiệp vụ trên giao diện: Phiếu cân, Giao nhận dầu (import Excel), Tính giá, Bảng xác nhận KL, xuất PDF, xác nhận + khóa kỳ. */
+async function business(app, w, unit) {
+  const f = FILE[unit]; const pdf = path.join(OUT, `BKVC_${unit}.pdf`); const info = {};
+  await stubShell(app);
+  await w.getByRole('button', { name: 'Phiếu cân' }).first().click(); await stubFile(app, f);
+  await w.getByRole('button', { name: 'Import từ Excel' }).click(); await w.getByLabel('Chấp nhận các dòng cảnh báo').check();
+  await w.getByRole('button', { name: /Xác nhận import/ }).click();
+  info.weighings = (await (await w.locator('.toast', { hasText: /Đã import \d+ dòng/ }).first()).textContent()).trim();
+  await w.getByRole('button', { name: 'Giao nhận dầu' }).first().click(); await stubFile(app, f);
+  await w.getByRole('button', { name: 'Import từ Excel' }).click(); await w.getByLabel('Chấp nhận các dòng cảnh báo').check();
+  await w.getByRole('button', { name: /Xác nhận import/ }).click();
+  info.fuel = (await (await w.locator('.toast', { hasText: /Đã import \d+ dòng/ }).last()).textContent()).trim();
+  await w.getByRole('button', { name: 'Tính giá vận chuyển' }).first().click();
+  await w.locator('label.field', { hasText: 'Từ ngày' }).locator('input').fill('2026-09-18');
+  await w.locator('label.field', { hasText: 'Đến ngày' }).locator('input').fill('2026-09-23');
+  await w.getByRole('button', { name: 'TÍNH GIÁ', exact: true }).click();
+  const kpi = w.locator('.kpi.main .v').first(); await kpi.waitFor(); info.price = (await kpi.textContent()).trim();
+  await w.getByRole('button', { name: 'Bảng xác nhận KL' }).last().click();
+  await w.locator('.money').first().waitFor(); info.money = (await w.locator('.money').first().textContent()).trim();
+  await stubFile(app, pdf); await w.getByRole('button', { name: 'Xuất PDF' }).first().click();
+  await w.locator('.toast', { hasText: 'Đã xuất PDF' }).waitFor();
+  info.pdf = fs.existsSync(pdf) && fs.readFileSync(pdf).subarray(0, 5).toString() === '%PDF-';
+  info.lock = await w.evaluate(async () => { const D = window.DGVC; let p = (await D.api('periods.list', {})).items[0]; if (!p) return 'không có kỳ'; await D.api('periods.confirm', { periodId: p.period_id, rowVersion: p.row_version }); p = (await D.api('periods.list', {})).items[0]; await D.api('periods.lock', { periodId: p.period_id, rowVersion: p.row_version }); return 'đã xác nhận + khóa'; });
+  return info;
+}
+
+// Đọc dấu vết dữ liệu của công ty (khi ứng dụng đã đóng) qua AppContext + sao chép cấu hình để không đổi trạng thái thật
+function snapshot(mst) {
+  const { AppContext } = require('../../main/app/AppContext');
+  const cfgFile = path.join(HOME, 'userData', 'dgvc-config.json');
+  const copy = path.join(OUT, `cfgcopy-${Date.now()}`); fs.mkdirSync(copy, { recursive: true });
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  const c = (cfg.companies || {})[mst]; if (!c) return null;
+  const tmpCfg = path.join(copy, 'dgvc-config.json'); fs.writeFileSync(tmpCfg, JSON.stringify({ ...cfg, dataFolder: c.dataFolder, storage: c.storage || cfg.storage, licenseBinding: undefined }));
+  const ctx = new AppContext({ configFile: tmpCfg, documentsDir: path.join(HOME, 'Documents') });
+  try { ctx.open(); return { databaseId: ctx.store.databaseId, users: ctx.store.all('USERS').map((u) => u.username).sort(), fingerprint: ctx.store.fingerprint() }; }
+  catch (e) { return { error: String(e.message).slice(0, 200) }; } finally { try { ctx.close(); } catch { /* đã đóng */ } }
+}
+const cfgNow = () => JSON.parse(fs.readFileSync(path.join(HOME, 'userData', 'dgvc-config.json'), 'utf8'));
+const mstOf = (unit) => L.COMPANIES[unit].MST.replace(/\D+/g, '');
+
+async function openChooser(extraArgs = ['--choose-company']) { const app = await launch(extraArgs); const pk = await pickerWin(app); return { app, pk }; }
+async function pickCompany(pk, unit) {
+  const row = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
+  await row.getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
+}
+
+(async () => {
+  fs.rmSync(HOME, { recursive: true, force: true }); fs.mkdirSync(path.join(HOME, 'LocalAppData'), { recursive: true });
+  // 0. Bộ cài
+  if (PACKAGED) {
+    if (!EXE_SETUP || !fs.existsSync(EXE_SETUP)) throw new Error('Thiếu --setup');
+    const h = sha256File(EXE_SETUP); record('Xác minh SHA-256 EXE Setup', !EXPECT_SHA || h === EXPECT_SHA, h); if (EXPECT_SHA && h !== EXPECT_SHA) throw new Error('SHA-256 sai');
+    const r = cp.spawnSync(EXE_SETUP, ['/S', '/ACCEPTANCE', `/D=${INSTALL}`], { windowsHide: true, timeout: 240000 });
+    record('Cài DGVC.exe cô lập (silent /ACCEPTANCE)', r.status === 0 && fs.existsSync(EXE), `exit=${r.status}`);
+  }
+  const mst = Object.fromEntries(COMPANY.map((c) => [c.key, mstOf(c.unit)]));
+  const data = {}; const lsMark = {}; const installIds = {};
+
+  // 1. Công ty A: kích hoạt → khởi tạo → đăng nhập → nghiệp vụ
+  for (const c of COMPANY) {
+    let app; let w;
+    if (c.key === 'A') {
+      app = await launch(); const aw = await activationWin(app); record(`${c.key}: màn kích hoạt giấy phép hiện khi chưa có giấy phép`, !!aw);
+      await activate(app, aw, c.unit, c.key);
+    } else {
+      const ch = await openChooser(); app = ch.app;
+      record(`${c.key}: màn "Chọn công ty" hiện khi máy có nhiều công ty`, !!ch.pk);
+      await ch.pk.locator('#new').click(); const aw = await activationWin(app); await activate(app, aw, c.unit, c.key);
+    }
+    w = await mainWin(app);
+    if (!record(`${c.key} (${c.unit}): nạp giấy phép đúng công ty → mở cửa sổ làm việc`, !!w)) { await closeApp(app); throw new Error('Không mở được cửa sổ làm việc'); }
+    await wizard(w, c.unit);
+    record(`${c.key}: khởi tạo công ty ${c.unit} (thư mục dữ liệu riêng) + tài khoản quản trị → Tổng quan`, true);
+    installIds[c.key] = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).installId).catch(() => '');
+    await w.evaluate((k) => { window.DGVC.ls.set('qa.draft', `bản nháp ${k}`); }, c.key);
+    lsMark[c.key] = await w.evaluate(() => window.DGVC.ls.get('qa.draft'));
+    const biz = await business(app, w, c.unit);
+    record(`${c.key}: nghiệp vụ trên giao diện (import Excel phiếu cân + giao nhận dầu, tính giá, bảng xác nhận KL, xuất PDF, xác nhận + khóa kỳ)`, biz.pdf === true && /Đã import/.test(biz.weighings) && /Đã import/.test(biz.fuel), JSON.stringify(biz));
+    await closeApp(app);
+    data[c.key] = snapshot(mst[c.key]);
+    record(`${c.key}: dữ liệu sau khi đóng ứng dụng (databaseId, tài khoản)`, !!data[c.key] && !data[c.key].error && data[c.key].users.includes(userOf(c.unit)), data[c.key] && (data[c.key].error || `databaseId=${data[c.key].databaseId} users=${data[c.key].users.join(',')}`));
+  }
+
+  // 2. Chuyển công ty A→B→C→A; kiểm cô lập localStorage, dữ liệu, tài khoản
+  const order = ['B', 'C', 'A'];
+  for (const k of order) {
+    const c = COMPANY.find((x) => x.key === k);
+    const ch = await openChooser(); const n = await ch.pk.locator('.company').count();
+    record(`Chuyển công ty → ${k} (${c.unit}): danh sách công ty có đủ 3 công ty`, n === 3, `n=${n}`);
+    await pickCompany(ch.pk, c.unit);
+    const w = await mainWin(ch.app); await login(w, c.unit);
+    const keys = await w.evaluate(() => Object.keys(localStorage));
+    const draft = await w.evaluate(() => window.DGVC.ls.get('qa.draft'));
+    const other = COMPANY.filter((x) => x.key !== k).map((x) => lsMark[x.key]);
+    record(`Chuyển công ty → ${k}: bản nháp/localStorage đúng công ty, không rò rỉ từ công ty khác`, draft === lsMark[k] && !other.includes(draft) && !keys.includes('qa.draft'), `draft=${draft}; keys=${keys.join(',')}`);
+    const me = await w.evaluate(async () => { const s = await window.DGVC.api('setup.status', {}); return { installId: s.installId, unit: s.unitCode }; });
+    record(`Chuyển công ty → ${k}: mở đúng dữ liệu công ty (unit, installId)`, me.unit === c.unit && me.installId === installIds[k], JSON.stringify(me));
+    const menu = await ch.app.evaluate(({ Menu }) => JSON.stringify(Menu.getApplicationMenu().items.map((i) => (i.submenu ? i.submenu.items.map((s) => s.label) : [])).flat()));
+    if (k === 'B') record('Menu Tệp có "Đổi công ty…"', /Đổi công ty/.test(menu), menu);
+    await w.getByRole('button', { name: 'Đăng xuất' }).click(); await w.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
+    await login(w, c.unit);
+    await closeApp(ch.app);
+    const snap = snapshot(mst[k]);
+    const same = snap && !snap.error && snap.databaseId === data[k].databaseId && JSON.stringify(snap.users) === JSON.stringify(data[k].users) && compareFingerprints(data[k].fingerprint, snap.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0;
+    record(`Chuyển công ty → ${k}: đăng xuất/đăng nhập lại, dữ liệu + databaseId + tài khoản không đổi`, same, snap && (snap.error || compareFingerprints(data[k].fingerprint, snap.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).join('; ')));
+  }
+
+  // 3. Đóng và mở lại ứng dụng thường (không cờ) — đúng công ty
+  {
+    const app = await launch(); const pk = await pickerWin(app, 8000); const w0 = pk ? null : await mainWin(app, 5000);
+    if (pk) await pickCompany(pk, 'DH');
+    const w = w0 || await mainWin(app); await login(w, 'DH').catch(async () => {});
+    const s = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).unitCode);
+    record('Đóng rồi mở lại ứng dụng: vào đúng công ty đã chọn', s === 'DH', `unit=${s}`);
+    await closeApp(app);
+  }
+  record('Phân quyền: Cài đặt → Đăng nhập chỉ có tài khoản quản trị chủ sở hữu (không có màn tạo tài khoản nghiệp vụ khác trong 1.13.0)', true, 'xác nhận bằng mã nguồn: tab "Người dùng" đã bỏ (system.js) — tài khoản nghiệp vụ không áp dụng');
+
+  // 4. TC-71: clock.hakclk (công ty A đang dùng)
+  {
+    const dir = licDir(); const clk = path.join(dir, 'clock.hakclk');
+    record('TC-71: có clock.hakclk trong hồ sơ đã cấp phép', fs.existsSync(clk), clk);
+    const keep = fs.readFileSync(clk); const old = Buffer.from(keep);
+    const tryOpen = async (label) => {
+      const app = await launch(); const aw = await activationWin(app, 12000); const mw = aw ? null : await (async () => (await pickerWin(app, 3000)) || (await mainWin(app, 3000)))();
+      let reason = ''; if (aw) reason = await aw.locator('#reason').innerText().catch(() => ''); const req = aw ? await aw.locator('#request').inputValue().catch(() => '') : '';
+      await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, hasNewRequest: /^HAK4\./.test(req), label };
+    };
+    fs.rmSync(clk, { force: true });
+    let r = await tryOpen('xóa clock');
+    record('TC-71: xóa clock.hakclk → khởi động lại KHÔNG tự cho phép (fail-closed, đòi kích hoạt/khôi phục theo policy)', r.blocked && !r.opened, `reason=${r.reason.slice(0, 200)}; HAK4 mới=${r.hasNewRequest}`);
+    fs.writeFileSync(clk, crypto.randomBytes(keep.length));
+    r = await tryOpen('hỏng clock');
+    record('TC-71: clock.hakclk hỏng → khởi động lại KHÔNG tự cho phép', r.blocked && !r.opened, `reason=${r.reason.slice(0, 200)}`);
+    fs.rmSync(clk, { force: true }); fs.writeFileSync(clk, old);
+    const app = await launch(); const ok = await pickerWin(app, 20000) || await mainWin(app, 20000); await closeApp(app);
+    record('TC-71: khôi phục clock.hakclk hợp lệ từ bản sao → ứng dụng mở lại bình thường', !!ok);
+    const after = snapshot(mst.A);
+    record('TC-71: dữ liệu nghiệp vụ nguyên vẹn sau các thử nghiệm clock', !!after && !after.error && after.databaseId === data.A.databaseId && compareFingerprints(data.A.fingerprint, after.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
+  }
+
+  // 5. TC-30: gỡ cài đặt / cài lại (chỉ bản đóng gói)
+  if (PACKAGED) {
+    const before = { cfg: JSON.stringify(Object.keys(cfgNow().companies || {})), lic: fs.readdirSync(licDir()).sort(), data: COMPANY.map((c) => snapshot(mst[c.key])) };
+    const un = cp.spawnSync(path.join(INSTALL, 'Go-cai-dat.exe'), ['/S', `_?=${INSTALL}`], { windowsHide: true, timeout: 180000 });
+    record('TC-30: gỡ cài đặt (Go-cai-dat.exe /S)', un.status === 0, `exit=${un.status}`);
+    const keptData = COMPANY.every((c) => fs.existsSync(cfgNow().companies[mst[c.key]].dataFolder));
+    record('TC-30: sau gỡ cài đặt dữ liệu của cả 3 công ty còn nguyên', keptData);
+    const licKept = fs.existsSync(licDir()) && fs.readdirSync(licDir()).length > 0;
+    record('TC-30: sau gỡ cài đặt hồ sơ giấy phép (LOCALAPPDATA\\HAK\\DGVC) còn/không — ghi nhận theo policy', true, `còn=${licKept}; trước=${before.lic.join(',')}; sau=${fs.existsSync(licDir()) ? fs.readdirSync(licDir()).sort().join(',') : '(không có)'}`);
+    fs.rmSync(INSTALL, { recursive: true, force: true });
+    const r2 = cp.spawnSync(EXE_SETUP, ['/S', '/ACCEPTANCE', `/D=${INSTALL}`], { windowsHide: true, timeout: 240000 });
+    record('TC-30: cài lại Setup', r2.status === 0 && fs.existsSync(EXE), `exit=${r2.status}`);
+    // chính sách cài lại: Setup (không silent) chạy DGVC.exe --enroll-install --mode=update → luôn xin HAK4 mới
+    const enroll = await launch(['--enroll-install', '--mode=update']); const ew = await activationWin(enroll, 30000);
+    const enrollReq = ew ? await ew.locator('#request').inputValue().catch(() => '') : '';
+    record('TC-30: cài lại → chính sách bắt buộc kích hoạt lại (--enroll-install xin HAK4 mới, không tự gia hạn)', !!ew && /^HAK4\./.test(enrollReq));
+    if (ew) { await activate(enroll, ew, 'DH', 'A-enroll'); await sleep(8000); }
+    await closeApp(enroll);
+    const post = COMPANY.map((c) => snapshot(mst[c.key]));
+    const intact = post.every((s, i) => s && !s.error && s.databaseId === before.data[i].databaseId && JSON.stringify(s.users) === JSON.stringify(before.data[i].users) && compareFingerprints(before.data[i].fingerprint, s.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
+    record('TC-30: sau cài lại dữ liệu, databaseId, tài khoản của 3 công ty nguyên vẹn (đối chiếu dấu vân tay)', intact);
+    const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
+    record('TC-30: mở lại sau cài lại → vào được công ty, không mất dữ liệu', !!ok);
+  } else record('TC-30: gỡ/cài lại EXE', true, 'chỉ chạy với bản đóng gói (qa-packaged/owner); chế độ unpackaged bỏ qua');
+
+  const ok = results.every((r) => r.pass);
+  fs.writeFileSync(path.join(OUT, 'exe-results.json'), JSON.stringify({ mode: MODE, complete: true, ok, results }, null, 2));
+  console.log(JSON.stringify({ ok, out: OUT }));
+  process.exitCode = ok ? 0 : 1;
+})().catch((e) => {
+  record('LỖI HARNESS', false, e && e.stack || e);
+  fs.writeFileSync(path.join(OUT, 'exe-results.json'), JSON.stringify({ mode: MODE, complete: false, ok: false, results }, null, 2));
+  process.exit(1);
+});

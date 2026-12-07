@@ -1,0 +1,130 @@
+name: QA EXE Acceptance (installed DGVC.exe)
+
+# Nghiệm thu GIAO DIỆN trên DGVC.exe ĐÃ CÀI (Windows cô lập): nhiều công ty A→B→C→A, localStorage/bản nháp, đăng nhập, nghiệp vụ, TC-71 (clock), TC-30 (gỡ/cài lại).
+#  - mode=rehearsal : tập dượt trên bản dựng NGHIỆM THU (cùng mã sản phẩm, có khóa thử qa-policy.json), không cần giấy phép thật.
+#  - mode=owner     : chạy trên EXE phát hành đã ghim (.github/qa/final-regression.json) với giấy phép THẬT do chủ sở hữu cấp qua kênh HAKSEAL1 (mỗi yêu cầu HAK4 một lần).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'rehearsal | owner'
+        type: choice
+        options: [rehearsal, owner]
+        default: rehearsal
+      wait_minutes:
+        description: 'Số phút chờ mỗi giấy phép (chỉ mode owner)'
+        default: '120'
+
+permissions:
+  actions: read
+  checks: write
+  contents: read
+  issues: write
+
+concurrency:
+  group: qa-exe-acceptance-${{ github.sha }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 480
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cài phụ thuộc Node
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Xác minh mã sản phẩm trùng SHA đã dựng EXE cuối
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $cfg = Get-Content -LiteralPath .github/qa/final-regression.json -Raw | ConvertFrom-Json
+          git fetch --no-tags --depth=1 origin $cfg.sha 2>$null | Out-Null
+          $changed = git diff --name-only $cfg.sha HEAD -- app/main app/renderer app/shared app/resources app/package.json
+          if ($changed) { throw "Mã sản phẩm ở HEAD khác SHA đã dựng EXE: $($changed -join ', ')" }
+          "run_id=$($cfg.runId)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "artifact_id=$($cfg.artifactId)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "expect=$($cfg.expectSha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      # ── tập dượt: dựng bản nghiệm thu (khóa thử) từ cùng mã ──
+      - name: Cài NSIS (tập dượt)
+        if: ${{ inputs.mode == 'rehearsal' }}
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Dựng bộ cài NGHIỆM THU (khóa thử) — chỉ để tập dượt
+        if: ${{ inputs.mode == 'rehearsal' }}
+        working-directory: app
+        run: |
+          Add-Type -Path (Resolve-Path 'main/native/InstallAuth.cs') 2>$null
+          node tools/make-qa-license-policy.js --github-env
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          npm run dist:win:dir -- --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Không đóng gói được bản QA' }
+          makensis /WX /V2 /INPUTCHARSET UTF8 installer/dgvc.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS QA không đạt' }
+          "SETUP=$((Resolve-Path "dist\DGVC-Setup-$v.exe").Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      # ── owner: EXE phát hành đã ghim ──
+      - name: Tải artifact EXE cuối
+        if: ${{ inputs.mode == 'owner' }}
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.meta.outputs.artifact_id }}
+          run-id: ${{ steps.meta.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate-artifact
+      - name: Chạy nghiệm thu giao diện trên DGVC.exe đã cài
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAK_WAIT_MINUTES: ${{ inputs.wait_minutes }}
+          HAK_RESPONSE_ISSUE: '86'
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'exe-acceptance-out'
+          if ('${{ inputs.mode }}' -eq 'owner') {
+            $exe = Get-ChildItem ..\candidate-artifact -Recurse -Filter 'DGVC-Setup-*.exe' | Select-Object -First 1
+            if (-not $exe) { throw 'Không tìm thấy DGVC-Setup-*.exe' }
+            node tests/e2e/exe-acceptance.cjs --mode owner --setup $exe.FullName --expect-sha256 '${{ steps.meta.outputs.expect }}' --out $out
+          } else {
+            node tests/e2e/exe-acceptance.cjs --mode qa-packaged --setup $env:SETUP --out $out
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Nghiệm thu giao diện trên EXE thất bại' }
+      - name: Xuất Check Run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'exe-acceptance-out'
+          $res = if (Test-Path "$out\exe-results.json") { Get-Content -LiteralPath "$out\exe-results.json" -Raw } else { '{}' }
+          $parsed = try { $res | ConvertFrom-Json } catch { $null }
+          $ok = $parsed -and $parsed.complete -eq $true -and $parsed.ok -eq $true
+          $name = if ('${{ inputs.mode }}' -eq 'owner') { 'QA EXE Acceptance (owner, installed DGVC.exe)' } else { 'QA EXE Acceptance (rehearsal, QA build)' }
+          $fence = '```'
+          $body = @{
+            name = $name
+            head_sha = '${{ github.sha }}'
+            status = 'completed'
+            conclusion = $(if ($ok) { 'success' } else { 'failure' })
+            output = @{
+              title = $(if ($ok) { 'NGHIỆM THU GIAO DIỆN TRÊN EXE: ĐẠT' } else { 'NGHIỆM THU GIAO DIỆN TRÊN EXE: KHÔNG ĐẠT' })
+              summary = "Run=${{ github.run_id }} mode=${{ inputs.mode }}"
+              text = ($fence + "json`n" + $res + "`n" + $fence)
+            }
+          } | ConvertTo-Json -Depth 6
+          if ($body.Length -gt 60000) { $body = $body.Substring(0, 60000) }
+          $body | gh api "repos/$env:GITHUB_REPOSITORY/check-runs" -X POST --input - | Out-Null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-exe-acceptance-${{ inputs.mode }}
+          path: |
+            ${{ runner.temp }}/exe-acceptance-out/exe-results.json
+          if-no-files-found: ignore
