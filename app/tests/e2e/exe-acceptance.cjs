@@ -185,8 +185,16 @@ async function probeAdmin(app, tag) {
 }
 async function openChooser(extraArgs = ['--choose-company']) { const app = await launch(extraArgs); const pk = await pickerWin(app); await probeAdmin(app, `mở lại ${extraArgs.join(' ')}`); return { app, pk }; }
 async function pickCompany(pk, unit) {
-  const row = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
-  await row.getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
+  // Chọn theo MST (duy nhất) — tên công ty trong sổ lấy từ giấy phép thật nên có thể khác chữ so với hằng số thử nghiệm.
+  const row = pk.locator('.company').filter({ hasText: L.COMPANIES[unit].MST });
+  try {
+    await row.getByRole('button', { name: 'Mở' }).click({ timeout: 15000 });
+  } catch (e) {
+    if (/closed/i.test(String(e && e.message))) return;
+    const dump = await pk.evaluate(() => [...document.querySelectorAll('.company')].map((r) => ({ text: r.innerText.replace(/\s+/g, ' ').trim(), btn: [...r.querySelectorAll('button')].map((b) => `${b.innerText}${b.disabled ? '(disabled)' : ''}`) }))).catch(() => 'không đọc được màn chọn công ty');
+    record(`Chẩn đoán màn chọn công ty khi mở ${unit} (MST ${L.COMPANIES[unit].MST})`, false, JSON.stringify(dump).slice(0, 1500));
+    throw e;
+  }
 }
 
 const helperLogFile = () => path.join(OUT, 'credui-helper.log');
