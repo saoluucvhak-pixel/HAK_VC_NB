@@ -331,3 +331,13 @@ test('KCS-F1/TC-71 #15: ba công ty — khôi phục đồng hồ không sửa c
     assert.equal(m.check().ok, true, `${k}: vẫn mở được sau khôi phục`);
   }
 });
+
+test('KCS-F1/TC-71 #16: ghi mốc nhúng lỗi (EPERM khi đổi tên) KHÔNG chặn người dùng hợp lệ và giữ nguyên giấy phép', (t) => {
+  const e = activated(t);
+  const before = fs.readFileSync(path.join(e.dir, 'license.haklic'));
+  const realRename = fs.renameSync;
+  fs.renameSync = (a, b) => { if (String(b).endsWith('license.haklic')) { const err = new Error('EPERM'); err.code = 'EPERM'; throw err; } return realRename(a, b); };
+  try { e.state.nowSec += 3 * DAY; assert.equal(e.mk().mgr.check().ok, true); } finally { fs.renameSync = realRename; }
+  assert.deepEqual(fs.readFileSync(path.join(e.dir, 'license.haklic')), before, 'giấy phép nguyên vẹn');
+  assert.deepEqual(fs.readdirSync(e.dir).filter((f) => f.endsWith('.tmp')), [], 'không để tệp tạm');
+});

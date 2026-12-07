@@ -106,7 +106,8 @@ class LicenseStore {
     if (!rec || !rec.session || typeof rec.authorization !== 'string') return;
     const cur = Number.isSafeInteger(rec.clockFloor) ? rec.clockFloor : 0;
     if (maxSec < cur + FLOOR_STEP_SEC) return;
-    this._writeLicenseRecord({ ...rec, clockFloor: maxSec });
+    // Nguồn bằng chứng PHỤ: lỗi ghi (antivirus giữ tệp, đĩa đầy) không được chặn người dùng hợp lệ; lần kiểm sau sẽ thử lại.
+    try { this._writeLicenseRecord({ ...rec, clockFloor: maxSec }); } catch { /* giữ nguyên giấy phép cũ (ghi nguyên tử) */ }
   }
 
   save(session, authorization) {

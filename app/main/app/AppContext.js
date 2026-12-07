@@ -248,7 +248,9 @@ class AppContext {
     if (!f) return;
     try { this.readMachineState(); } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      fs.renameSync(f, `${f}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      try { fs.renameSync(f, `${f}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`); } catch (e) {
+        throw new AppError('LICENSE_CLOCK_INVALID', `Không cách ly được tệp trạng thái máy bị hỏng (${e.code || 'lỗi tệp'}). Đóng ứng dụng khác/antivirus đang giữ tệp rồi thử lại; dữ liệu không bị ảnh hưởng.`);
+      }
     }
     this.writeMachineState({ licenseClockMaxSec: maxSec });
   }
