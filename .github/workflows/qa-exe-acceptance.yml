@@ -4,6 +4,12 @@ name: QA EXE Acceptance (installed DGVC.exe)
 #  - mode=rehearsal : tập dượt trên bản dựng NGHIỆM THU (cùng mã sản phẩm, có khóa thử qa-policy.json), không cần giấy phép thật.
 #  - mode=owner     : chạy trên EXE phát hành đã ghim (.github/qa/final-regression.json) với giấy phép THẬT do chủ sở hữu cấp qua kênh HAKSEAL1 (mỗi yêu cầu HAK4 một lần).
 on:
+  push:
+    branches: ['task/86-v113-checkpoint']
+    paths:
+      - '.github/workflows/qa-exe-acceptance.yml'
+      - '.github/qa/exe-rehearsal.trigger'
+      - 'app/tests/e2e/exe-acceptance.cjs'
   workflow_dispatch:
     inputs:
       mode:
@@ -22,7 +28,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: qa-exe-acceptance-${{ github.sha }}-${{ inputs.mode }}
+  group: qa-exe-acceptance-${{ github.sha }}-${{ github.event.inputs.mode || 'rehearsal' }}
   cancel-in-progress: false
 
 jobs:
@@ -85,11 +91,11 @@ jobs:
         working-directory: app
         env:
           GH_TOKEN: ${{ github.token }}
-          HAK_WAIT_MINUTES: ${{ inputs.wait_minutes }}
+          HAK_WAIT_MINUTES: ${{ github.event.inputs.wait_minutes || '120' }}
           HAK_RESPONSE_ISSUE: '86'
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'exe-acceptance-out'
-          if ('${{ inputs.mode }}' -eq 'owner') {
+          if ('${{ github.event.inputs.mode || 'rehearsal' }}' -eq 'owner') {
             $exe = Get-ChildItem ..\candidate-artifact -Recurse -Filter 'DGVC-Setup-*.exe' | Select-Object -First 1
             if (-not $exe) { throw 'Không tìm thấy DGVC-Setup-*.exe' }
             node tests/e2e/exe-acceptance.cjs --mode owner --setup $exe.FullName --expect-sha256 '${{ steps.meta.outputs.expect }}' --out $out
@@ -106,7 +112,7 @@ jobs:
           $res = if (Test-Path "$out\exe-results.json") { Get-Content -LiteralPath "$out\exe-results.json" -Raw } else { '{}' }
           $parsed = try { $res | ConvertFrom-Json } catch { $null }
           $ok = $parsed -and $parsed.complete -eq $true -and $parsed.ok -eq $true
-          $name = if ('${{ inputs.mode }}' -eq 'owner') { 'QA EXE Acceptance (owner, installed DGVC.exe)' } else { 'QA EXE Acceptance (rehearsal, QA build)' }
+          $name = if ('${{ github.event.inputs.mode || 'rehearsal' }}' -eq 'owner') { 'QA EXE Acceptance (owner, installed DGVC.exe)' } else { 'QA EXE Acceptance (rehearsal, QA build)' }
           $fence = '```'
           $body = @{
             name = $name
@@ -115,7 +121,7 @@ jobs:
             conclusion = $(if ($ok) { 'success' } else { 'failure' })
             output = @{
               title = $(if ($ok) { 'NGHIỆM THU GIAO DIỆN TRÊN EXE: ĐẠT' } else { 'NGHIỆM THU GIAO DIỆN TRÊN EXE: KHÔNG ĐẠT' })
-              summary = "Run=${{ github.run_id }} mode=${{ inputs.mode }}"
+              summary = "Run=${{ github.run_id }} mode=${{ github.event.inputs.mode || 'rehearsal' }}"
               text = ($fence + "json`n" + $res + "`n" + $fence)
             }
           } | ConvertTo-Json -Depth 6
@@ -124,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qa-exe-acceptance-${{ inputs.mode }}
+          name: qa-exe-acceptance-${{ github.event.inputs.mode || 'rehearsal' }}
           path: |
             ${{ runner.temp }}/exe-acceptance-out/exe-results.json
           if-no-files-found: ignore
