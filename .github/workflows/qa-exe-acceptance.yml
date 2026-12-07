@@ -99,6 +99,14 @@ jobs:
           net user $env:USERNAME $pw | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'Không đặt được mật khẩu cho tài khoản runner QA' }
           "DGVC_QA_WINPW=$pw" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Đặt lại mật khẩu bằng `net user` làm khóa DPAPI cũ của phiên không còn giải mã được sau LogonUser đầu tiên bằng mật khẩu mới.
+          # Gọi LogonUser MỘT lần ngay bây giờ để DPAPI đồng bộ khóa MỚI trước khi bất kỳ dữ liệu nào được bảo vệ; sau đó mọi dữ liệu safeStorage mới bền qua các lần mở.
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class QaLogon { [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool LogonUser(string u, string d, string p, int type, int prov, out IntPtr tok); [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h); }'
+          $tok = [IntPtr]::Zero
+          $okLogon = [QaLogon]::LogonUser($env:USERNAME, $env:COMPUTERNAME, $pw, 2, 0, [ref]$tok)
+          if ($okLogon) { [void][QaLogon]::CloseHandle($tok) }
+          "LogonUser đồng bộ DPAPI: $okLogon" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          Start-Sleep -Seconds 5
       - name: Chạy nghiệm thu giao diện trên DGVC.exe đã cài
         working-directory: app
         env:
