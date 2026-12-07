@@ -37,3 +37,9 @@ Ghi chú phạm vi: không đổi khóa công khai, Product ID, App ID, HAK V4, 
 - Giới hạn còn lại (KCS xác nhận là giới hạn offline, không phải lỗ hổng mới): chép lại đồng thời bản cũ license.haklic + clock.hakclk; cửa sổ hẹp ngay sau nâng cấp 1.12.0; hành vi HAK phát giấy phép mới chưa kiểm.
 - KHÔNG đủ bằng chứng: Windows thật (DPAPI, antivirus giữ tệp), khóa single-instance giữa `_bumpLicenseFloor` và `save`. Cần owner-mode trên EXE #4.
 
+## KCS độc lập — owner-mode trên EXE #4 (run 47833822446, check-run 146686081699)
+- Người thực hiện: tác tử KCS độc lập (dgvc-reviewer, chỉ đọc). Phạm vi: đối chiếu 80/80 kết quả với harness `exe-acceptance.cjs` và compare 55175d6…81a0991 (9 tệp, không có app/main|renderer|shared). Không tải/băm lại artifact (chỉ đọc hash do harness ghi).
+- **Kết luận: TC-71 ĐỦ BẰNG CHỨNG → PASS CÓ ĐIỀU KIỆN; TC-30 PASS CÓ ĐIỀU KIỆN.**
+- Mục yếu cần ghi nhận: (1) "chỉ xóa machine-state.json" chỉ kiểm cửa sổ hiện, không kiểm nội dung mốc; (2) "clock mới + clock-recovery.log" chỉ kiểm tồn tại; (3) "mở lại sau khôi phục/cài lại" chỉ kiểm cửa sổ; (4) "giấy phép cũ bị từ chối" là do sai mã yêu cầu; (5) sau TC-71 chỉ kiểm lại dữ liệu công ty A.
+- Khoảng trống: gỡ cài đặt chế độ thường; giấy phép hết hạn/sai công ty trên EXE thật; chỉnh đồng hồ hệ thống thật/nguồn thời gian ngoài; máy production; snapshot VM/OS.
+
