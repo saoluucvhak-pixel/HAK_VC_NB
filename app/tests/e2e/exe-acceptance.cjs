@@ -177,7 +177,13 @@ function snapshot(mst) {
 const cfgNow = () => JSON.parse(fs.readFileSync(path.join(HOME, 'userData', 'dgvc-config.json'), 'utf8'));
 const mstOf = (unit) => L.COMPANIES[unit].MST.replace(/\D+/g, '');
 
-async function openChooser(extraArgs = ['--choose-company']) { const app = await launch(extraArgs); const pk = await pickerWin(app); return { app, pk }; }
+const lsKey = () => { try { const j = JSON.parse(fs.readFileSync(path.join(HOME, 'userData', 'Local State'), 'utf8')); return crypto.createHash('sha256').update(String((j.os_crypt || {}).encrypted_key || '')).digest('hex').slice(0, 10); } catch (e) { return `LS-ERR ${e.message}`.slice(0, 40); } };
+async function probeAdmin(app, tag) {
+  const ia = path.join(HOME, 'userData', 'install-admin.bin');
+  const dec = await app.evaluate(({ safeStorage }, f) => { try { const fsx = process.mainModule ? process.mainModule.require('node:fs') : require('node:fs'); const b = fsx.readFileSync(f); try { safeStorage.decryptString(b); return `OK avail=${safeStorage.isEncryptionAvailable()}`; } catch (e) { return `DECRYPT-ERR avail=${safeStorage.isEncryptionAvailable()}`; } } catch (e) { return `READ-ERR ${e.message}`.slice(0, 60); } }, ia).catch((e) => `EVAL-ERR ${e.message}`.slice(0, 60));
+  record(`Thăm dò install-admin (${tag})`, true, `${dec}; LocalStateKey=${lsKey()}`);
+}
+async function openChooser(extraArgs = ['--choose-company']) { const app = await launch(extraArgs); const pk = await pickerWin(app); await probeAdmin(app, `mở lại ${extraArgs.join(' ')}`); return { app, pk }; }
 async function pickCompany(pk, unit) {
   const row = pk.locator('.company', { hasText: L.COMPANIES[unit].TenCty }).filter({ hasText: L.COMPANIES[unit].MST });
   await row.getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
@@ -228,9 +234,12 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     installIds[c.key] = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).installId).catch(() => '');
     await w.evaluate((k) => { window.DGVC.ls.set('qa.draft', `bản nháp ${k}`); }, c.key);
     lsMark[c.key] = await w.evaluate(() => window.DGVC.ls.get('qa.draft'));
+    if (PACKAGED && process.platform === 'win32') await probeAdmin(app, `${c.key} trước nghiệp vụ`);
     const biz = await business(app, w, c.unit);
     record(`${c.key}: nghiệp vụ trên giao diện (import Excel phiếu cân + giao nhận dầu, tính giá, bảng xác nhận KL, xuất PDF, xác nhận + khóa kỳ)`, biz.pdf === true && /Đã import/.test(biz.weighings) && /Đã import/.test(biz.fuel), JSON.stringify(biz));
+    if (PACKAGED && process.platform === 'win32') await probeAdmin(app, `${c.key} sau nghiệp vụ`);
     await closeApp(app);
+    record(`${c.key}: LocalStateKey sau đóng`, true, lsKey());
     data[c.key] = snapshot(mst[c.key]);
     record(`${c.key}: dữ liệu sau khi đóng ứng dụng (databaseId, tài khoản)`, !!data[c.key] && !data[c.key].error && data[c.key].users.includes(userOf(c.unit)), data[c.key] && (data[c.key].error || `databaseId=${data[c.key].databaseId} users=${data[c.key].users.join(',')}`));
   }
