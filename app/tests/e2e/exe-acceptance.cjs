@@ -352,14 +352,20 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       const app = await launch(); const aw = await activationWin(app, 20000);
       record('TC-71: mất clock → cửa sổ kích hoạt hiện (chờ giấy phép mới)', !!aw);
       if (aw) {
-        // giấy phép CŨ không được dùng lại (gắn phiên cũ)
+        // phiên mới: xác minh mã phản hồi HAKA4 → thử nạp giấy phép CŨ (phải bị từ chối) → nạp giấy phép MỚI
+        await aw.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
+        const req = await aw.locator('#request').inputValue();
+        const lic = await provide(req, 'TC71-recover', 'DH');
+        await aw.fill('#response', lic.replyCode); await aw.click('#check');
+        await aw.waitForFunction(() => /Mã hợp lệ/.test(document.getElementById('status').textContent));
         if (oldLic) {
-          await aw.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
           await stubFile(app, oldLic); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
-          const rejected = await aw.waitForFunction(() => /khác|không hợp lệ|không dùng|mã yêu cầu/i.test(document.getElementById('status').textContent + document.getElementById('reason').textContent), null, { timeout: 15000 }).then(() => true, () => false);
-          record('TC-71: giấy phép CŨ không khôi phục được (phát lại bị từ chối)', rejected && !app.windows().some((x) => /picker|index/i.test(x.url())), '');
+          const rejected = await aw.waitForFunction(() => document.getElementById('status').className === 'bad' && /khác|không hợp lệ|hết hạn|thiết bị/i.test(document.getElementById('status').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+          const stText = await aw.locator('#status').innerText().catch(() => '');
+          record('TC-71: giấy phép CŨ không khôi phục được (phát lại bị từ chối, không tạo clock)', rejected && !fs.existsSync(clk), `status=${stText.slice(0, 160)}`);
         }
-        await activate(app, aw, 'DH', 'TC71-recover');
+        const f = path.join(OUT, `lic-TC71-recover-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
+        await stubFile(app, f); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
         const back = await pickerWin(app, 60000) || await mainWin(app, 60000);
         record('TC-71: nạp giấy phép HAK MỚI → khôi phục mốc đồng hồ, ứng dụng mở lại (đường khôi phục có ủy quyền)', !!back);
         record('TC-71: sau khôi phục có clock.hakclk mới', fs.existsSync(clk));
