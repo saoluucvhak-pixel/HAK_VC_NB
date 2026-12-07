@@ -7,7 +7,7 @@ Bạn là agent tiếp quản. Repo: `saoluucvhak-pixel/HAK_VC_NB`, nhánh `task
 - Ứng viên đã dựng gần nhất: Release (Windows) `publish=false` run `47637106224` (SHA `bd69306`, artifact `15982593118`, EXE SHA-256 `cb0737cc…ea74`), trước đó run `47610787493` (SHA `7cda7e1`, artifact `15971234250`, SHA-256 `2432bf14…7536`). **Không còn khớp HEAD**: phải dựng lại trên SHA cuối trước khi nghiệm thu.
 - Run Release `47640890588` (trên `c61e6e3`) đang queued/chạy lúc bàn giao; CI trên `aa6eba4` queued. Chờ kết quả, không coi là ứng viên cuối.
 - QA Production Upgrade **preflight** đã đạt trên `bd69306` (install 1.12.0 → upgrade 1.13.0 → repair → rollback). **Owner-mode chưa chạy thành công** (xem mục 4). Check-run preflight giờ chỉ ra `neutral` ("PREFLIGHT ONLY").
-- Ma trận `HAK_ACCEPTANCE_MATRIX.md`: 210 tiêu chí = 112 PASS, 70 PARTIAL, 21 NOT_RUN, 3 BLOCKED (`TC-66`, `LC-16`, `RC-59`), 4 N/A. Không giao lại 30 tiêu chí nghiệp vụ đã đạt.
+- Ma trận `HAK_ACCEPTANCE_MATRIX.md`: 210 tiêu chí = 116 PASS, 69 PARTIAL, 21 NOT_RUN, 0 BLOCKED, 4 N/A (TC-66/LC-16/RC-59/TC-08 đã PASS bằng run production 47727928882). Không giao lại 30 tiêu chí nghiệp vụ đã đạt.
 - v1.12.0 đã phát hành (SHA-256 `918c6cb0…08e6`); không đụng.
 
 ## 2. Chỉ đạo của chủ sở hữu (bắt buộc tuân thủ)
