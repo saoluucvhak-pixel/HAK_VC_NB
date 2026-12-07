@@ -215,6 +215,12 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       await ch.pk.locator('#new').click(); const aw = await activationWin(app); await activate(app, aw, c.unit, c.key);
     }
     w = await mainWin(app);
+    if (!w) {
+      const ia = path.join(HOME, 'userData', 'install-admin.bin');
+      const dec = await app.evaluate(({ safeStorage }, f) => { try { const fsx = process.mainModule ? process.mainModule.require('node:fs') : require('node:fs'); const b = fsx.readFileSync(f); try { return `OK ${safeStorage.decryptString(b).replace(/S-1-[\d-]+/, 'S-1-…')}`; } catch (e) { return `DECRYPT-ERR ${e.message} len=${b.length}`; } } catch (e) { return `READ-ERR ${e.message}`; } }, ia).catch((e) => `EVAL-ERR ${e.message}`);
+      const ls = (d) => { try { return fs.readdirSync(d).map((n) => `${n}:${fs.statSync(path.join(d, n)).size}`).join(','); } catch { return '(không có)'; } };
+      record(`${c.key}: chẩn đoán install-admin`, true, `decrypt=${dec}; userData=${ls(path.join(HOME, 'userData'))}; APPDATA-dgvc=${ls(path.join(process.env.APPDATA || '', 'DGVC'))}`);
+    }
     if (!w) { const aw2 = app.windows().find((x) => /activation/i.test(x.url())); const st = aw2 ? await aw2.locator('#status').innerText().catch(() => '') : ''; const rs = aw2 ? await aw2.locator('#reason').innerText().catch(() => '') : ''; record(`${c.key}: chẩn đoán khi không mở được cửa sổ làm việc`, true, `windows=${app.windows().map((x) => x.url().split(/[\\/]/).slice(-2).join('/')).join(' | ')}; status=${st}; reason=${rs}`); }
     if (!record(`${c.key} (${c.unit}): nạp giấy phép đúng công ty → mở cửa sổ làm việc`, !!w)) { await closeApp(app); throw new Error('Không mở được cửa sổ làm việc'); }
     await wizard(w, c.unit, { enroll: c.key === 'A' });
