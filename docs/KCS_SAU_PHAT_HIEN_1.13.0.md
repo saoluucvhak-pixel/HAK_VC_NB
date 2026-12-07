@@ -18,3 +18,9 @@ Ghi chú phạm vi: không đổi khóa công khai, Product ID, App ID, HAK V4, 
 - `gate.js` màn đăng nhập gọi `D.setLsScope(st.installId)` (phòng thủ).
 - `offerConfigRecovery` bỏ qua khi `ENROLL_INSTALL` (cài đặt im lặng không bị treo ở hộp thoại; thoát như trước).
 - Còn ghi nhận (không sửa, có chủ đích): `processStartMs` có thể trả `null` (AppLocker/PowerShell chậm) → giữ nhật ký, an toàn nhưng cần xử lý tay; di trú khóa localStorage cũ gán cho công ty đầu tiên sau nâng cấp (chỉ tên đăng nhập gần nhất + bộ lọc đã lưu, không phải dữ liệu nghiệp vụ).
+
+## KCS độc lập — TC-30 / TC-71 trên EXE chính thức (run 47784591473, HEAD 32a4224)
+- **TC-30:** đủ bằng chứng cho dữ liệu 3 công ty và chính sách kích hoạt lại; PASS có điều kiện. Chữ "gỡ cài đặt chính thức" đã sửa: run dùng chế độ ACCEPTANCE (bỏ xóa registry/lối tắt), và `--enroll-install` do harness tự gọi vì NSIS bỏ qua khi `/S`.
+- **TC-71:** chưa đủ để PASS. **KCS-F1 (trung bình):** mất `clock.hakclk` trên máy đã neo mốc ⇒ nạp giấy phép mới cũng bị `LICENSE_CLOCK_INVALID` (`manager._openPending` gọi `_verifyMonotonicClock` trước khi mở tệp; `store.readClock` ném lỗi); màn hình hướng dẫn "kích hoạt lại theo policy HAK" nhưng không có đường kích hoạt lại. KCS tái hiện bằng test thăm dò (đã xóa, repo không đổi). **KCS-F2:** assertion TC-71 yếu (chỉ kiểm cửa sổ kích hoạt, không kiểm mã lỗi; không có ca "không tạo trạng thái cho phép quá hạn"). **KCS-F3 (thấp):** neo mốc ở `machine-state.json` dạng JSON thường; xóa cả hai tệp ⇒ như lần đầu; chưa thử.
+- Giới hạn công bố: không chống snapshot toàn đĩa VM/OS; không có nguồn thời gian bên ngoài (`Date.now()`, lệch cho phép 120 giây).
+- Lỗi không được sửa trong phiên này: mã sản phẩm đóng băng ở `92852eb`; sửa KCS-F1 đổi mã sản phẩm và SHA-256 EXE, cần quyết định của chủ sở hữu.

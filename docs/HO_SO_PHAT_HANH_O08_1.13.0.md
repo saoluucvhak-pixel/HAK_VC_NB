@@ -25,11 +25,12 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 - Giấy phép HAK thật cho 3 công ty (DH, HAKQN, HAK) và 1 lần kích hoạt lại sau cài lại; HAKA4/`.haksetup` chuyển qua kênh niêm phong HAKSEAL1, không đăng dạng văn bản thường.
 - Kích hoạt → khởi tạo dữ liệu riêng từng công ty → đăng nhập → nghiệp vụ trên giao diện (import phiếu cân/giao nhận dầu, tính giá, bảng xác nhận khối lượng, xuất PDF, xác nhận + khóa kỳ) cho cả 3 công ty.
 - Chuyển công ty B→C→A: mở đúng dữ liệu/installId, `localStorage` và bản nháp không rò rỉ giữa công ty, đăng xuất/đăng nhập lại và đóng/mở lại giữ nguyên dữ liệu, databaseId, tài khoản.
-- TC-71 và TC-30: xem `HAK_ACCEPTANCE_MATRIX.md`.
+- TC-71 và TC-30: xem `HAK_ACCEPTANCE_MATRIX.md`. KCS độc lập lưu ý: bước "gỡ cài đặt" ở run này là chế độ ACCEPTANCE (không phải đường gỡ thông thường); các assertion TC-71 chỉ kiểm "có cửa sổ kích hoạt", không kiểm mã lỗi.
 - Lịch sử trung thực: hai lần chạy trước (47778136575, 47780716163) dừng do lỗi harness thử nghiệm (chọn thẻ công ty; chờ bước 1 trình hướng dẫn), không phát hiện lỗi sản phẩm; mỗi lần phải cấp lại giấy phép do giấy phép gắn máy runner.
 
 ## 3. Giới hạn công bố
-- TC-30, TC-71: đã chạy trên `DGVC.exe` chính thức (xem mục 2b); đề xuất PASS, chờ KCS độc lập xác nhận. Giới hạn: máy QA cách ly, không phải bản sao hồ sơ production của chủ sở hữu; TC-71 không chống snapshot toàn đĩa và chưa kiểm mốc thời gian tin cậy bên ngoài.
+- TC-30: PASS có điều kiện (KCS độc lập đã rà) — gỡ/cài chạy ở chế độ ACCEPTANCE (không xóa registry/lối tắt), kích hoạt lại chỉ kiểm cho DH, máy QA cách ly.
+- TC-71: **PARTIAL** — fail-closed khi xóa/hỏng `clock.hakclk` đã chứng minh, nhưng KCS-F1: không có đường kích hoạt lại sau khi mất `clock.hakclk` (nạp giấy phép mới vẫn `LICENSE_CLOCK_INVALID`). Không chống snapshot toàn đĩa VM/OS; không có nguồn thời gian bên ngoài; chưa thử xóa `machine-state.json`.
 - Giới hạn môi trường kiểm thử: runner Windows đặt mật khẩu bằng `net user` để tự động hóa hộp thoại xác thực bản cài; bước này làm dữ liệu DPAPI không đọc lại được nếu không gọi `LogonUser` một lần trước khi chạy (lỗi môi trường kiểm thử, không phải lỗi sản phẩm — bản dựng không đổi).
 - 21 mục License Center NOT_RUN: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md`.
 - Chưa ký số (signed=false); HAKR1/HAKRA1 production OFF.
