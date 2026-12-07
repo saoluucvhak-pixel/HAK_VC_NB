@@ -78,6 +78,11 @@ test('compareFingerprints: dữ liệu đổi/rỗng bị phát hiện, AUDIT_LO
   assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'b' }, AUDIT_LOG: { rows: 5, sha256: 'x' } } })[0], /USERS/);
   assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'a' } } })[0], /AUDIT_LOG/);
   assert.match(compareFingerprints(pre, { perTable: { USERS: { rows: 1, sha256: 'a' }, AUDIT_LOG: { rows: 2, sha256: 'z' } } })[0], /AUDIT_LOG/);
+  const pre2 = { perTable: { DON_VI: { rows: 5, sha256: 'a' }, AUDIT_LOG: { rows: 5, sha256: 'x' } } };
+  const opt = { licenseSynced: ['DON_VI'] };
+  assert.deepEqual(compareFingerprints(pre2, { perTable: { DON_VI: { rows: 5, sha256: 'b' }, AUDIT_LOG: { rows: 6, sha256: 'y' } } }, opt), []);
+  assert.match(compareFingerprints(pre2, { perTable: { DON_VI: { rows: 5, sha256: 'b' }, AUDIT_LOG: { rows: 5, sha256: 'x' } } }, opt)[0], /AUDIT_LOG không ghi nhận/);
+  assert.match(compareFingerprints(pre2, { perTable: { DON_VI: { rows: 4, sha256: 'b' }, AUDIT_LOG: { rows: 6, sha256: 'y' } } }, opt)[0], /đổi số dòng/);
   assert.equal(compareFingerprints(undefined, undefined).length, 1);
   assert.equal(compareFingerprints({ perTable: {} }, { perTable: {} }).length, 1);
 });

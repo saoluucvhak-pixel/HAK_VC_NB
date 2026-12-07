@@ -130,7 +130,7 @@ function verifyData(home, snap) {
   try {
     assert.equal(ctx.store.databaseId, snap.databaseId, 'databaseId phải giữ nguyên');
     assert.equal(ctx.store.all('USERS').length, snap.users, 'Số USERS phải giữ nguyên');
-    const errs = compareFingerprints(snap.fingerprint, ctx.store.fingerprint());
+    const errs = compareFingerprints(snap.fingerprint, ctx.store.fingerprint(), { licenseSynced: ['DON_VI'] });
     assert.deepEqual(errs, [], `Dữ liệu thay đổi: ${errs.join('; ')}`);
     return ctx.readMachineState();
   } finally { ctx.close(); }
