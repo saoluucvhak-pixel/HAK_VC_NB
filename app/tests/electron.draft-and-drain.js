@@ -79,7 +79,7 @@ const pickerWindow = async (app, ms = 25000) => {
     const pk = await pickerWindow(app);
     assert.ok(pk, 'phải mở màn chọn công ty');
     await pk.locator('.company').first().waitFor();
-    await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click();
+    await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
 
     const w = await mainWindow(app);
     assert.ok(w, 'phải mở cửa sổ chính DH');
@@ -142,7 +142,7 @@ const pickerWindow = async (app, ms = 25000) => {
     const pk = await pickerWindow(app);
     assert.ok(pk, 'phải mở màn chọn công ty bước 2');
     await pk.locator('.company').first().waitFor();
-    await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click();
+    await pk.locator('.company', { hasText: '4000858740' }).getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
     const w = await mainWindow(app);
     assert.ok(w, 'phải mở cửa sổ chính DH bước 2');
     w.setDefaultTimeout(20000);
