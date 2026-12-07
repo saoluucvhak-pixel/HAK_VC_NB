@@ -184,7 +184,7 @@ async function pickCompany(pk, unit) {
 }
 
 const helperLogFile = () => path.join(OUT, 'credui-helper.log');
-function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8'); record('Nhật ký trợ lý hộp thoại Windows', true, t.length > 1400 ? `…${t.slice(-1400)}` : t); } catch { /* không có */ } }
+function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8').split(/\r?\n/).filter((l) => /found window|password|clicked|error|failed|selected|ENTER/.test(l)).map((l) => l.replace(/^\S+\s/, '')).join(' ¦ '); record('Nhật ký trợ lý hộp thoại Windows', true, t.slice(-1400)); } catch { /* không có */ } }
 (async () => {
   fs.rmSync(HOME, { recursive: true, force: true }); fs.mkdirSync(path.join(HOME, 'LocalAppData'), { recursive: true });
   // 0. Bộ cài
@@ -215,6 +215,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       await ch.pk.locator('#new').click(); const aw = await activationWin(app); await activate(app, aw, c.unit, c.key);
     }
     w = await mainWin(app);
+    if (!w) { const aw2 = app.windows().find((x) => /activation/i.test(x.url())); const st = aw2 ? await aw2.locator('#status').innerText().catch(() => '') : ''; const rs = aw2 ? await aw2.locator('#reason').innerText().catch(() => '') : ''; record(`${c.key}: chẩn đoán khi không mở được cửa sổ làm việc`, true, `windows=${app.windows().map((x) => x.url().split(/[\\/]/).slice(-2).join('/')).join(' | ')}; status=${st}; reason=${rs}`); }
     if (!record(`${c.key} (${c.unit}): nạp giấy phép đúng công ty → mở cửa sổ làm việc`, !!w)) { await closeApp(app); throw new Error('Không mở được cửa sổ làm việc'); }
     await wizard(w, c.unit, { enroll: c.key === 'A' });
     record(`${c.key}: khởi tạo công ty ${c.unit} (thư mục dữ liệu riêng) + tài khoản quản trị → Tổng quan`, true);
