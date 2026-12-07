@@ -24,3 +24,9 @@ Ghi chú phạm vi: không đổi khóa công khai, Product ID, App ID, HAK V4, 
 - **TC-71:** chưa đủ để PASS. **KCS-F1 (trung bình):** mất `clock.hakclk` trên máy đã neo mốc ⇒ nạp giấy phép mới cũng bị `LICENSE_CLOCK_INVALID` (`manager._openPending` gọi `_verifyMonotonicClock` trước khi mở tệp; `store.readClock` ném lỗi); màn hình hướng dẫn "kích hoạt lại theo policy HAK" nhưng không có đường kích hoạt lại. KCS tái hiện bằng test thăm dò (đã xóa, repo không đổi). **KCS-F2:** assertion TC-71 yếu (chỉ kiểm cửa sổ kích hoạt, không kiểm mã lỗi; không có ca "không tạo trạng thái cho phép quá hạn"). **KCS-F3 (thấp):** neo mốc ở `machine-state.json` dạng JSON thường; xóa cả hai tệp ⇒ như lần đầu; chưa thử.
 - Giới hạn công bố: không chống snapshot toàn đĩa VM/OS; không có nguồn thời gian bên ngoài (`Date.now()`, lệch cho phép 120 giây).
 - Lỗi không được sửa trong phiên này: mã sản phẩm đóng băng ở `92852eb`; sửa KCS-F1 đổi mã sản phẩm và SHA-256 EXE, cần quyết định của chủ sở hữu.
+
+## KCS độc lập — đóng KCS-F1 (HEAD c49857c, mã sản phẩm 23c4c0f)
+- Người thực hiện: tác tử KCS độc lập (dgvc-reviewer, chỉ đọc + chạy test). Phương pháp: chép `licensing.clock-recovery.test.js` vào worktree 92852eb (RED: 9/15 đỏ, 6 ca fail-closed vẫn xanh) rồi chạy trên 23c4c0f (GREEN: 15/15; `licensing*.test.js` 63/63).
+- Kết luận: **KCS-F1 ĐÓNG** (khôi phục chỉ bằng giấy phép HAK mới đã xác minh; không lùi mốc; rollback/future-clock không khôi phục được; giấy phép cũ phát lại bị từ chối; `check()`/preview/verify không ghi; ngắt giữa chừng không để máy ở trạng thái mở khi thiếu mốc).
+- Phát hiện nhỏ (không chặn): nhật ký kiểm toán nuốt lỗi ghi; EACCES khi cách ly machine-state.json cho lỗi thô (vẫn fail-closed); log chứa MST/hạn.
+- KHÔNG đủ bằng chứng: Windows thật (antivirus khóa tệp, DPAPI ACL), Electron thật cho nhánh `clockAnchor.reset`, phía HAK kiểm ngày cấp. Cần chạy owner-mode trên EXE mới để đóng.
