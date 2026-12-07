@@ -99,4 +99,6 @@ jobs:
           path: |
             ${{ runner.temp }}/final-regression-out/results.json
             ${{ runner.temp }}/final-regression-out/regression.log
+            ${{ runner.temp }}/final-regression-out/ui.log
+            ${{ runner.temp }}/final-regression-out/ui/ui-results.json
           if-no-files-found: ignore

@@ -79,6 +79,14 @@ function walk(dir, base = dir, out = new Map()) {
   const lines = text.split(/\r?\n/); const errs = [];
   lines.forEach((l, i) => { if (/^\s*not ok \d+ - /.test(l) && errs.length < 3) errs.push(`${l.trim().slice(0, 90)} => ${lines.slice(i + 1, i + 24).filter((x) => /error|expected|actual|code:|ENOTEMPTY|EBUSY|EPERM|ENOENT|at /i.test(x)).map((x) => x.trim()).join(' | ').slice(0, 900)}`); });
   record(`Hồi quy trên mã đã đóng gói: ${files.length} tệp, ${num('tests')} test, ${num('pass')} đạt, ${num('fail')} lỗi, ${num('skipped')} bỏ qua`, run.status === 0 && num('fail') === 0 && num('tests') > 0, (errs.length ? errs : failed).slice(0, 6).join(' ¦ ') || `exit=${run.status}`);
+  // 4) Giao diện trên Windows cách ly: mã đóng gói + chính DGVC.exe đã cài (không giấy phép production)
+  if (CAND) {
+    const ui = cp.spawnSync(process.execPath, [path.join(shipped, 'tests', 'e2e', 'final-ui.cjs'), '--shipped', shipped, '--exe', path.join(OUT, 'installed', 'DGVC.exe'), '--out', path.join(OUT, 'ui')], { cwd: shipped, encoding: 'utf8', timeout: 12 * 60000, maxBuffer: 64 * 1024 * 1024 });
+    fs.writeFileSync(path.join(OUT, 'ui.log'), `${ui.stdout || ''}\n${ui.stderr || ''}`);
+    let ur = null; try { ur = JSON.parse(fs.readFileSync(path.join(OUT, 'ui', 'ui-results.json'), 'utf8')); } catch { /* không có */ }
+    if (!ur) record('Kiểm tra giao diện Windows cách ly', false, `không có kết quả; exit=${ui.status}; ${(ui.stderr || '').slice(-400)}`);
+    else for (const r of ur.results) record(`UI ${r.name}`, r.pass, r.detail);
+  }
   finish();
 })().catch((e) => { record('LỖI HARNESS', false, e && e.stack || e); finish(); });
 
