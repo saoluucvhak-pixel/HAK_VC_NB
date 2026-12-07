@@ -431,9 +431,11 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     // (5) ĐỒNG HỒ HỆ THỐNG THẬT (QA cách ly): lùi trong/ngoài dung sai 120 s; snapshot cục bộ; giới hạn công bố
     if (PACKAGED && process.platform === 'win32') {
       const openState = async () => {
-        const app = await launch(); const aw = await activationWin(app, 15000);
+        const app = await launch();
+        await winWhere(app, (w) => /activation|company-picker/i.test(w.url()) || isMain(w), 45000);   // chờ BẤT KỲ cửa sổ đầu tiên (runner chậm không được tính là lỗi)
+        const aw = await activationWin(app, 1500);
         let reason = ''; let code = ''; if (aw) { reason = await aw.locator('#reason').innerText().catch(() => ''); code = (await aw.locator('#reason').getAttribute('data-code').catch(() => '')) || ''; }
-        const mw = aw ? null : (await pickerWin(app, 5000)) || (await mainWin(app, 5000));
+        const mw = aw ? null : (await pickerWin(app, 10000)) || (await mainWin(app, 10000));
         const biz = mw ? await mw.evaluate(async () => { try { await window.DGVC.api('setup.status', {}); return 'api-ok'; } catch (e) { return `api-err:${e && e.code}`; } }).catch(() => 'no-api') : 'khong-co-cua-so-nghiep-vu';
         await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, code, biz };
       };
@@ -456,7 +458,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       await sleep(65000); await openState();                // mốc nhúng/clock tiến thêm >= 60 s
       fs.writeFileSync(clk, snap.clock); fs.writeFileSync(lp, snap.lic); if (snap.ms) fs.writeFileSync(msj, snap.ms); else fs.rmSync(msj, { force: true });
       st = await openState();
-      record('TC-71 [snapshot cục bộ]: chép lại đồng thời bản cũ clock.hakclk + license.haklic + machine-state.json → KHÔNG phát hiện được (GIỚI HẠN CÔNG BỐ: không nguồn thời gian ngoài); lợi thế tối đa = thời gian đã trôi, không vượt hạn giấy phép', st.opened && !st.blocked, `đã trôi ${Math.round((Date.now() - snap.at) / 1000)} s kể từ snapshot; opened=${st.opened}`);
+      record('TC-71 [snapshot cục bộ]: chép lại đồng thời bản cũ clock.hakclk + license.haklic + machine-state.json → KHÔNG phát hiện được (GIỚI HẠN CÔNG BỐ: không nguồn thời gian ngoài); lợi thế tối đa = thời gian đã trôi, không vượt hạn giấy phép', st.opened && !st.blocked, `đã trôi ${Math.round((Date.now() - snap.at) / 1000)} s kể từ snapshot; opened=${st.opened}; blocked=${st.blocked}; code=${st.code}; reason=${(st.reason || '').slice(0, 160)}`);
     }
     const after = snapshot(mst.A);
     record('TC-71: dữ liệu nghiệp vụ nguyên vẹn sau các thử nghiệm clock', !!after && !after.error && after.databaseId === data.A.databaseId && compareFingerprints(data.A.fingerprint, after.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
@@ -483,8 +485,10 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     const post = COMPANY.map((c) => snapshot(mst[c.key]));
     const intact = post.every((s, i) => s && !s.error && s.databaseId === before.data[i].databaseId && JSON.stringify(s.users) === JSON.stringify(before.data[i].users) && compareFingerprints(before.data[i].fingerprint, s.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
     record('TC-30: sau cài lại dữ liệu, databaseId, tài khoản của 3 công ty nguyên vẹn (đối chiếu dấu vân tay)', intact);
-    const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
-    record('TC-30: mở lại sau cài lại → vào được công ty, không mất dữ liệu', !!ok);
+    const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000);
+    const diag30 = ok ? '' : `cửa sổ=${app.windows().map((x) => x.url().split(/[\\/]/).slice(-2).join('/')).join(',') || '(không có)'}; code=${await (async () => { const a = await activationWin(app, 1000); return a ? ((await a.locator('#reason').getAttribute('data-code').catch(() => '')) || '') + ' ' + (await a.locator('#reason').innerText().catch(() => '')).slice(0, 160) : ''; })()}`;
+    await closeApp(app);
+    record('TC-30: mở lại sau cài lại → vào được công ty, không mất dữ liệu', !!ok, diag30);
 
     // TC-30 CHẾ ĐỘ THƯỜNG (không /ACCEPTANCE): có registry + lối tắt; gỡ thường xóa registry/lối tắt; dữ liệu + hồ sơ giấy phép theo policy; HAK4 khi cài lại; 3 công ty nguyên vẹn
     {
