@@ -11,6 +11,7 @@ const { LicenseError, MAX_FILE_BYTES } = require('./protocol');
 const FILE_NAME = 'license.haklic';
 const CLOCK_FILE = 'clock.hakclk';
 const CLOCK_AUDIT = 'clock-recovery.log';
+const FLOOR_STEP_SEC = 3600;
 
 /** Lỗi mốc đồng hồ; `recoverable` = chỉ cho phép khôi phục qua giấy phép HAK MỚI đã xác minh (không bao giờ tự mở). */
 function clockError(message, recoverable) {
@@ -48,6 +49,8 @@ class LicenseStore {
       if (rec && rec.version === 1 && Number.isSafeInteger(rec.maxSec) && rec.maxSec > 0) best = rec.maxSec;
     } catch { /* thiếu/hỏng: không có bằng chứng từ nguồn này */ }
     try { const a = this._anchoredClock(); if (a !== null && (best === null || a > best)) best = a; } catch { /* neo hỏng */ }
+    const f = this._licenseFloor();
+    if (f !== null && (best === null || f > best)) best = f;
     return best;
   }
 
@@ -78,11 +81,39 @@ class LicenseStore {
     return maxSec;
   }
 
-  save(session, authorization) {
-    const record = Buffer.from(JSON.stringify({ session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(authorization).toString('base64') }), 'utf8');
+  /**
+   * Mốc tối thiểu NHÚNG trong bản ghi giấy phép (nguồn bằng chứng thứ 3, ngoài clock.hakclk và neo machine-state.json):
+   * xóa cả hai tệp trạng thái KHÔNG đặt lại được thời hạn, vì mốc còn nằm trong license.haklic (được bảo vệ bởi DPAPI).
+   * Chỉ trả số nguyên dương hợp lệ; thiếu/hỏng ⇒ null (bản cài từ 1.12.0 chưa có trường này).
+   */
+  _licenseFloor() {
+    try {
+      const rec = JSON.parse(this.protector.unprotect(fs.readFileSync(this.file)).toString('utf8'));
+      return Number.isSafeInteger(rec.clockFloor) && rec.clockFloor > 0 ? rec.clockFloor : null;
+    } catch { return null; }
+  }
+
+  _writeLicenseRecord(rec) {
     fs.mkdirSync(this.dir, { recursive: true });
     const tmp = path.join(this.dir, `.${crypto.randomBytes(6).toString('hex')}.tmp`);
-    try { fs.writeFileSync(tmp, this.protector.protect(record)); fs.renameSync(tmp, this.file); } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* đã đổi tên */ } }
+    try { fs.writeFileSync(tmp, this.protector.protect(Buffer.from(JSON.stringify(rec), 'utf8'))); fs.renameSync(tmp, this.file); } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* đã đổi tên */ } }
+  }
+
+  /** Nâng mốc nhúng (chỉ tăng; ghi lại khi chênh >= FLOOR_STEP_SEC để tránh ghi đĩa mỗi lần kiểm). Không có giấy phép đọc được ⇒ bỏ qua. */
+  _bumpLicenseFloor(maxSec) {
+    let rec;
+    try { rec = JSON.parse(this.protector.unprotect(fs.readFileSync(this.file)).toString('utf8')); } catch { return; }
+    if (!rec || !rec.session || typeof rec.authorization !== 'string') return;
+    const cur = Number.isSafeInteger(rec.clockFloor) ? rec.clockFloor : 0;
+    if (maxSec < cur + FLOOR_STEP_SEC) return;
+    this._writeLicenseRecord({ ...rec, clockFloor: maxSec });
+  }
+
+  save(session, authorization) {
+    const floor = this._licenseFloor();   // giấy phép mới KHÔNG được hạ mốc nhúng
+    const rec = { session: { wire: session.wire, secret: session.secret }, authorization: Buffer.from(authorization).toString('base64') };
+    if (floor !== null) rec.clockFloor = floor;
+    this._writeLicenseRecord(rec);
   }
 
   /** Đọc mốc đồng hồ đơn điệu (giây); trả null nếu chưa ghi, ném LicenseError nếu tệp hỏng hoặc bị xóa sau khi đã neo mốc. */
@@ -91,7 +122,7 @@ class LicenseStore {
     let raw;
     try { raw = fs.readFileSync(this.clockFile); } catch (e) {
       if (e.code === 'ENOENT') {
-        if (anchored !== null) {
+        if (anchored !== null || this._licenseFloor() !== null) {
           throw clockError('Mốc thời gian giấy phép đã bị xóa hoặc thiếu bất thường trên máy đã kích hoạt. Cần kích hoạt lại bằng giấy phép HAK mới (gửi mã yêu cầu cho HAK, nạp phản hồi); dữ liệu không bị ảnh hưởng.', true);
         }
         return null;
@@ -102,7 +133,8 @@ class LicenseStore {
       if (!raw.length || raw.length > 4096) throw new Error('size');
       const rec = JSON.parse(this.protector.unprotect(raw).toString('utf8'));
       if (!rec || rec.version !== 1 || !Number.isSafeInteger(rec.maxSec) || rec.maxSec <= 0) throw new Error('shape');
-      return anchored !== null ? Math.max(rec.maxSec, anchored) : rec.maxSec;
+      const floor = this._licenseFloor();
+      return Math.max(rec.maxSec, anchored || 0, floor || 0);
     } catch { throw clockError('Mốc thời gian giấy phép bị hỏng hoặc bị sửa trái phép. Cần kích hoạt lại bằng giấy phép HAK mới; dữ liệu không bị ảnh hưởng.', true); }
   }
 
@@ -123,6 +155,7 @@ class LicenseStore {
     if (this.clockAnchor && typeof this.clockAnchor.set === 'function' && (anchored === null || maxSec > anchored)) {
       this.clockAnchor.set(maxSec);
     }
+    this._bumpLicenseFloor(maxSec);
     return maxSec;
   }
 

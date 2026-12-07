@@ -345,36 +345,48 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     fs.rmSync(clk, { force: true }); fs.writeFileSync(clk, old);
     { const app = await launch(); const ok = await pickerWin(app, 20000) || await mainWin(app, 20000); await closeApp(app);
       record('TC-71: khôi phục clock.hakclk hợp lệ từ bản sao → ứng dụng mở lại bình thường', !!ok); }
-    // (4) KHÔI PHỤC CÓ ỦY QUYỀN (KCS-F1): xóa clock → dán giấy phép HAK MỚI → vào lại được, dữ liệu nguyên vẹn
-    const oldLic = fs.readdirSync(OUT).filter((f) => /^lic-.*\.haksetup$/.test(f)).map((f) => path.join(OUT, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
-    fs.rmSync(clk, { force: true });
-    {
+    // (4) KHÔI PHỤC CÓ ỦY QUYỀN (KCS-F1) cho từng kiểu mất/hỏng trạng thái: giấy phép CŨ bị từ chối, giấy phép MỚI khôi phục
+    const ms = path.join(HOME, 'userData', 'machine-state.json');
+    const oldLic = () => fs.readdirSync(OUT).filter((f) => /^lic-.*\.haksetup$/.test(f)).map((f) => path.join(OUT, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
+    const recoverVia = async (tag, msgRe) => {
       const app = await launch(); const aw = await activationWin(app, 20000);
-      record('TC-71: mất clock → cửa sổ kích hoạt hiện (chờ giấy phép mới)', !!aw);
+      const reason = aw ? await aw.locator('#reason').innerText().catch(() => '') : '';
+      record(`TC-71 [${tag}]: khởi động → KHÔNG tự cho phép, cửa sổ kích hoạt hiện đúng lý do`, !!aw && msgRe.test(reason), `reason=${reason.slice(0, 180)}`);
       if (aw) {
-        // phiên mới: xác minh mã phản hồi HAKA4 → thử nạp giấy phép CŨ (phải bị từ chối) → nạp giấy phép MỚI
         await aw.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
         const req = await aw.locator('#request').inputValue();
-        const lic = await provide(req, 'TC71-recover', 'DH');
+        const lic = await provide(req, `TC71-${tag}`, 'DH');
         await aw.fill('#response', lic.replyCode); await aw.click('#check');
         await aw.waitForFunction(() => /Mã hợp lệ/.test(document.getElementById('status').textContent));
-        if (oldLic) {
-          await stubFile(app, oldLic); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
+        const ol = oldLic();
+        if (ol) {
+          await stubFile(app, ol); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
           const rejected = await aw.waitForFunction(() => document.getElementById('status').className === 'bad' && /khác|không hợp lệ|hết hạn|thiết bị/i.test(document.getElementById('status').textContent), null, { timeout: 15000 }).then(() => true, () => false);
-          const stText = await aw.locator('#status').innerText().catch(() => '');
-          record('TC-71: giấy phép CŨ không khôi phục được (phát lại bị từ chối, không tạo clock)', rejected && !fs.existsSync(clk), `status=${stText.slice(0, 160)}`);
+          const st = await aw.locator('#status').innerText().catch(() => '');
+          record(`TC-71 [${tag}]: giấy phép CŨ bị từ chối, không khôi phục, không tạo clock`, rejected && !fs.existsSync(clk), `status=${st.slice(0, 160)}`);
         }
-        const f = path.join(OUT, `lic-TC71-recover-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
+        const f = path.join(OUT, `lic-TC71-${tag}-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
         await stubFile(app, f); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
         const back = await pickerWin(app, 60000) || await mainWin(app, 60000);
-        record('TC-71: nạp giấy phép HAK MỚI → khôi phục mốc đồng hồ, ứng dụng mở lại (đường khôi phục có ủy quyền)', !!back);
-        record('TC-71: sau khôi phục có clock.hakclk mới', fs.existsSync(clk));
-        record('TC-71: nhật ký khôi phục clock-recovery.log được ghi', fs.existsSync(path.join(dir, 'clock-recovery.log')));
+        record(`TC-71 [${tag}]: giấy phép HAK MỚI → khôi phục, ứng dụng mở lại`, !!back);
+        record(`TC-71 [${tag}]: có clock.hakclk mới + nhật ký clock-recovery.log`, fs.existsSync(clk) && fs.existsSync(path.join(dir, 'clock-recovery.log')));
       }
       await closeApp(app);
-    }
+      const app2 = await launch(); const ok = await pickerWin(app2, 30000) || await mainWin(app2, 30000); await closeApp(app2);
+      record(`TC-71 [${tag}]: khởi động lại sau khôi phục → mở bình thường, không đòi kích hoạt`, !!ok);
+    };
+    fs.rmSync(clk, { force: true });
+    await recoverVia('xoa-clock', CLOCK_MSG);
+    // machine-state.json hỏng (neo mốc): fail-closed + khôi phục bằng giấy phép mới
+    fs.writeFileSync(ms, crypto.randomBytes(64));
+    await recoverVia('hong-machine-state', /trạng thái bảo mật|neo mốc|Mốc thời gian/);
+    // chỉ xóa machine-state.json (clock.hakclk còn): không mất bằng chứng → mở bình thường
+    fs.rmSync(ms, { force: true });
     { const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
-      record('TC-71: khởi động lại sau khôi phục → mở bình thường (không cần kích hoạt lại)', !!ok); }
+      record('TC-71: chỉ xóa machine-state.json (clock.hakclk còn) → vẫn mở được, mốc không bị đặt lại', !!ok); }
+    // XÓA CẢ HAI tệp trạng thái: KHÔNG được coi là lần đầu — mốc nhúng trong license.haklic buộc khôi phục bằng giấy phép mới
+    fs.rmSync(clk, { force: true }); fs.rmSync(ms, { force: true });
+    await recoverVia('xoa-ca-hai', CLOCK_MSG);
     const after = snapshot(mst.A);
     record('TC-71: dữ liệu nghiệp vụ nguyên vẹn sau các thử nghiệm clock', !!after && !after.error && after.databaseId === data.A.databaseId && compareFingerprints(data.A.fingerprint, after.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
   }
