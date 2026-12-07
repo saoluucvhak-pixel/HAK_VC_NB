@@ -332,15 +332,43 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       let reason = ''; if (aw) reason = await aw.locator('#reason').innerText().catch(() => ''); const req = aw ? await aw.locator('#request').inputValue().catch(() => '') : '';
       await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, hasNewRequest: /^HAK4\./.test(req), label };
     };
+    const CLOCK_MSG = /Mốc thời gian giấy phép/;
+    // (1) xóa clock → fail-closed, đúng thông báo, đúng mã khôi phục (cần giấy phép MỚI)
     fs.rmSync(clk, { force: true });
     let r = await tryOpen('xóa clock');
-    record('TC-71: xóa clock.hakclk → khởi động lại KHÔNG tự cho phép (fail-closed, đòi kích hoạt/khôi phục theo policy)', r.blocked && !r.opened, `reason=${r.reason.slice(0, 200)}; HAK4 mới=${r.hasNewRequest}`);
+    record('TC-71: xóa clock.hakclk → khởi động lại KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới để khôi phục có ủy quyền', r.blocked && !r.opened && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `reason=${r.reason.slice(0, 200)}; HAK4 mới=${r.hasNewRequest}`);
+    // (2) hỏng clock → như trên
     fs.writeFileSync(clk, crypto.randomBytes(keep.length));
     r = await tryOpen('hỏng clock');
-    record('TC-71: clock.hakclk hỏng → khởi động lại KHÔNG tự cho phép', r.blocked && !r.opened, `reason=${r.reason.slice(0, 200)}`);
+    record('TC-71: clock.hakclk hỏng → KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới', r.blocked && !r.opened && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `reason=${r.reason.slice(0, 200)}`);
+    // (3) khôi phục bản sao hợp lệ (đường kỹ thuật, không phải đường người dùng)
     fs.rmSync(clk, { force: true }); fs.writeFileSync(clk, old);
-    const app = await launch(); const ok = await pickerWin(app, 20000) || await mainWin(app, 20000); await closeApp(app);
-    record('TC-71: khôi phục clock.hakclk hợp lệ từ bản sao → ứng dụng mở lại bình thường', !!ok);
+    { const app = await launch(); const ok = await pickerWin(app, 20000) || await mainWin(app, 20000); await closeApp(app);
+      record('TC-71: khôi phục clock.hakclk hợp lệ từ bản sao → ứng dụng mở lại bình thường', !!ok); }
+    // (4) KHÔI PHỤC CÓ ỦY QUYỀN (KCS-F1): xóa clock → dán giấy phép HAK MỚI → vào lại được, dữ liệu nguyên vẹn
+    const oldLic = fs.readdirSync(OUT).filter((f) => /^lic-.*\.haksetup$/.test(f)).map((f) => path.join(OUT, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
+    fs.rmSync(clk, { force: true });
+    {
+      const app = await launch(); const aw = await activationWin(app, 20000);
+      record('TC-71: mất clock → cửa sổ kích hoạt hiện (chờ giấy phép mới)', !!aw);
+      if (aw) {
+        // giấy phép CŨ không được dùng lại (gắn phiên cũ)
+        if (oldLic) {
+          await aw.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
+          await stubFile(app, oldLic); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
+          const rejected = await aw.waitForFunction(() => /khác|không hợp lệ|không dùng|mã yêu cầu/i.test(document.getElementById('status').textContent + document.getElementById('reason').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+          record('TC-71: giấy phép CŨ không khôi phục được (phát lại bị từ chối)', rejected && !app.windows().some((x) => /picker|index/i.test(x.url())), '');
+        }
+        await activate(app, aw, 'DH', 'TC71-recover');
+        const back = await pickerWin(app, 60000) || await mainWin(app, 60000);
+        record('TC-71: nạp giấy phép HAK MỚI → khôi phục mốc đồng hồ, ứng dụng mở lại (đường khôi phục có ủy quyền)', !!back);
+        record('TC-71: sau khôi phục có clock.hakclk mới', fs.existsSync(clk));
+        record('TC-71: nhật ký khôi phục clock-recovery.log được ghi', fs.existsSync(path.join(dir, 'clock-recovery.log')));
+      }
+      await closeApp(app);
+    }
+    { const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
+      record('TC-71: khởi động lại sau khôi phục → mở bình thường (không cần kích hoạt lại)', !!ok); }
     const after = snapshot(mst.A);
     record('TC-71: dữ liệu nghiệp vụ nguyên vẹn sau các thử nghiệm clock', !!after && !after.error && after.databaseId === data.A.databaseId && compareFingerprints(data.A.fingerprint, after.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
   }
