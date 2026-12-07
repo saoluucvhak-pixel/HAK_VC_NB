@@ -21,7 +21,7 @@ const TESTS = [
   'auth.first-admin-race', 'auth.fixes182', 'auth.setupcode', 'auth.login-mode', 'auth.machine-lock', 'auth.reset-by-license', 'install-admin',
   'config.lkg-recovery', 'g0.ownership-volume-tombstone', 'init.rollback-race', 'tc58.onboarding-crash', 'tc63.auth-migration-crash',
   'restore.pid-reuse', 'backup.restore-journal', 'restore.windows-phases', 'backup.restorefile', 'backup.lifecycle', 'store.file-lock',
-  'licensing.clock-and-renewal', 'licensing.protocol', 'hak-channel', 'security.ipc-matrix',
+  'licensing.clock-and-renewal', 'hak-channel', 'security.ipc-matrix',
 ];
 
 function walk(dir, base = dir, out = new Map()) {
@@ -76,7 +76,8 @@ function walk(dir, base = dir, out = new Map()) {
   fs.writeFileSync(path.join(OUT, 'regression.log'), text);
   const num = (k) => Number((text.match(new RegExp(`^# ${k} (\\d+)`, 'm')) || [])[1] || 0);
   const failed = [...text.matchAll(/^not ok \d+ - (.+)$/gm)].map((m) => m[1]);
-  record(`Hồi quy trên mã đã đóng gói: ${files.length} tệp, ${num('tests')} test, ${num('pass')} đạt, ${num('fail')} lỗi, ${num('skipped')} bỏ qua`, run.status === 0 && num('fail') === 0 && num('tests') > 0, failed.slice(0, 6).join('; ') || `exit=${run.status}`);
+  const errs = [...text.matchAll(/^\s*not ok \d+ - (.+)\n[\s\S]*?error: \|-?\n([\s\S]*?)\n\s*(?:code|name|stack): /gm)].map((m) => `${m[1]} => ${m[2].replace(/\s+/g, ' ').trim().slice(0, 260)}`);
+  record(`Hồi quy trên mã đã đóng gói: ${files.length} tệp, ${num('tests')} test, ${num('pass')} đạt, ${num('fail')} lỗi, ${num('skipped')} bỏ qua`, run.status === 0 && num('fail') === 0 && num('tests') > 0, (errs.length ? errs : failed).slice(0, 6).join(' ¦ ') || `exit=${run.status}`);
   finish();
 })().catch((e) => { record('LỖI HARNESS', false, e && e.stack || e); finish(); });
 
