@@ -1,0 +1,101 @@
+name: QA Final Regression (shipped code)
+
+# Hồi quy trên MÃ ĐÃ ĐÓNG GÓI của EXE cuối (không cần giấy phép, không HAK4): cài EXE cô lập trên Windows, trích app.asar,
+# chứng minh mã trong EXE trùng từng tệp với mã nguồn đã kiểm thử, rồi chạy bộ kiểm thử các đường bị thay đổi ngay trên mã đã trích.
+on:
+  push:
+    branches: ['task/86-v113-checkpoint']
+    paths:
+      - '.github/workflows/qa-final-regression.yml'
+      - '.github/qa/final-regression.json'
+      - 'app/tests/e2e/final-regression.cjs'
+
+permissions:
+  actions: read
+  checks: write
+  contents: read
+
+concurrency:
+  group: qa-final-regression-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Cài phụ thuộc Node
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Xác minh metadata artifact ứng viên (SHA ghim trong .github/qa/final-regression.json)
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $cfg = Get-Content -LiteralPath .github/qa/final-regression.json -Raw | ConvertFrom-Json
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($cfg.runId)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success') { throw "Run $($cfg.runId) chưa đạt success" }
+          $art = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($cfg.artifactId)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $art.expired -or $art.workflow_run.id -ne $run.id) { throw "Artifact $($cfg.artifactId) không khớp run $($cfg.runId)" }
+          if ($run.head_sha -cne $cfg.sha) { throw "Run $($cfg.runId) build từ $($run.head_sha), khác SHA ghim $($cfg.sha)" }
+          # Mã nguồn kiểm thử phải đúng SHA đã dựng EXE ở mọi tệp sản phẩm (commit sau đó chỉ được đổi tài liệu/test)
+          git fetch --no-tags --depth=1 origin $cfg.sha 2>$null | Out-Null
+          $changed = git diff --name-only $cfg.sha HEAD -- app/main app/renderer app/shared app/resources app/package.json
+          if ($changed) { throw "Mã sản phẩm ở HEAD khác SHA đã dựng EXE: $($changed -join ', ')" }
+          "artifact_id=$($cfg.artifactId)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "run_id=$($cfg.runId)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "expect=$($cfg.expectSha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "BUILD_SHA=$($cfg.sha)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Tải artifact ứng viên
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.meta.outputs.artifact_id }}
+          run-id: ${{ steps.meta.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate-artifact
+      - name: Hồi quy trên mã đã đóng gói
+        working-directory: app
+        run: |
+          $exe = Get-ChildItem ..\candidate-artifact -Recurse -Filter 'DGVC-Setup-*.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Không tìm thấy DGVC-Setup-*.exe' }
+          node tests/e2e/final-regression.cjs --candidate $exe.FullName --expect-sha256 '${{ steps.meta.outputs.expect }}' --out "$env:RUNNER_TEMP\final-regression-out"
+          if ($LASTEXITCODE -ne 0) { throw 'Hồi quy trên mã đã đóng gói thất bại' }
+      - name: Xuất Check Run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'final-regression-out'
+          $res = if (Test-Path "$out\results.json") { Get-Content -LiteralPath "$out\results.json" -Raw } else { '{}' }
+          $parsed = try { $res | ConvertFrom-Json } catch { $null }
+          $ok = $parsed -and $parsed.complete -eq $true -and $parsed.ok -eq $true
+          $fence = '```'
+          $body = @{
+            name = 'QA Final Regression (shipped code)'
+            head_sha = '${{ github.sha }}'
+            status = 'completed'
+            conclusion = $(if ($ok) { 'success' } else { 'failure' })
+            output = @{
+              title = $(if ($ok) { 'HỒI QUY TRÊN MÃ ĐÃ ĐÓNG GÓI: ĐẠT' } else { 'HỒI QUY TRÊN MÃ ĐÃ ĐÓNG GÓI: KHÔNG ĐẠT' })
+              summary = "Run=${{ steps.meta.outputs.run_id }} Artifact=${{ steps.meta.outputs.artifact_id }} BuildSHA=$env:BUILD_SHA"
+              text = $fence + "json`n" + $res + "`n" + $fence
+            }
+          } | ConvertTo-Json -Depth 6
+          $body | gh api "repos/$env:GITHUB_REPOSITORY/check-runs" -X POST --input - | Out-Null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-final-regression-results
+          path: |
+            ${{ runner.temp }}/final-regression-out/results.json
+            ${{ runner.temp }}/final-regression-out/regression.log
+          if-no-files-found: ignore
