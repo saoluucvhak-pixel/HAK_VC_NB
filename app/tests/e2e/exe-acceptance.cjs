@@ -99,7 +99,7 @@ function shiftClock(sec) {
 function restoreClock() { if (clockShifted !== 0) { const back = -clockShifted; const r = ps(`Set-Date -Adjust ([TimeSpan]::FromSeconds(${back})) | Out-Null`); if (r.status === 0) clockShifted = 0; ps('Start-Service w32time -ErrorAction SilentlyContinue'); } }
 process.on('exit', () => { try { restoreClock(); } catch { /* cuối cùng */ } });
 const regHas = (key) => cp.spawnSync('reg', ['query', key], { encoding: 'utf8' }).status === 0;
-const lnkCount = (needle) => { const r = ps(`$s=New-Object -ComObject WScript.Shell; $n=0; foreach($d in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'))){ Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object { if($s.CreateShortcut($_.FullName).TargetPath -like '*${needle.replace(/'/g, "''")}*'){$n++} } }; $n`); return parseInt((r.stdout || '0').trim(), 10) || 0; };
+const lnkCount = (needle) => { const r = ps(`$s=New-Object -ComObject WScript.Shell; $n=0; foreach($d in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('CommonDesktopDirectory'),[Environment]::GetFolderPath('CommonPrograms'))){ Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object { if($s.CreateShortcut($_.FullName).TargetPath -like '*${needle.replace(/'/g, "''")}*'){$n++} } }; $n`); return parseInt((r.stdout || '0').trim(), 10) || 0; };
 
 // ───────────────────────── khởi chạy ─────────────────────────
 function launch(args = []) {
@@ -397,7 +397,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
           const got = await aw.waitForFunction(() => document.getElementById('status').className === 'bad' && document.getElementById('status').dataset.code, null, { timeout: 15000 }).then(() => true, () => false);
           const gc = await aw.locator('#status').getAttribute('data-code').catch(() => ''); const gm = await aw.locator('#status').innerText().catch(() => '');
           const unchanged = clkBefore === null ? !fs.existsSync(clk) : (fs.existsSync(clk) && fs.readFileSync(clk).equals(clkBefore));
-          record(`TC-71 [${tag}]: giấy phép xấu "${b.name}" → từ chối mã ${b.code}, tệp mốc không đổi, không vào nghiệp vụ`, got && gc === b.code && unchanged && !app.windows().some((x) => /picker|index/i.test(x.url())), `code=${gc}; msg=${gm.slice(0, 140)}`);
+          record(`TC-71 [${tag}]: giấy phép xấu "${b.name}" → từ chối mã ${b.code}, tệp mốc không đổi, không vào nghiệp vụ`, got && gc === b.code && unchanged && !app.windows().some((x) => /company-picker|renderer[\\/]+index\.html$/.test(x.url())), `code=${gc}; msg=${gm.slice(0, 140)}`);
         }
         const f = path.join(OUT, `lic-TC71-${tag}-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
         await stubFile(app, f); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
@@ -440,7 +440,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       await openState();                                    // mở bình thường để mốc = giờ thật hiện tại
       record('TC-71 [giờ thật]: lùi đồng hồ hệ thống -100 s (trong dung sai 120 s) → vẫn mở bình thường', shiftClock(-100), 'đặt -100 s');
       let st = await openState();
-      record('TC-71 [giờ -100 s]: ứng dụng mở được (không bị coi là gian lận), không khóa', st.opened && !st.blocked, `opened=${st.opened}; biz=${st.biz}`);
+      record('TC-71 [giờ -100 s]: ứng dụng mở được (không bị coi là gian lận), không khóa', st.opened && !st.blocked, `opened=${st.opened}; blocked=${st.blocked}; code=${st.code}; reason=${(st.reason || '').slice(0, 160)}; biz=${st.biz}`);
       restoreClock();
       await openState();                                    // làm mới mốc theo giờ thật
       shiftClock(-300);
