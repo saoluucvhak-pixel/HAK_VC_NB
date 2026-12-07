@@ -9,12 +9,16 @@ const res = { tag: TAG, variants: {} };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  try { cp.execSync('taskkill /IM "DGVC.exe" /T /F', { stdio: 'ignore' }); } catch { /* không có */ }
+  await sleep(2000);
   const inst = path.join(OUT, `probe-app-${TAG}`);
   cp.spawnSync(SETUP, ['/S', '/ACCEPTANCE', `/D=${inst}`], { windowsHide: true, timeout: 240000 });
   const exe = path.join(inst, 'DGVC.exe');
   const variants = {
     'mac-dinh(khong-ghi-de)': () => ({ env: { ...process.env, DGVC_NO_UPDATE_CHECK: '1' }, args: ['--no-sandbox'], ud: null }),
     'DGVC_USER_DATA': (d) => ({ env: { ...process.env, DGVC_NO_UPDATE_CHECK: '1', DGVC_USER_DATA: d }, args: ['--no-sandbox'], ud: d }),
+    'DGVC_USER_DATA+LOCALAPPDATA': (d) => ({ env: { ...process.env, DGVC_NO_UPDATE_CHECK: '1', DGVC_USER_DATA: d, LOCALAPPDATA: path.join(d, '..', 'la-' + TAG) }, args: ['--no-sandbox'], ud: d }),
+    'user-data-dir': (d) => ({ env: { ...process.env, DGVC_NO_UPDATE_CHECK: '1' }, args: ['--no-sandbox', `--user-data-dir=${d}`], ud: d }),
   };
   for (const [name, mk] of Object.entries(variants)) {
     const d = path.join(OUT, `ud-${TAG}-${name.replace(/\W+/g, '_')}`); fs.mkdirSync(d, { recursive: true });
