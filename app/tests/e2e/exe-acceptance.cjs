@@ -54,6 +54,7 @@ const HOME = path.join(OUT, 'home');
 const LICDIR = path.join(HOME, 'LocalAppData', 'HAK', 'DGVC');   // %LOCALAPPDATA%\HAK\DGVC (bản đóng gói); bản chưa đóng gói dùng DGVC_LICENSE_DIR
 const INSTALL = path.join(OUT, 'DGVC-App');
 const EXE = path.join(INSTALL, 'DGVC.exe');
+const WINPW = process.env.DGVC_QA_WINPW || '';
 const issuer = MODE.startsWith('qa') ? testIssuer() : null;
 const licDir = () => (MODE === 'qa-unpackaged' ? path.join(HOME, 'lic') : LICDIR);
 
@@ -113,8 +114,12 @@ async function activate(app, w, unit, label) {
 }
 
 /** Trình hướng dẫn khởi tạo công ty mới (thư mục riêng, tài khoản quản trị). */
-async function wizard(w, unit) {
+async function wizard(w, unit, { enroll = false } = {}) {
   await w.getByText('Bước 1 — Thư mục dữ liệu').waitFor({ timeout: 40000 });
+  if (enroll && process.platform === 'win32') {   // đăng ký quản trị bản cài Windows (hộp thoại mật khẩu Windows — do credui-helper nhập thay người dùng)
+    await w.getByRole('button', { name: 'Đăng ký quản trị bản cài Windows…' }).click();
+    await w.getByText('Đã đăng ký quản trị bản cài Windows.').waitFor({ timeout: 180000 });
+  }
   await w.getByRole('textbox', { name: 'Thư mục dữ liệu' }).fill(path.join(HOME, 'Documents', `DGVC_${unit}`));
   await w.getByRole('button', { name: 'Tiếp' }).click();
   const pick = w.locator('.unit-pick label', { hasText: `${unit} —` });
@@ -178,6 +183,8 @@ async function pickCompany(pk, unit) {
   await row.getByRole('button', { name: 'Mở' }).click().catch((e) => { if (!/closed/i.test(String(e && e.message))) throw e; });
 }
 
+const helperLogFile = () => path.join(OUT, 'credui-helper.log');
+function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8'); record('Nhật ký trợ lý hộp thoại Windows', true, t.length > 1400 ? `…${t.slice(-1400)}` : t); } catch { /* không có */ } }
 (async () => {
   fs.rmSync(HOME, { recursive: true, force: true }); fs.mkdirSync(path.join(HOME, 'LocalAppData'), { recursive: true });
   // 0. Bộ cài
@@ -186,6 +193,12 @@ async function pickCompany(pk, unit) {
     const h = sha256File(EXE_SETUP); record('Xác minh SHA-256 EXE Setup', !EXPECT_SHA || h === EXPECT_SHA, h); if (EXPECT_SHA && h !== EXPECT_SHA) throw new Error('SHA-256 sai');
     const r = cp.spawnSync(EXE_SETUP, ['/S', '/ACCEPTANCE', `/D=${INSTALL}`], { windowsHide: true, timeout: 240000 });
     record('Cài DGVC.exe cô lập (silent /ACCEPTANCE)', r.status === 0 && fs.existsSync(EXE), `exit=${r.status}`);
+  }
+  let helper = null; const stopFile = path.join(OUT, 'credui.stop'); const helperLog = path.join(OUT, 'credui-helper.log');
+  if (PACKAGED && process.platform === 'win32') {
+    if (!WINPW) throw new Error('Thiếu DGVC_QA_WINPW (mật khẩu Windows của tài khoản runner QA)');
+    helper = cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'credui-helper.ps1'), '-Password', WINPW, '-Log', helperLog, '-Stop', stopFile], { stdio: 'ignore', windowsHide: false });
+    record('Khởi động trợ lý nhập mật khẩu Windows cho hộp thoại xác thực bản cài', !!helper.pid);
   }
   const mst = Object.fromEntries(COMPANY.map((c) => [c.key, mstOf(c.unit)]));
   const data = {}; const lsMark = {}; const installIds = {};
@@ -203,7 +216,7 @@ async function pickCompany(pk, unit) {
     }
     w = await mainWin(app);
     if (!record(`${c.key} (${c.unit}): nạp giấy phép đúng công ty → mở cửa sổ làm việc`, !!w)) { await closeApp(app); throw new Error('Không mở được cửa sổ làm việc'); }
-    await wizard(w, c.unit);
+    await wizard(w, c.unit, { enroll: c.key === 'A' });
     record(`${c.key}: khởi tạo công ty ${c.unit} (thư mục dữ liệu riêng) + tài khoản quản trị → Tổng quan`, true);
     installIds[c.key] = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).installId).catch(() => '');
     await w.evaluate((k) => { window.DGVC.ls.set('qa.draft', `bản nháp ${k}`); }, c.key);
@@ -298,12 +311,13 @@ async function pickCompany(pk, unit) {
     record('TC-30: mở lại sau cài lại → vào được công ty, không mất dữ liệu', !!ok);
   } else record('TC-30: gỡ/cài lại EXE', true, 'chỉ chạy với bản đóng gói (qa-packaged/owner); chế độ unpackaged bỏ qua');
 
+  dumpHelper(); fs.writeFileSync(stopFile, '1'); try { helper?.kill(); } catch { /* đã dừng */ }
   const ok = results.every((r) => r.pass);
   fs.writeFileSync(path.join(OUT, 'exe-results.json'), JSON.stringify({ mode: MODE, complete: true, ok, results }, null, 2));
   console.log(JSON.stringify({ ok, out: OUT }));
   process.exitCode = ok ? 0 : 1;
 })().catch((e) => {
-  record('LỖI HARNESS', false, e && e.stack || e);
+  record('LỖI HARNESS', false, e && e.stack || e); dumpHelper();
   fs.writeFileSync(path.join(OUT, 'exe-results.json'), JSON.stringify({ mode: MODE, complete: false, ok: false, results }, null, 2));
   process.exit(1);
 });
