@@ -87,6 +87,11 @@ jobs:
           run-id: ${{ steps.meta.outputs.run_id }}
           github-token: ${{ github.token }}
           path: candidate-artifact
+      - name: Thăm dò DPAPI trước khi đổi mật khẩu
+        if: ${{ (github.event.inputs.mode || 'rehearsal') == 'rehearsal' }}
+        continue-on-error: true
+        working-directory: app
+        run: node tests/e2e/dpapi-probe.cjs --setup $env:SETUP --out "$env:RUNNER_TEMP\exe-acceptance-out" --tag pre
       - name: Đặt mật khẩu Windows cho tài khoản runner QA (để hộp thoại xác thực bản cài kiểm được bằng LogonUser)
         run: |
           $pw = 'Qa#' + [guid]::NewGuid().ToString('N').Substring(0, 14) + 'x9'
@@ -110,6 +115,11 @@ jobs:
             node tests/e2e/exe-acceptance.cjs --mode qa-packaged --setup $env:SETUP --out $out
           }
           if ($LASTEXITCODE -ne 0) { throw 'Nghiệm thu giao diện trên EXE thất bại' }
+      - name: Thăm dò DPAPI sau khi đổi mật khẩu
+        if: ${{ always() && (github.event.inputs.mode || 'rehearsal') == 'rehearsal' }}
+        continue-on-error: true
+        working-directory: app
+        run: node tests/e2e/dpapi-probe.cjs --setup $env:SETUP --out "$env:RUNNER_TEMP\exe-acceptance-out" --tag post
       - name: Xuất Check Run
         if: always()
         env:
@@ -121,6 +131,9 @@ jobs:
           $ok = $parsed -and $parsed.complete -eq $true -and $parsed.ok -eq $true
           $name = if ('${{ github.event.inputs.mode || 'rehearsal' }}' -eq 'owner') { 'QA EXE Acceptance (owner, installed DGVC.exe)' } else { 'QA EXE Acceptance (rehearsal, QA build)' }
           $fence = '```'
+          $probe = ''
+          foreach ($f in 'pre','post') { $pf = "$out\dpapi-$f.json"; if (Test-Path $pf) { $probe += "`n--- dpapi-$f ---`n" + (Get-Content -LiteralPath $pf -Raw) } }
+          $res = $res + $probe
           $body = @{
             name = $name
             head_sha = '${{ github.sha }}'
