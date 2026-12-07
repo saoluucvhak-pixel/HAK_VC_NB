@@ -235,6 +235,11 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     await w.evaluate((k) => { window.DGVC.ls.set('qa.draft', `bản nháp ${k}`); }, c.key);
     lsMark[c.key] = await w.evaluate(() => window.DGVC.ls.get('qa.draft'));
     if (PACKAGED && process.platform === 'win32') await probeAdmin(app, `${c.key} trước nghiệp vụ`);
+    if (PACKAGED && process.platform === 'win32' && c.key === 'A') {   // điểm kiểm: đóng rồi mở lại NGAY sau khi đăng ký quản trị bản cài
+      await closeApp(app); await sleep(3000);
+      app = await launch(); w = await mainWin(app); await login(w, c.unit);
+      await probeAdmin(app, 'A mở lại ngay sau wizard (trước nghiệp vụ)');
+    }
     const biz = await business(app, w, c.unit);
     record(`${c.key}: nghiệp vụ trên giao diện (import Excel phiếu cân + giao nhận dầu, tính giá, bảng xác nhận KL, xuất PDF, xác nhận + khóa kỳ)`, biz.pdf === true && /Đã import/.test(biz.weighings) && /Đã import/.test(biz.fuel), JSON.stringify(biz));
     if (PACKAGED && process.platform === 'win32') await probeAdmin(app, `${c.key} sau nghiệp vụ`);
