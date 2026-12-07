@@ -61,7 +61,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
   let locked = false;
 
   /** Mở màn kích hoạt, trả true khi đã nạp file hợp lệ (cửa sổ tự đóng), false khi người dùng đóng. */
-  function activate(reason, accept, beforeImport, expiredRecovery) {
+  function activate(reason, accept, beforeImport, expiredRecovery, code) {
     return new Promise((resolve) => {
       const info = manager.begin();
       const win = new BrowserWindow({ width: 600, height: 560, resizable: false, minimizable: false, maximizable: false, autoHideMenuBar: true, title: `Kích hoạt ${DISPLAY_NAME}`, backgroundColor: '#F5F7FA',
@@ -73,11 +73,11 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
       let recovering = false;
       const own = (e) => fromMainFrame(e, win);
       const handlers = {
-        'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason, expiredRecovery: !!expiredRecovery?.available() }; },
+        'license:begin': (e) => { if (!own(e)) return null; return { ...info, name: DISPLAY_NAME, reason, code: code || '', expiredRecovery: !!expiredRecovery?.available() }; },
         'license:copy': (e) => { if (!own(e)) return { ok: false }; try { clipboard.writeText(info.request); return { ok: true }; } catch { return { ok: false }; } },
         'license:confirm': (e, text) => {
           if (!own(e) || importing || done) return { ok: false, message: 'Không hợp lệ.' };
-          try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; }
+          try { manager.confirmResponse(text); return { ok: true }; } catch (err) { return { ok: false, message: err.message, code: err.code || '' }; }
         },
         'license:expiredRecovery': async (event, action, payload) => {
           const assertCaller = () => {
@@ -107,7 +107,7 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
             done = true;
             setTimeout(() => { if (!win.isDestroyed()) win.close(); }, 600);
             return { ok: true };
-          } catch (err) { log('license-import', err.message); return { ok: false, message: err.message }; }
+          } catch (err) { log('license-import', err.message); return { ok: false, message: err.message, code: err.code || '' }; }
           finally { importing = false; }
         }
       };
@@ -134,12 +134,12 @@ function createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboar
       const r = manager.check();
       if (r.ok) return true;
       log('license-check', r.code, r.message);
-      return activate(r.code === 'LICENSE_MISSING' ? null : r.message, null, beforeImport, r.code === 'LICENSE_EXPIRED' ? expiredRecovery : undefined);
+      return activate(r.code === 'LICENSE_MISSING' ? null : r.message, null, beforeImport, r.code === 'LICENSE_EXPIRED' ? expiredRecovery : undefined, r.code);
     },
     /** Chế độ do Setup gọi: luôn tạo yêu cầu MỚI (cài lại cần phê duyệt lại), dù máy đã có giấy phép. */
     enrollInstall(accept, beforeImport) { return activate('Cài đặt cần phê duyệt của HAK: gửi mã yêu cầu bên dưới cho HAK rồi nạp phản hồi.', accept, beforeImport); },
     /** Kích hoạt lại với lý do rõ (vd giấy phép không khớp công ty của dữ liệu); `accept(company)` có thể từ chối file trước khi lưu. */
-    reactivate(reason, accept, beforeImport, expiredRecovery) { return activate(reason, accept, beforeImport, expiredRecovery); },
+    reactivate(reason, accept, beforeImport, expiredRecovery, code) { return activate(reason, accept, beforeImport, expiredRecovery, code); },
     /** Lưu giấy phép đang dùng (đã hợp lệ) vào kho theo công ty; gọi sau mỗi lần kích hoạt / mở app. */
     archiveCurrent() {
       const c = manager.company(); if (!c) return false;

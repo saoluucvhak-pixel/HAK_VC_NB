@@ -85,6 +85,22 @@ async function provide(requestCode, label, unit) {
   return { replyCode: sealed.replyCode, setup: Buffer.from(sealed.setupBase64, 'base64') };
 }
 
+
+// ───────────────────────── đồng hồ hệ thống Windows / registry / lối tắt (QA cách ly) ─────────────────────────
+let clockShifted = 0;
+function ps(cmd) { return cp.spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: 60000 }); }
+function shiftClock(sec) {
+  if (process.platform !== 'win32') return false;
+  if (clockShifted === 0) ps('Stop-Service w32time -Force -ErrorAction SilentlyContinue');
+  const r = ps(`Set-Date -Adjust ([TimeSpan]::FromSeconds(${Number(sec)})) | Out-Null`);
+  if (r.status === 0) clockShifted += sec;
+  return r.status === 0;
+}
+function restoreClock() { if (clockShifted !== 0) { const back = -clockShifted; const r = ps(`Set-Date -Adjust ([TimeSpan]::FromSeconds(${back})) | Out-Null`); if (r.status === 0) clockShifted = 0; ps('Start-Service w32time -ErrorAction SilentlyContinue'); } }
+process.on('exit', () => { try { restoreClock(); } catch { /* cuối cùng */ } });
+const regHas = (key) => cp.spawnSync('reg', ['query', key], { encoding: 'utf8' }).status === 0;
+const lnkCount = (needle) => { const r = ps(`$s=New-Object -ComObject WScript.Shell; $n=0; foreach($d in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'))){ Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object { if($s.CreateShortcut($_.FullName).TargetPath -like '*${needle.replace(/'/g, "''")}*'){$n++} } }; $n`); return parseInt((r.stdout || '0').trim(), 10) || 0; };
+
 // ───────────────────────── khởi chạy ─────────────────────────
 function launch(args = []) {
   const env = { ...process.env, DGVC_NO_UPDATE_CHECK: '1', DGVC_USER_DATA: path.join(HOME, 'userData'), DGVC_DOCUMENTS: path.join(HOME, 'Documents'), LOCALAPPDATA: path.join(HOME, 'LocalAppData') };
@@ -333,18 +349,18 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     const keep = fs.readFileSync(clk); const old = Buffer.from(keep);
     const tryOpen = async (label) => {
       const app = await launch(); const aw = await activationWin(app, 12000); const mw = aw ? null : await (async () => (await pickerWin(app, 3000)) || (await mainWin(app, 3000)))();
-      let reason = ''; if (aw) reason = await aw.locator('#reason').innerText().catch(() => ''); const req = aw ? await aw.locator('#request').inputValue().catch(() => '') : '';
-      await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, hasNewRequest: /^HAK4\./.test(req), label };
+      let reason = ''; let code = ''; if (aw) { reason = await aw.locator('#reason').innerText().catch(() => ''); code = (await aw.locator('#reason').getAttribute('data-code').catch(() => '')) || ''; } const req = aw ? await aw.locator('#request').inputValue().catch(() => '') : '';
+      await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, code, hasNewRequest: /^HAK4\./.test(req), label };
     };
     const CLOCK_MSG = /Mốc thời gian giấy phép/;
     // (1) xóa clock → fail-closed, đúng thông báo, đúng mã khôi phục (cần giấy phép MỚI)
     fs.rmSync(clk, { force: true });
     let r = await tryOpen('xóa clock');
-    record('TC-71: xóa clock.hakclk → khởi động lại KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới để khôi phục có ủy quyền', r.blocked && !r.opened && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `reason=${r.reason.slice(0, 200)}; HAK4 mới=${r.hasNewRequest}`);
+    record('TC-71: xóa clock.hakclk → khởi động lại KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới để khôi phục có ủy quyền', r.blocked && !r.opened && r.code === 'LICENSE_CLOCK_INVALID' && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `code=${r.code}; reason=${r.reason.slice(0, 200)}; HAK4 mới=${r.hasNewRequest}`);
     // (2) hỏng clock → như trên
     fs.writeFileSync(clk, crypto.randomBytes(keep.length));
     r = await tryOpen('hỏng clock');
-    record('TC-71: clock.hakclk hỏng → KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới', r.blocked && !r.opened && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `reason=${r.reason.slice(0, 200)}`);
+    record('TC-71: clock.hakclk hỏng → KHÔNG tự cho phép, hiện đúng lý do mốc thời gian + mã HAK4 mới', r.blocked && !r.opened && r.code === 'LICENSE_CLOCK_INVALID' && CLOCK_MSG.test(r.reason) && r.hasNewRequest, `code=${r.code}; reason=${r.reason.slice(0, 200)}`);
     // (3) khôi phục bản sao hợp lệ (đường kỹ thuật, không phải đường người dùng)
     fs.rmSync(clk, { force: true }); fs.writeFileSync(clk, old);
     { const app = await launch(); const ok = await pickerWin(app, 20000) || await mainWin(app, 20000); await closeApp(app);
@@ -352,10 +368,11 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     // (4) KHÔI PHỤC CÓ ỦY QUYỀN (KCS-F1) cho từng kiểu mất/hỏng trạng thái: giấy phép CŨ bị từ chối, giấy phép MỚI khôi phục
     const ms = path.join(HOME, 'userData', 'machine-state.json');
     const oldLic = () => fs.readdirSync(OUT).filter((f) => /^lic-.*\.haksetup$/.test(f)).map((f) => path.join(OUT, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
-    const recoverVia = async (tag, msgRe) => {
+    const recoverVia = async (tag, msgRe, negatives = []) => {
       const app = await launch(); const aw = await activationWin(app, 20000);
       const reason = aw ? await aw.locator('#reason').innerText().catch(() => '') : '';
-      record(`TC-71 [${tag}]: khởi động → KHÔNG tự cho phép, cửa sổ kích hoạt hiện đúng lý do`, !!aw && msgRe.test(reason), `reason=${reason.slice(0, 180)}`);
+      const rcode = aw ? ((await aw.locator('#reason').getAttribute('data-code').catch(() => '')) || '') : '';
+      record(`TC-71 [${tag}]: khởi động → KHÔNG tự cho phép, cửa sổ kích hoạt hiện đúng lý do + mã lỗi LICENSE_CLOCK_INVALID`, !!aw && msgRe.test(reason) && rcode === 'LICENSE_CLOCK_INVALID', `code=${rcode}; reason=${reason.slice(0, 180)}`);
       if (aw) {
         await aw.waitForFunction(() => document.getElementById('request').value.startsWith('HAK4.'));
         const req = await aw.locator('#request').inputValue();
@@ -369,6 +386,19 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
           const st = await aw.locator('#status').innerText().catch(() => '');
           record(`TC-71 [${tag}]: giấy phép CŨ bị từ chối, không khôi phục, tệp mốc không đổi`, rejected && (clkBefore === null ? !fs.existsSync(clk) : (fs.existsSync(clk) && fs.readFileSync(clk).equals(clkBefore))), `status=${st.slice(0, 160)}`);
         }
+
+        // giấy phép xấu (không cần fixture của chủ sở hữu: sinh từ chính tệp thật hoặc từ issuer QA ở rehearsal): phải bị từ chối đúng MÃ LỖI, không đổi tệp mốc, không mở nghiệp vụ
+        const bad = [...(typeof negatives === 'function' ? negatives(req) : negatives), { name: 'chữ ký bị sửa 1 ký tự', code: 'LICENSE_SIGNATURE', bytes: (() => { const e = JSON.parse(lic.setup.toString('utf8')); e.signature = (e.signature[0] === 'A' ? 'B' : 'A') + e.signature.slice(1); return Buffer.from(JSON.stringify(e)); })() },
+          { name: 'thân bị sửa 1 ký tự (chữ ký không còn khớp)', code: 'LICENSE_SIGNATURE', bytes: (() => { const e = JSON.parse(lic.setup.toString('utf8')); const i = Math.floor(e.body.length / 2); e.body = e.body.slice(0, i) + (e.body[i] === 'A' ? 'B' : 'A') + e.body.slice(i + 1); return Buffer.from(JSON.stringify(e)); })() },
+          { name: 'tệp bị cắt dở', code: 'LICENSE_INVALID', bytes: lic.setup.subarray(0, Math.floor(lic.setup.length / 2)) }];
+        for (const b of bad) {
+          const bf = path.join(OUT, `lic-bad-${tag}-${++seq}.haksetup`); fs.writeFileSync(bf, b.bytes, { mode: 0o600 });
+          await stubFile(app, bf); await aw.evaluate(() => { document.getElementById('status').dataset.code = ''; document.getElementById('status').className = ''; }); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
+          const got = await aw.waitForFunction(() => document.getElementById('status').className === 'bad' && document.getElementById('status').dataset.code, null, { timeout: 15000 }).then(() => true, () => false);
+          const gc = await aw.locator('#status').getAttribute('data-code').catch(() => ''); const gm = await aw.locator('#status').innerText().catch(() => '');
+          const unchanged = clkBefore === null ? !fs.existsSync(clk) : (fs.existsSync(clk) && fs.readFileSync(clk).equals(clkBefore));
+          record(`TC-71 [${tag}]: giấy phép xấu "${b.name}" → từ chối mã ${b.code}, tệp mốc không đổi, không vào nghiệp vụ`, got && gc === b.code && unchanged && !app.windows().some((x) => /picker|index/i.test(x.url())), `code=${gc}; msg=${gm.slice(0, 140)}`);
+        }
         const f = path.join(OUT, `lic-TC71-${tag}-${seq}.haksetup`); fs.writeFileSync(f, lic.setup, { mode: 0o600 });
         await stubFile(app, f); await aw.click('#import', { noWaitAfter: true }).catch(() => {});
         const back = await pickerWin(app, 60000) || await mainWin(app, 60000);
@@ -380,7 +410,13 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       record(`TC-71 [${tag}]: khởi động lại sau khôi phục → mở bình thường, không đòi kích hoạt`, !!ok);
     };
     fs.rmSync(clk, { force: true });
-    await recoverVia('xoa-clock', CLOCK_MSG);
+    const nowS = () => Math.floor(Date.now() / 1000); const otherIssuer = issuer ? L.makeIssuer() : null;
+    const qaNeg = (req) => issuer ? [
+      { name: 'hết hạn (expiresAt trong quá khứ)', code: 'LICENSE_EXPIRED', bytes: L.setupFile(issuer, req, { config: L.COMPANIES.DH, issuedAt: nowS() - 2 * 86400, expiresAt: nowS() - 86400 }) },
+      { name: 'chưa có hiệu lực (issuedAt tương lai)', code: 'LICENSE_EXPIRED', bytes: L.setupFile(issuer, req, { config: L.COMPANIES.DH, issuedAt: nowS() + 86400, expiresAt: nowS() + 9 * 86400 }) },
+      { name: 'ký bằng khóa khác', code: 'LICENSE_SIGNATURE', bytes: L.setupFile(issuer, req, { config: L.COMPANIES.DH, signWith: otherIssuer }) },
+      { name: 'thân mang mã yêu cầu khác', code: 'LICENSE_OTHER_REQUEST', bytes: L.setupFile(issuer, req, { config: L.COMPANIES.DH, requestInBody: 'HAK4.khac' }) }] : [];
+    await recoverVia('xoa-clock', CLOCK_MSG, qaNeg);
     // machine-state.json hỏng (neo mốc): fail-closed + khôi phục bằng giấy phép mới
     fs.writeFileSync(ms, crypto.randomBytes(64));
     await recoverVia('hong-machine-state', /trạng thái bảo mật|neo mốc|Mốc thời gian/);
@@ -391,6 +427,36 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     // XÓA CẢ HAI tệp trạng thái: KHÔNG được coi là lần đầu — mốc nhúng trong license.haklic buộc khôi phục bằng giấy phép mới
     fs.rmSync(clk, { force: true }); fs.rmSync(ms, { force: true });
     await recoverVia('xoa-ca-hai', CLOCK_MSG);
+
+    // (5) ĐỒNG HỒ HỆ THỐNG THẬT (QA cách ly): lùi trong/ngoài dung sai 120 s; snapshot cục bộ; giới hạn công bố
+    if (PACKAGED && process.platform === 'win32') {
+      const openState = async () => {
+        const app = await launch(); const aw = await activationWin(app, 15000);
+        let reason = ''; let code = ''; if (aw) { reason = await aw.locator('#reason').innerText().catch(() => ''); code = (await aw.locator('#reason').getAttribute('data-code').catch(() => '')) || ''; }
+        const mw = aw ? null : (await pickerWin(app, 5000)) || (await mainWin(app, 5000));
+        const biz = mw ? await mw.evaluate(async () => { try { await window.DGVC.api('setup.status', {}); return 'api-ok'; } catch (e) { return `api-err:${e && e.code}`; } }).catch(() => 'no-api') : 'khong-co-cua-so-nghiep-vu';
+        await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, code, biz };
+      };
+      await openState();                                    // mở bình thường để mốc = giờ thật hiện tại
+      record('TC-71 [giờ thật]: lùi đồng hồ hệ thống -100 s (trong dung sai 120 s) → vẫn mở bình thường', shiftClock(-100), 'đặt -100 s');
+      let st = await openState();
+      record('TC-71 [giờ -100 s]: ứng dụng mở được (không bị coi là gian lận), không khóa', st.opened && !st.blocked, `opened=${st.opened}; biz=${st.biz}`);
+      restoreClock();
+      await openState();                                    // làm mới mốc theo giờ thật
+      shiftClock(-300);
+      st = await openState();
+      record('TC-71 [giờ -300 s]: lùi quá dung sai → khóa, mã LICENSE_CLOCK_ROLLBACK, KHÔNG vào được nghiệp vụ', st.blocked && !st.opened && st.code === 'LICENSE_CLOCK_ROLLBACK' && /bị lùi/i.test(st.reason), `code=${st.code}; reason=${st.reason.slice(0, 160)}; biz=${st.biz}`);
+      restoreClock();
+      st = await openState();
+      record('TC-71 [trả giờ thật]: sau khi trả đồng hồ, ứng dụng mở lại bình thường (ROLLBACK không ghi trạng thái khóa vĩnh viễn)', st.opened && !st.blocked, `code=${st.code}`);
+      // snapshot cục bộ (chép đồng thời clock.hakclk + license.haklic [+ machine-state.json] bản cũ) — GIỚI HẠN CÔNG BỐ
+      const lp = path.join(dir, 'license.haklic'); const msj = path.join(HOME, 'userData', 'machine-state.json');
+      const snap = { clock: fs.readFileSync(clk), lic: fs.readFileSync(lp), ms: fs.existsSync(msj) ? fs.readFileSync(msj) : null, at: Date.now() };
+      await sleep(65000); await openState();                // mốc nhúng/clock tiến thêm >= 60 s
+      fs.writeFileSync(clk, snap.clock); fs.writeFileSync(lp, snap.lic); if (snap.ms) fs.writeFileSync(msj, snap.ms); else fs.rmSync(msj, { force: true });
+      st = await openState();
+      record('TC-71 [snapshot cục bộ]: chép lại đồng thời bản cũ clock.hakclk + license.haklic + machine-state.json → KHÔNG phát hiện được (GIỚI HẠN CÔNG BỐ: không nguồn thời gian ngoài); lợi thế tối đa = thời gian đã trôi, không vượt hạn giấy phép', st.opened && !st.blocked, `đã trôi ${Math.round((Date.now() - snap.at) / 1000)} s kể từ snapshot; opened=${st.opened}`);
+    }
     const after = snapshot(mst.A);
     record('TC-71: dữ liệu nghiệp vụ nguyên vẹn sau các thử nghiệm clock', !!after && !after.error && after.databaseId === data.A.databaseId && compareFingerprints(data.A.fingerprint, after.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0);
   }
@@ -418,6 +484,35 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     record('TC-30: sau cài lại dữ liệu, databaseId, tài khoản của 3 công ty nguyên vẹn (đối chiếu dấu vân tay)', intact);
     const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
     record('TC-30: mở lại sau cài lại → vào được công ty, không mất dữ liệu', !!ok);
+
+    // TC-30 CHẾ ĐỘ THƯỜNG (không /ACCEPTANCE): có registry + lối tắt; gỡ thường xóa registry/lối tắt; dữ liệu + hồ sơ giấy phép theo policy; HAK4 khi cài lại; 3 công ty nguyên vẹn
+    {
+      const UNI = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\DGVC'; const APPK = 'HKCU\\Software\\DGVC';
+      const dataN = COMPANY.map((c) => snapshot(mst[c.key])); const licN = fs.readdirSync(licDir()).sort();
+      cp.spawnSync(path.join(INSTALL, 'Go-cai-dat.exe'), ['/S', `_?=${INSTALL}`], { windowsHide: true, timeout: 180000 }); fs.rmSync(INSTALL, { recursive: true, force: true });
+      const rn = cp.spawnSync(EXE_SETUP, ['/S', `/D=${INSTALL}`], { windowsHide: true, timeout: 240000 });
+      record('TC-30 [thường]: cài chế độ thường (/S, KHÔNG /ACCEPTANCE)', rn.status === 0 && fs.existsSync(EXE) && !fs.existsSync(path.join(INSTALL, '.dgvc-acceptance')), `exit=${rn.status}`);
+      record('TC-30 [thường]: ghi registry (Software\\DGVC + Uninstall\\DGVC)', regHas(APPK) && regHas(UNI), `app=${regHas(APPK)}; uninstall=${regHas(UNI)}`);
+      const nLnk = lnkCount(INSTALL);
+      record('TC-30 [thường]: có lối tắt (Desktop + Start Menu trỏ đúng thư mục cài)', nLnk >= 3, `số lối tắt=${nLnk}`);
+      { const en = await launch(['--enroll-install', '--mode=update']); const ew = await activationWin(en, 30000); const rq = ew ? await ew.locator('#request').inputValue().catch(() => '') : '';
+        record('TC-30 [thường]: bước kích hoạt của Setup (--enroll-install) luôn xin HAK4 MỚI sau cài lại', !!ew && /^HAK4\./.test(rq)); await closeApp(en); }
+      { const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
+        record('TC-30 [thường]: sau cài lại thường, giấy phép/hồ sơ còn nguyên → ứng dụng mở (policy: hồ sơ giấy phép nằm ngoài thư mục cài)', !!ok); }
+      const un = cp.spawnSync(path.join(INSTALL, 'Go-cai-dat.exe'), ['/S', `_?=${INSTALL}`], { windowsHide: true, timeout: 180000 });
+      record('TC-30 [thường]: gỡ cài đặt chế độ thường', un.status === 0, `exit=${un.status}`);
+      record('TC-30 [thường]: gỡ xóa registry (Software\\DGVC + Uninstall\\DGVC)', !regHas(APPK) && !regHas(UNI), `app=${regHas(APPK)}; uninstall=${regHas(UNI)}`);
+      record('TC-30 [thường]: gỡ xóa lối tắt Desktop + Start Menu', lnkCount(INSTALL) === 0, `còn=${lnkCount(INSTALL)}`);
+      record('TC-30 [thường]: gỡ xóa chương trình (DGVC.exe)', !fs.existsSync(EXE));
+      record('TC-30 [thường]: sau gỡ dữ liệu của cả 3 công ty còn nguyên (thư mục dữ liệu ngoài thư mục cài)', COMPANY.every((c) => fs.existsSync(cfgNow().companies[mst[c.key]].dataFolder)));
+      record('TC-30 [thường]: sau gỡ hồ sơ giấy phép (LOCALAPPDATA\\HAK\\DGVC) còn theo policy', JSON.stringify(fs.readdirSync(licDir()).sort()) === JSON.stringify(licN) || licN.every((f) => fs.existsSync(path.join(licDir(), f))), `trước=${licN.join(',')}; sau=${fs.readdirSync(licDir()).sort().join(',')}`);
+      fs.rmSync(INSTALL, { recursive: true, force: true });
+      const r3 = cp.spawnSync(EXE_SETUP, ['/S', `/D=${INSTALL}`], { windowsHide: true, timeout: 240000 });
+      record('TC-30 [thường]: cài lại thường sau khi gỡ thường', r3.status === 0 && fs.existsSync(EXE) && regHas(APPK), `exit=${r3.status}`);
+      const post3 = COMPANY.map((c) => snapshot(mst[c.key]));
+      record('TC-30 [thường]: sau gỡ + cài lại thường, databaseId/tài khoản/dấu vân tay của 3 công ty nguyên vẹn', post3.every((x, i) => x && !x.error && x.databaseId === dataN[i].databaseId && JSON.stringify(x.users) === JSON.stringify(dataN[i].users) && compareFingerprints(dataN[i].fingerprint, x.fingerprint, { licenseSynced: ['DON_VI'], appendOnly: ['AUDIT_LOG', 'USERS'] }).length === 0));
+      { const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app); record('TC-30 [thường]: mở lại sau cài lại thường → vào được công ty', !!ok); }
+    }
   } else record('TC-30: gỡ/cài lại EXE', true, 'chỉ chạy với bản đóng gói (qa-packaged/owner); chế độ unpackaged bỏ qua');
 
   dumpHelper(); fs.writeFileSync(stopFile, '1'); try { helper?.kill(); } catch { /* đã dừng */ }

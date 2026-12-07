@@ -341,3 +341,43 @@ test('KCS-F1/TC-71 #16: ghi mốc nhúng lỗi (EPERM khi đổi tên) KHÔNG ch
   assert.deepEqual(fs.readFileSync(path.join(e.dir, 'license.haklic')), before, 'giấy phép nguyên vẹn');
   assert.deepEqual(fs.readdirSync(e.dir).filter((f) => f.endsWith('.tmp')), [], 'không để tệp tạm');
 });
+
+test('TC-71 #17: ĐO mức lùi giờ tối đa sau khi xóa cả hai tệp + khôi phục bằng giấy phép mới: <= FLOOR_STEP (60 s) + dung sai 120 s; ngoài đó là LICENSE_CLOCK_ROLLBACK', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 1000; assert.equal(e.mgr.check().ok, true);            // mốc nhúng = T0
+  const T0 = e.state.nowSec;
+  e.state.nowSec = T0 + 59; assert.equal(e.mk().mgr.check().ok, true);      // < 60 s: mốc nhúng CHƯA nâng (trường hợp xấu nhất)
+  fs.rmSync(e.clockFile); fs.rmSync(e.anchorFile);
+  assert.equal(e.mk().mgr.check().code, 'LICENSE_CLOCK_INVALID', 'xóa cả hai: khóa, không phải lần đầu');
+  const attempt = (nowSec) => { e.state.nowSec = nowSec; const m = e.mk().mgr; const req = m.begin().request; m.confirmResponse(L.responseCode(e.issuer, req));
+    return () => m.importFile(L.setupFile(e.issuer, req, { issuedAt: T0 - 1000, expiresAt: T0 + 10 * DAY })); };
+  assert.throws(attempt(T0 - 121), (err) => err.code === 'LICENSE_CLOCK_ROLLBACK', 'lùi quá T0-120 bị chặn');
+  const lùiTốiĐa = (T0 + 59) - (T0 - 119);                                  // thời gian thực đã trôi - mốc đặt lùi = lợi thế tối đa
+  assert.equal(lùiTốiĐa, 178);
+  assert.ok(lùiTốiĐa <= 60 + 120, 'lợi thế tối đa <= 180 s');
+  attempt(T0 - 119)();                                                       // chấp nhận ở biên T0-119
+  assert.equal(e.mk().mgr.check().ok, true);
+});
+
+test('TC-71 #18: chép lại ĐỒNG THỜI clock.hakclk + license.haklic bản cũ (snapshot cục bộ) KHÔNG phát hiện được — giới hạn công bố; lợi thế = thời gian thực đã trôi kể từ snapshot, không vượt hạn giấy phép', (t) => {
+  const e = activated(t);
+  const lp = path.join(e.dir, 'license.haklic');
+  const snap = { clock: fs.readFileSync(e.clockFile), lic: fs.readFileSync(lp), at: e.state.nowSec };
+  e.state.nowSec += 3 * DAY; assert.equal(e.mk().mgr.check().ok, true);
+  fs.writeFileSync(e.clockFile, snap.clock); fs.writeFileSync(lp, snap.lic); fs.rmSync(e.anchorFile, { force: true });
+  const r = e.mk().mgr.check();
+  assert.equal(r.ok, true, 'GIỚI HẠN: snapshot cục bộ không bị phát hiện (không có nguồn thời gian ngoài)');
+  e.state.nowSec = r.expiresAt + 1;                                          // quá hạn thật vẫn bị chặn bất kể snapshot
+  assert.equal(e.mk().mgr.check().code, 'LICENSE_EXPIRED');
+});
+
+test('TC-71 #19: sau hạn giấy phép, xóa cả hai tệp + lùi giờ về TRƯỚC hạn: khóa; khôi phục chỉ bằng giấy phép HAK mới, không mở lại giấy phép cũ đã hết hạn', (t) => {
+  const e = activated(t);
+  const exp = e.mgr.check().expiresAt;
+  e.state.nowSec = exp + 100; assert.equal(e.mk().mgr.check().code, 'LICENSE_EXPIRED');
+  fs.rmSync(e.clockFile); fs.rmSync(e.anchorFile);
+  e.state.nowSec = exp - 3600;                                                // kẻ tấn công lùi về trước hạn
+  assert.equal(e.mk().mgr.check().ok, false, 'không mở lại được bằng giấy phép cũ');
+  const m = e.mk().mgr; const req = m.begin().request; m.confirmResponse(L.responseCode(e.issuer, req));
+  assert.throws(() => m.importFile(L.setupFile(e.issuer, req, { issuedAt: exp - 9 * DAY, expiresAt: exp - 1800 })), (err) => /ROLLBACK|EXPIRED/.test(err.code), 'giấy phép mới phải hợp lệ + không thể lùi mốc về trước thời điểm đã thấy quá hạn');
+});

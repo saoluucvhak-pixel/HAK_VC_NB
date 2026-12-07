@@ -472,7 +472,7 @@ app.whenReady().then(async () => {
           }
         };
         const authorize = installAdmin ? (company) => authorizeCompanyChange(company, normalizeMst(owner?.taxCode), assertStartupContext) : undefined;
-        if (!(await gate.reactivate(e.message, accept, authorize))) { app.exit(1); return; }
+        if (!(await gate.reactivate(e.message, accept, authorize, undefined, e.code))) { app.exit(1); return; }
         gate.archiveCurrent();
         const lic = gate.company();
         if (choice === 'existing') { ctx.selectCompany(lic.mstKey); ctx.open(); continue; }

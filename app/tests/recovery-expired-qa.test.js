@@ -61,7 +61,8 @@ for (const kind of storageKinds()) {
     assert.deepEqual(await adapter.run('reset', payload, caller), { username: account.username });
     await assert.rejects(adapter.run('reset', payload, caller), { code: 'FORBIDDEN' });
     assert.equal(manager.stillValid(), false);
-    assert.deepEqual(fs.readFileSync(licensePath), before);
+    const strip = (buf) => { const r = JSON.parse(L.fakeProtector.unprotect(buf).toString('utf8')); delete r.clockFloor; return r; };
+    assert.deepEqual(strip(fs.readFileSync(licensePath)), strip(before), 'giấy phép không đổi ngoài sàn đồng hồ');
     data.open();
     assert.deepEqual(data.store.all('DON_VI'), rows);
     assert.equal(data.store.all('AUDIT_LOG').filter((row) => row.action === 'AUTH_RESET_BY_RECOVERY_QA').length, 1);

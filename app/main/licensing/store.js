@@ -11,7 +11,8 @@ const { LicenseError, MAX_FILE_BYTES } = require('./protocol');
 const FILE_NAME = 'license.haklic';
 const CLOCK_FILE = 'clock.hakclk';
 const CLOCK_AUDIT = 'clock-recovery.log';
-const FLOOR_STEP_SEC = 3600;
+// Bước ghi mốc nhúng: sau khi xóa cả hai tệp trạng thái, đồng hồ chỉ lùi được tối đa FLOOR_STEP_SEC + CLOCK_ROLLBACK_SKEW_SEC (180 s).
+const FLOOR_STEP_SEC = 60;
 
 /** Lỗi mốc đồng hồ; `recoverable` = chỉ cho phép khôi phục qua giấy phép HAK MỚI đã xác minh (không bao giờ tự mở). */
 function clockError(message, recoverable) {

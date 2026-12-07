@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const status = (text, kind) => { $('status').textContent = text; $('status').className = kind || ''; };
+const status = (text, kind, code) => { $('status').textContent = text; $('status').className = kind || ''; $('status').dataset.code = code || ''; };
 const lock = (busy) => { for (const id of ['copy', 'check', 'import']) $(id).disabled = busy || (id === 'import' && !approved); };
 let approved = false;
 
@@ -9,7 +9,7 @@ let approved = false;
   $('name').textContent = `Kích hoạt ${info.name}`;
   $('machine').textContent = info.machine;
   $('request').value = info.request;
-  if (info.reason) { $('reason').textContent = info.reason; $('reason').hidden = false; }
+  if (info.reason) { $('reason').textContent = info.reason; $('reason').dataset.code = info.code || ''; $('reason').hidden = false; }
   $('recovery').hidden = !info.expiredRecovery;
   $('response').focus();
 })().catch((e) => status(e.message || String(e), 'bad'));
@@ -25,13 +25,13 @@ $('check').addEventListener('click', async () => {
   if (r.ok) {
     approved = true; $('check').disabled = true; $('response').readOnly = true; $('import').disabled = false; $('import').focus();
     status('Mã hợp lệ. Bấm Nạp file .haksetup… và chọn file HAK gửi.', 'good');
-  } else { lock(false); status(r.message, 'bad'); }
+  } else { lock(false); status(r.message, 'bad', r.code); }
 });
 $('import').addEventListener('click', async () => {
   lock(true);
   const r = await window.hakLicense.importFile();
   if (r.ok) { status('Đã kích hoạt. Đang mở phần mềm…', 'good'); return; }
-  lock(false); $('check').disabled = approved; if (r.message) status(r.message, 'bad');
+  lock(false); $('check').disabled = approved; if (r.message) status(r.message, 'bad', r.code);
 });
 $('close').addEventListener('click', () => window.hakLicense.close());
 
