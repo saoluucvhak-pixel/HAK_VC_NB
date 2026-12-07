@@ -81,7 +81,7 @@ function walk(dir, base = dir, out = new Map()) {
   record(`Hồi quy trên mã đã đóng gói: ${files.length} tệp, ${num('tests')} test, ${num('pass')} đạt, ${num('fail')} lỗi, ${num('skipped')} bỏ qua`, run.status === 0 && num('fail') === 0 && num('tests') > 0, (errs.length ? errs : failed).slice(0, 6).join(' ¦ ') || `exit=${run.status}`);
   // 4) Giao diện trên Windows cách ly: mã đóng gói + chính DGVC.exe đã cài (không giấy phép production)
   if (CAND) {
-    const ui = cp.spawnSync(process.execPath, [path.join(shipped, 'tests', 'e2e', 'final-ui.cjs'), '--shipped', shipped, '--exe', path.join(OUT, 'installed', 'DGVC.exe'), '--out', path.join(OUT, 'ui')], { cwd: shipped, encoding: 'utf8', timeout: 12 * 60000, maxBuffer: 64 * 1024 * 1024 });
+    const ui = cp.spawnSync(process.execPath, [path.join(shipped, 'tests', 'e2e', 'final-ui.cjs'), '--shipped', shipped, '--exe', path.join(OUT, 'installed', 'DGVC.exe'), '--out', path.join(OUT, 'ui')], { cwd: shipped, encoding: 'utf8', timeout: 12 * 60000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_PATH: path.join(APP, 'node_modules') } });
     fs.writeFileSync(path.join(OUT, 'ui.log'), `${ui.stdout || ''}\n${ui.stderr || ''}`);
     let ur = null; try { ur = JSON.parse(fs.readFileSync(path.join(OUT, 'ui', 'ui-results.json'), 'utf8')); } catch { /* không có */ }
     if (!ur) record('Kiểm tra giao diện Windows cách ly', false, `không có kết quả; exit=${ui.status}; ${(ui.stderr || '').slice(-400)}`);
