@@ -229,6 +229,14 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     }
     if (!w) { const aw2 = app.windows().find((x) => /activation/i.test(x.url())); const st = aw2 ? await aw2.locator('#status').innerText().catch(() => '') : ''; const rs = aw2 ? await aw2.locator('#reason').innerText().catch(() => '') : ''; record(`${c.key}: chẩn đoán khi không mở được cửa sổ làm việc`, true, `windows=${app.windows().map((x) => x.url().split(/[\\/]/).slice(-2).join('/')).join(' | ')}; status=${st}; reason=${rs}`); }
     if (!record(`${c.key} (${c.unit}): nạp giấy phép đúng công ty → mở cửa sổ làm việc`, !!w)) { await closeApp(app); throw new Error('Không mở được cửa sổ làm việc'); }
+    if (PACKAGED && process.platform === 'win32' && c.key === 'A' && MODE !== 'owner') {
+      // Bản QA không dùng safeStorage cho giấy phép nên khóa OSCrypt chỉ sinh ra khi đăng ký quản trị. Khởi tạo + lưu khóa trước (đóng/mở lại) như bản phát hành đã làm khi lưu giấy phép bằng DPAPI.
+      await app.evaluate(({ safeStorage }) => safeStorage.encryptString('warm')).catch(() => {});
+      await closeApp(app); await sleep(3000);
+      record('Khởi tạo khóa safeStorage trước (chỉ bản QA)', true, `LocalState=${lsKey()}`);
+      app = await launch(); w = await mainWin(app);
+      if (!w) { const aw3 = await activationWin(app, 5000); if (aw3) { await activate(app, aw3, c.unit, `${c.key}-lai`); w = await mainWin(app); } }
+    }
     await wizard(w, c.unit, { enroll: c.key === 'A' });
     record(`${c.key}: khởi tạo công ty ${c.unit} (thư mục dữ liệu riêng) + tài khoản quản trị → Tổng quan`, true);
     installIds[c.key] = await w.evaluate(async () => (await window.DGVC.api('setup.status', {})).installId).catch(() => '');
