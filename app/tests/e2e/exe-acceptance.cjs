@@ -236,8 +236,15 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
     lsMark[c.key] = await w.evaluate(() => window.DGVC.ls.get('qa.draft'));
     if (PACKAGED && process.platform === 'win32') await probeAdmin(app, `${c.key} trước nghiệp vụ`);
     if (PACKAGED && process.platform === 'win32' && c.key === 'A') {   // điểm kiểm: đóng rồi mở lại NGAY sau khi đăng ký quản trị bản cài
+      const ud = path.join(HOME, 'userData');
+      const sha = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 10) + `/${fs.statSync(f).size}`; } catch { return 'none'; } };
+      const blob = await app.evaluate(({ safeStorage }, f) => { const b = safeStorage.encryptString('tb'); (process.mainModule ? process.mainModule.require('node:fs') : require('node:fs')).writeFileSync(f, b); return `len=${b.length}`; }, path.join(ud, 'qa-testblob.bin')).catch((e) => `ERR ${e.message}`.slice(0, 60));
+      record('Điểm kiểm: trước đóng lần 1', true, `testblob ${blob}; install-admin.bin=${sha(path.join(ud, 'install-admin.bin'))}; LocalState=${lsKey()}`);
       await closeApp(app); await sleep(3000);
+      record('Điểm kiểm: sau đóng lần 1', true, `install-admin.bin=${sha(path.join(ud, 'install-admin.bin'))}; LocalState=${lsKey()}`);
       app = await launch(); w = await mainWin(app); await login(w, c.unit);
+      const tb = await app.evaluate(({ safeStorage }, f) => { try { return `OK ${safeStorage.decryptString((process.mainModule ? process.mainModule.require('node:fs') : require('node:fs')).readFileSync(f))}`; } catch (e) { return 'DECRYPT-ERR'; } }, path.join(ud, 'qa-testblob.bin')).catch((e) => `ERR ${e.message}`.slice(0, 60));
+      record('Điểm kiểm: sau mở lại lần 2', true, `testblob=${tb}; install-admin.bin=${sha(path.join(ud, 'install-admin.bin'))}; LocalState=${lsKey()}`);
       await probeAdmin(app, 'A mở lại ngay sau wizard (trước nghiệp vụ)');
     }
     const biz = await business(app, w, c.unit);
