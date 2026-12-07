@@ -89,7 +89,7 @@ function launch(args = []) {
   const env = { ...process.env, DGVC_NO_UPDATE_CHECK: '1', DGVC_USER_DATA: path.join(HOME, 'userData'), DGVC_DOCUMENTS: path.join(HOME, 'Documents'), LOCALAPPDATA: path.join(HOME, 'LocalAppData') };
   if (MODE === 'qa-unpackaged') { env.DGVC_LICENSE_DIR = licDir(); env.DGVC_LICENSE_TEST_KEY = issuer.publicRaw; }
   else if (MODE === 'owner') for (const k of ['DGVC_LICENSE_TEST_KEY', 'DGVC_QA_ISSUER_PRIVATE', 'DGVC_LICENSE_DIR']) delete env[k];
-  return electron.launch({ executablePath: PACKAGED ? EXE : require('electron'), args: PACKAGED ? ['--no-sandbox', ...args] : [APPDIR, '--no-sandbox', ...args], env });
+  return electron.launch({ executablePath: PACKAGED ? EXE : require('electron'), args: PACKAGED ? ['--no-sandbox', `--user-data-dir=${path.join(HOME, 'userData')}`, ...args] : [APPDIR, '--no-sandbox', ...args], env });
 }
 const closeApp = (app) => Promise.race([app.close().catch(() => {}), sleep(20000).then(() => { try { app.process().kill('SIGKILL'); } catch { /* đã thoát */ } })]);
 const isMain = (w) => /renderer[\\/]+index\.html$/.test(w.url());
