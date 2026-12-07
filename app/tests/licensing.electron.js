@@ -470,6 +470,37 @@ const status = async (w, re) => { await w.waitForFunction((src) => new RegExp(sr
     }
   }
 
+  // 14. KCS-F1/TC-71: mất clock.hakclk trên máy đã kích hoạt → app KHÔNG tự mở; màn kích hoạt báo đúng lý do;
+  //     giấy phép HAKA4 MỚI hợp lệ khôi phục được; giấy phép cũ/đã dùng bị từ chối; dữ liệu giữ nguyên.
+  {
+    const { AppContext } = require('../main/app/AppContext');
+    const chome = sandbox(); const ccfg = path.join(chome, 'userData', 'dgvc-config.json'); const COWNER = { username: 'chu.may', password: 'ChuMay2026' };
+    const cseed = new AppContext({ configFile: ccfg }); await cseed.init({ mode: 'NEW', dataFolder: path.join(chome, 'data'), unitCode: 'DH', loginMode: 'ACCOUNT', account: COWNER }); cseed.close();
+    const cenv = licensedEnv({ issuer, unit: 'DH' });
+    app = await launch(chome, cenv.env); let cw = await mainWindow(app); assert.ok(cw, 'máy đã kích hoạt mở thẳng app'); await closeApp(app);   // neo mốc lần đầu
+    const clockFile = path.join(cenv.dir, 'clock.hakclk'); assert.ok(fs.existsSync(clockFile), 'đã có clock.hakclk');
+    const oldLicense = fs.readFileSync(path.join(cenv.dir, 'license.haklic'));
+    fs.rmSync(clockFile);
+    app = await launch(chome, cenv.env); w = await activation(app);
+    assert.equal(await mainWindow(app, 800), null, 'thiếu mốc thời gian → KHÔNG mở cửa sổ làm việc');
+    assert.match(await w.textContent('#reason'), /Mốc thời gian giấy phép đã bị xóa.*kích hoạt lại bằng giấy phép HAK mới/s);
+    assert.ok(!fs.existsSync(clockFile), 'không tự tạo lại mốc');
+    const creq = await request(w);
+    await w.fill('#response', L.responseCode(issuer, creq)); await w.click('#check'); await status(w, /Mã hợp lệ/);
+    // giấy phép CŨ (phiên cũ) phát lại → bị từ chối, không đổi gì
+    const oldRec = JSON.parse(oldLicense.toString('utf8'));
+    await pickFile(app, writeFile('c-old.haksetup', Buffer.from(oldRec.authorization, 'base64'))); await w.click('#import'); await status(w, /mã yêu cầu khác|không hợp lệ|chữ ký/);
+    assert.ok(!fs.existsSync(clockFile)); assert.equal(await mainWindow(app, 500), null);
+    // giấy phép MỚI hợp lệ cho đúng phiên → mở app, tạo lại mốc, ghi audit; dữ liệu/tài khoản còn nguyên
+    await pickFile(app, writeFile('c-new.haksetup', L.setupFile(issuer, creq, { config: L.COMPANIES.DH }))); await w.click('#import');
+    cw = await mainWindow(app); assert.ok(cw, 'giấy phép mới hợp lệ → mở app');
+    assert.ok(fs.existsSync(clockFile), 'mốc được tạo lại'); assert.ok(fs.existsSync(path.join(cenv.dir, 'clock-recovery.log')), 'có nhật ký khôi phục');
+    await closeApp(app);
+    const cafter = new AppContext({ configFile: ccfg }); cafter.open();
+    assert.deepEqual(cafter.store.all('USERS').map((u) => [u.username, u.role]), [[COWNER.username, 'ADMIN']]); cafter.close();
+    log('mất clock.hakclk → không tự mở; giấy phép cũ bị từ chối; HAKA4 mới hợp lệ khôi phục mốc, dữ liệu + tài khoản giữ nguyên');
+  }
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('LICENSING ELECTRON OK');
 })().catch((e) => { console.error('LICENSING ELECTRON FAIL', e); process.exit(1); });

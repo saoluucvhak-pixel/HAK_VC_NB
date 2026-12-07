@@ -352,6 +352,7 @@ app.whenReady().then(async () => {
         return Number.isSafeInteger(ms.licenseClockMaxSec) && ms.licenseClockMaxSec > 0 ? ms.licenseClockMaxSec : null;
       },
       set: (maxSec) => bootProbe.writeMachineState({ licenseClockMaxSec: maxSec }),
+      reset: (maxSec) => bootProbe.resetLicenseClockAnchor(maxSec),
     };
     gate = createGate({ app, BrowserWindow, ipcMain, dialog, safeStorage, clipboard, clockAnchor, log });
     if (process.platform === 'win32') {

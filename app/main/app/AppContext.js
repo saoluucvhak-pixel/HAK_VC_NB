@@ -239,6 +239,20 @@ class AppContext {
     }
   }
 
+  /**
+   * Đặt lại neo mốc thời gian giấy phép — CHỈ gọi từ luồng kích hoạt đã xác minh giấy phép HAK mới (KCS-F1).
+   * Nếu machine-state.json hỏng: giữ nguyên bản hỏng làm bằng chứng (đổi tên .corrupt-<thời gian>) rồi ghi tệp mới; không xóa dữ liệu khác.
+   */
+  resetLicenseClockAnchor(maxSec) {
+    const f = this.machineStateFilePath();
+    if (!f) return;
+    try { this.readMachineState(); } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      fs.renameSync(f, `${f}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    }
+    this.writeMachineState({ licenseClockMaxSec: maxSec });
+  }
+
   /** Kiểm tra tiền điều kiện thư mục / ổ đĩa (read-only/offline/locked) mà không tạo kho trắng. */
   preflightFolder(folder, { requireWrite = true, checkData = false } = {}) {
     if (!folder) return { ok: false, code: 'NOT_INITIALIZED', message: 'Chưa cấu hình thư mục dữ liệu.' };

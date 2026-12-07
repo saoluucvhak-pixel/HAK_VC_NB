@@ -25,6 +25,25 @@ class LicenseManager {
     return nowSec;
   }
 
+  /**
+   * Cổng mốc thời gian cho LUỒNG KÍCH HOẠT được ủy quyền (không dùng khi mở ứng dụng).
+   * - Mốc hợp lệ: đi tiếp như thường.
+   * - LICENSE_CLOCK_INVALID có thể khôi phục (tệp mốc/neo bị xóa, hỏng): trả kế hoạch khôi phục; CHỈ được áp dụng sau khi giấy phép MỚI đã xác minh đầy đủ.
+   *   Vẫn chặn LICENSE_CLOCK_ROLLBACK nếu đồng hồ hiện tại thấp hơn bằng chứng còn lại (mốc đọc được ở nguồn nào đó): không có đường nào hạ mốc.
+   * - Mọi lỗi khác (kể cả không đọc được tệp vì quyền) và LICENSE_CLOCK_ROLLBACK: ném nguyên lỗi.
+   */
+  _clockForActivation(nowSec = this._seconds()) {
+    try { this._verifyMonotonicClock(nowSec); return { nowSec, recover: null }; } catch (e) {
+      if (e.code !== 'LICENSE_CLOCK_INVALID' || e.recoverable !== true) throw e;
+      const cs = this.clockStore || this.store;
+      const evidence = typeof cs.clockEvidence === 'function' ? cs.clockEvidence() : null;
+      if (evidence !== null && nowSec < evidence - CLOCK_ROLLBACK_SKEW_SEC) {
+        throw new protocol.LicenseError('Phát hiện đồng hồ hệ thống bị lùi lại so với mốc thời gian đã xác minh.', 'LICENSE_CLOCK_ROLLBACK');
+      }
+      return { nowSec, recover: { reason: e.message, evidence } };
+    }
+  }
+
   _advanceClock(nowSec = this._seconds()) {
     const cs = this.clockStore || this.store;
     if (cs && typeof cs.recordClock === 'function') cs.recordClock(nowSec);
@@ -87,15 +106,18 @@ class LicenseManager {
     this.approved = true;
   }
 
-  _openPending(bytes) {
+  /** `allowRecovery`: chỉ cho previewFile/importFile (luồng kích hoạt); verifyFile (khôi phục mật khẩu) không bao giờ được gỡ lỗi mốc. */
+  _openPending(bytes, { allowRecovery = false } = {}) {
     if (!this.pending || !this.approved) throw new protocol.LicenseError('Kiểm mã phản hồi HAKA4 trước, rồi mới nạp file .haksetup.');
-    const nowSec = this._verifyMonotonicClock();
+    let nowSec; let recover = null;
+    if (allowRecovery) ({ nowSec, recover } = this._clockForActivation());
+    else nowSec = this._verifyMonotonicClock();
     const opened = protocol.openSetup(bytes, { issuerKey: this.issuerKey, session: this.pending, machine: this.machine(), now: nowSec, product: this.product });
     const config = this.parseConfig(opened.config);
-    return { opened, config, nowSec };
+    return { opened, config, nowSec, recover };
   }
 
-  previewFile(bytes) { return this._openPending(bytes).config; }
+  previewFile(bytes) { return this._openPending(bytes, { allowRecovery: true }).config; }   // chỉ đọc, không ghi
 
   /** Như importFile nhưng KHÔNG lưu và không đụng giấy phép đang dùng (khôi phục mật khẩu): chỉ trả kết quả xác minh rồi hủy phiên chờ (dùng một lần). */
   verifyFile(bytes, { accept = () => {} } = {}) {
@@ -108,10 +130,22 @@ class LicenseManager {
 
   /** Bước 2: nạp file .haksetup (chỉ sau bước 1). Lưu rồi kiểm lại từ đĩa; lỗi thì không để lại giấy phép nửa vời. */
   importFile(bytes, { accept = () => {} } = {}) {
-    const { opened, config, nowSec } = this._openPending(bytes);
+    const { opened, config, nowSec, recover } = this._openPending(bytes, { allowRecovery: true });
     accept(config, opened);   // đối chiếu thêm của app (vd mã số thuế với dữ liệu) — ném lỗi thì CHƯA lưu gì
+    const cs = this.clockStore || this.store;
+    let audit = null;
+    if (recover) {
+      // KHÔI PHỤC MỐC (KCS-F1): giấy phép MỚI đã xác minh chữ ký, đúng sản phẩm/máy, còn hạn, gắn đúng phiên yêu cầu vừa tạo (chống phát lại).
+      // Mốc đặt = max(đồng hồ hiện tại, bằng chứng còn lại): không bao giờ thấp hơn. Thứ tự bước an toàn khi bị ngắt ở bất kỳ bước nào:
+      // mốc chỉ đi lên; thiếu mốc ⇒ vẫn fail-closed; lặp lại luồng kích hoạt hoàn tất.
+      const target = Math.max(nowSec, recover.evidence || 0);
+      audit = { requestSha256: require('node:crypto').createHash('sha256').update(this.pending.wire).digest('hex'), mst: config && config.mstKey ? String(config.mstKey) : '', newMaxSec: target, previousEvidenceSec: recover.evidence, issuedAt: opened.issuedAt, expiresAt: opened.expiresAt };
+      if (typeof cs.auditClock === 'function') cs.auditClock({ phase: 'begin', code: 'LICENSE_CLOCK_INVALID', ...audit });
+      cs.resetClock(target);
+    }
     this.store.save(this.pending, bytes);
     this._advanceClock(nowSec);
+    if (audit && typeof cs.auditClock === 'function') cs.auditClock({ phase: 'done', ...audit });
     this.pending = null; this.approved = false;
     this.cache = { at: this.now(), expiresAt: opened.expiresAt, config };
     return { expiresAt: opened.expiresAt, config };

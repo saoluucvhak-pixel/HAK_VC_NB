@@ -1,0 +1,296 @@
+'use strict';
+/**
+ * KCS-F1 / TC-71 — khôi phục có ủy quyền sau khi mất/hỏng mốc đồng hồ giấy phép.
+ * Nguyên tắc kiểm chứng:
+ *  - Không bao giờ bỏ qua LICENSE_CLOCK_INVALID / LICENSE_CLOCK_ROLLBACK khi MỞ ứng dụng (check()).
+ *  - Chỉ MỘT đường khôi phục: nạp giấy phép HAKA4 + .haksetup MỚI, ràng buộc phiên yêu cầu vừa tạo (nonce + X25519),
+ *    ký hợp lệ, đúng sản phẩm/máy/MST, còn hạn. Giấy phép cũ/đã dùng/sai thì không đổi gì.
+ *  - Mốc đồng hồ chỉ đặt lại LÊN (không bao giờ thấp hơn bằng chứng còn lại); lùi đồng hồ vẫn chặn.
+ * Mỗi ca: expected/actual rõ ràng.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { LicenseManager } = require('../main/licensing/manager');
+const { LicenseStore, CLOCK_FILE } = require('../main/licensing/store');
+const { parseCompany } = require('../main/licensing/company');
+const { fingerprint } = require('../main/licensing/machineId');
+const L = require('./licensing-lib');
+
+const DAY = 86400;
+const T0 = 1796209200;
+
+function env(t, { anchorKind = 'file' } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-clock-rec-'));
+  t.after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* đã xóa */ } });
+  const issuer = L.makeIssuer();
+  const machine = () => fingerprint('11111111-2222-3333-4444-555555555555', 'VOL-REC');
+  const state = { nowSec: T0 };
+  const anchorFile = path.join(dir, 'machine-state.json');
+  const clockAnchor = {
+    get: () => {
+      if (!fs.existsSync(anchorFile)) return null;
+      const v = JSON.parse(fs.readFileSync(anchorFile, 'utf8')).licenseClockMaxSec;   // hỏng → ném (giống AppContext.readMachineState)
+      return Number.isSafeInteger(v) && v > 0 ? v : null;
+    },
+    set: (v) => fs.writeFileSync(anchorFile, JSON.stringify({ licenseClockMaxSec: v })),
+    reset: (v) => fs.writeFileSync(anchorFile, JSON.stringify({ licenseClockMaxSec: v })),
+  };
+  const mk = (extra = {}) => {
+    const store = new LicenseStore(dir, L.fakeProtector, { clockAnchor });
+    const mgr = new LicenseManager({ issuerKey: issuer.publicRaw, store, clockStore: store, machine, now: () => state.nowSec * 1000, parseConfig: parseCompany, ...extra });
+    return { store, mgr };
+  };
+  const activate = (mgr, opts = {}) => {
+    const req = mgr.begin().request;
+    mgr.confirmResponse(L.responseCode(issuer, req));
+    const file = L.setupFile(issuer, req, { config: opts.config || L.COMPANIES.DH, issuedAt: state.nowSec - 60, expiresAt: state.nowSec + (opts.days || 30) * DAY, ...(opts.setup || {}) });
+    return { req, file };
+  };
+  return { dir, issuer, machine, state, clockAnchor, anchorFile, clockFile: path.join(dir, CLOCK_FILE), mk, activate };
+}
+
+/** Máy đã kích hoạt DH và đã neo mốc. */
+function activated(t) {
+  const e = env(t);
+  const { mgr, store } = e.mk();
+  const { file } = e.activate(mgr);
+  mgr.importFile(file);
+  assert.equal(mgr.check().ok, true);
+  e.licenseBytes = fs.readFileSync(path.join(e.dir, 'license.haklic'));
+  return { ...e, mgr, store };
+}
+
+const recoverWith = (e, opts) => {
+  const { mgr, store } = e.mk();
+  const first = mgr.check();
+  const { file } = e.activate(mgr, opts);
+  const res = mgr.importFile(file);
+  return { first, res, mgr, store };
+};
+
+test('KCS-F1/TC-71 #1: xóa clock.hakclk → check() chặn LICENSE_CLOCK_INVALID; giấy phép MỚI hợp lệ kích hoạt được, mốc đặt lại lên, audit ghi nhận', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 10 * DAY;
+  e.mgr.check();                      // đẩy neo lên T0+10d
+  const anchorBefore = e.clockAnchor.get();
+  fs.rmSync(e.clockFile);
+  const { first, res, mgr } = recoverWith(e, {});
+  assert.equal(first.ok, false, 'expected: chặn khi mở ứng dụng');
+  assert.equal(first.code, 'LICENSE_CLOCK_INVALID');
+  assert.ok(res.expiresAt > e.state.nowSec, 'expected: giấy phép mới nạp được');
+  assert.equal(mgr.check().ok, true, 'expected: mở được sau khôi phục');
+  assert.ok(fs.existsSync(e.clockFile), 'expected: clock.hakclk được tạo lại');
+  assert.ok(e.clockAnchor.get() >= anchorBefore, 'expected: neo mốc không bao giờ thấp hơn bằng chứng cũ');
+  const audit = fs.readFileSync(path.join(e.dir, 'clock-recovery.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(audit.map((a) => a.phase), ['begin', 'done']);
+  assert.ok(!JSON.stringify(audit).includes('secret'), 'expected: audit không chứa bí mật');
+});
+
+test('KCS-F1/TC-71 #2: clock.hakclk hỏng/bị thay bằng rác → chặn; giấy phép mới khôi phục được', (t) => {
+  const e = activated(t);
+  e.state.nowSec += DAY; e.mgr.check();
+  fs.writeFileSync(e.clockFile, crypto32());
+  const { first, mgr } = recoverWith(e, {});
+  assert.equal(first.code, 'LICENSE_CLOCK_INVALID');
+  assert.equal(mgr.check().ok, true);
+});
+const crypto32 = () => require('node:crypto').randomBytes(40);
+
+test('KCS-F1/TC-71 #3: clock.hakclk bị thay bằng mốc TƯƠNG LAI (giả bản cũ/tương lai) → LICENSE_CLOCK_ROLLBACK và giấy phép mới KHÔNG gỡ được', (t) => {
+  const e = activated(t);
+  // dựng mốc tương lai hợp lệ về định dạng
+  const future = e.state.nowSec + 400 * DAY;
+  fs.writeFileSync(e.clockFile, L.fakeProtector.protect(Buffer.from(JSON.stringify({ version: 1, maxSec: future }), 'utf8')));
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().code, 'LICENSE_CLOCK_ROLLBACK');
+  const { file } = e.activate(mgr);
+  assert.throws(() => mgr.importFile(file), (err) => err.code === 'LICENSE_CLOCK_ROLLBACK');
+  assert.equal(JSON.parse(L.fakeProtector.unprotect(fs.readFileSync(e.clockFile)).toString()).maxSec, future, 'expected: không đổi mốc');
+});
+
+test('KCS-F1/TC-71 #4: đồng hồ hệ thống lùi quá 120 giây → LICENSE_CLOCK_ROLLBACK; không có đường mở khóa bằng giấy phép mới', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 2 * DAY; e.mgr.check();
+  e.state.nowSec -= 3600;
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().code, 'LICENSE_CLOCK_ROLLBACK');
+  const { file } = e.activate(mgr);
+  assert.throws(() => mgr.importFile(file), (err) => err.code === 'LICENSE_CLOCK_ROLLBACK');
+});
+
+test('KCS-F1/TC-71 #5: machine-state.json (neo) bị xóa → mốc trong clock.hakclk vẫn dùng được, không khóa, không hạ mốc', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 3 * DAY; e.mgr.check();
+  const before = e.clockAnchor.get();
+  fs.rmSync(e.anchorFile);
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().ok, true);
+  assert.ok(e.clockAnchor.get() >= before, 'expected: neo được dựng lại không thấp hơn mốc cũ');
+});
+
+test('KCS-F1/TC-71 #6: machine-state.json hỏng → chặn LICENSE_CLOCK_INVALID; giấy phép mới khôi phục; neo được ghi lại', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 3 * DAY; e.mgr.check();
+  const before = e.clockAnchor.get();
+  fs.writeFileSync(e.anchorFile, '{hỏng');
+  const { first, mgr } = recoverWith(e, {});
+  assert.equal(first.code, 'LICENSE_CLOCK_INVALID');
+  assert.equal(mgr.check().ok, true);
+  assert.ok(e.clockAnchor.get() >= before);
+});
+
+test('KCS-F1/TC-71 #7: machine-state.json lùi về bản cũ (mốc thấp) → clock.hakclk giữ mốc cao, không bị hạ', (t) => {
+  const e = activated(t);
+  e.state.nowSec += 5 * DAY; e.mgr.check();
+  const high = e.clockAnchor.get();
+  e.clockAnchor.set(T0 - 1000);
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().ok, true);
+  assert.ok(e.clockAnchor.get() >= high, 'expected: neo tự phục hồi lên mốc cao');
+});
+
+test('KCS-F1/TC-71 #8: GIỚI HẠN ĐÃ CÔNG BỐ — xóa CẢ HAI (clock.hakclk + machine-state.json) = như lần đầu (không có nguồn thời gian bên ngoài)', (t) => {
+  const e = activated(t);
+  fs.rmSync(e.clockFile); fs.rmSync(e.anchorFile);
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().ok, true, 'actual hiện tại: coi như nâng cấp từ 1.12.0; giới hạn được công bố, không tuyên bố chống được');
+});
+
+test('KCS-F1/TC-71 #9: giấy phép CŨ (phiên cũ) bị phát lại sau khi mất clock → bị từ chối, trạng thái không đổi', (t) => {
+  const e = activated(t);
+  const oldFile = fs.readFileSync(path.join(e.dir, 'license.haklic'));
+  const oldRec = JSON.parse(L.fakeProtector.unprotect(oldFile).toString());
+  const oldSetup = Buffer.from(oldRec.authorization, 'base64');
+  fs.rmSync(e.clockFile);
+  const { mgr } = e.mk();
+  mgr.begin();
+  assert.throws(() => mgr.confirmResponse('HAKA4.xxxx'), /./);
+  // phiên mới + file .haksetup của phiên CŨ
+  const req = mgr.pending.wire;
+  mgr.confirmResponse(L.responseCode(e.issuer, req));
+  assert.throws(() => mgr.importFile(oldSetup), (err) => err.code === 'LICENSE_OTHER_REQUEST');
+  assert.equal(fs.existsSync(e.clockFile), false, 'expected: không tạo lại clock từ giấy phép cũ');
+  assert.equal(e.mk().mgr.check().code, 'LICENSE_CLOCK_INVALID');
+});
+
+test('KCS-F1/TC-71 #10: giấy phép MỚI nhưng sai (hết hạn / ký sai / sai máy / sai sản phẩm / sai MST) → không đổi clock, không lưu', (t) => {
+  const e = activated(t);
+  e.state.nowSec += DAY; e.mgr.check();
+  fs.rmSync(e.clockFile);
+  const other = L.makeIssuer();
+  const cases = [
+    ['hết hạn', (req) => L.setupFile(e.issuer, req, { issuedAt: e.state.nowSec - 2 * DAY, expiresAt: e.state.nowSec - DAY }), 'LICENSE_EXPIRED'],
+    ['chưa có hiệu lực (issuedAt tương lai)', (req) => L.setupFile(e.issuer, req, { issuedAt: e.state.nowSec + DAY, expiresAt: e.state.nowSec + 9 * DAY }), 'LICENSE_EXPIRED'],
+    ['ký sai khóa', (req) => L.setupFile(e.issuer, req, { signWith: other }), 'LICENSE_SIGNATURE'],
+    ['sai mã yêu cầu trong thân', (req) => L.setupFile(e.issuer, req, { requestInBody: 'HAK4.khac' }), 'LICENSE_OTHER_REQUEST'],
+  ];
+  for (const [name, mkFile, code] of cases) {
+    const { mgr } = e.mk();
+    const req = mgr.begin().request; mgr.confirmResponse(L.responseCode(e.issuer, req));
+    assert.throws(() => mgr.importFile(mkFile(req)), (err) => err.code === code, `${name}: expected ${code}`);
+    assert.equal(fs.existsSync(e.clockFile), false, `${name}: không được tạo lại clock`);
+  }
+  // sai máy
+  const wrongMachine = new LicenseManager({ issuerKey: e.issuer.publicRaw, store: new LicenseStore(e.dir, L.fakeProtector, { clockAnchor: e.clockAnchor }), machine: () => fingerprint('99999999-2222-3333-4444-555555555555', 'VOL-X'), now: () => e.state.nowSec * 1000, parseConfig: parseCompany });
+  wrongMachine.clockStore = wrongMachine.store;
+  const req = wrongMachine.begin().request; wrongMachine.confirmResponse(L.responseCode(e.issuer, req));
+  const wrongM = e.mk().mgr; const real = wrongM.begin().request; wrongM.confirmResponse(L.responseCode(e.issuer, real));
+  assert.throws(() => wrongM.importFile(L.setupFile(e.issuer, req, {})), /./);
+  assert.equal(fs.existsSync(e.clockFile), false);
+  // sai MST (accept từ chối) → chưa ghi gì
+  const { mgr } = e.mk();
+  const { file } = e.activate(mgr);
+  assert.throws(() => mgr.importFile(file, { accept: () => { throw new Error('MST không khớp dữ liệu'); } }), /MST không khớp/);
+  assert.equal(fs.existsSync(e.clockFile), false, 'expected: accept từ chối → chưa đổi clock');
+  assert.deepEqual(fs.readFileSync(path.join(e.dir, 'license.haklic')), e.licenseBytes, 'expected: giấy phép cũ nguyên vẹn');
+});
+
+test('KCS-F1/TC-71 #11: dùng lại CÙNG file giấy phép đã nạp thành công → bị từ chối (phiên đã dùng một lần)', (t) => {
+  const e = activated(t);
+  fs.rmSync(e.clockFile);
+  const { mgr } = e.mk();
+  const { file } = e.activate(mgr);
+  mgr.importFile(file);
+  assert.throws(() => mgr.importFile(file), /Kiểm mã phản hồi|HAKA4/);
+  fs.rmSync(e.clockFile);
+  const m2 = e.mk().mgr; m2.begin(); m2.confirmResponse(L.responseCode(e.issuer, m2.pending.wire));
+  assert.throws(() => m2.importFile(file), (err) => err.code === 'LICENSE_OTHER_REQUEST');
+});
+
+test('KCS-F1/TC-71 #12: file clock KHÔNG đọc được (quyền bị từ chối/không phải tệp) → fail-closed, KHÔNG khôi phục', (t) => {
+  const e = activated(t);
+  fs.rmSync(e.clockFile); fs.mkdirSync(e.clockFile);   // đọc ra EISDIR (đại diện lỗi quyền truy cập)
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().code, 'LICENSE_CLOCK_INVALID');
+  const { file } = e.activate(mgr);
+  assert.throws(() => mgr.importFile(file), (err) => err.code === 'LICENSE_CLOCK_INVALID');
+  assert.ok(fs.statSync(e.clockFile).isDirectory(), 'expected: không ghi đè');
+});
+
+test('KCS-F1/TC-71 #13: previewFile và verifyFile (khôi phục mật khẩu) KHÔNG ghi và KHÔNG gỡ lỗi đồng hồ', (t) => {
+  const e = activated(t);
+  fs.rmSync(e.clockFile);
+  const { mgr } = e.mk();
+  const { file } = e.activate(mgr);
+  assert.doesNotThrow(() => mgr.previewFile(file));            // xem trước để đối chiếu công ty
+  assert.equal(fs.existsSync(e.clockFile), false, 'expected: preview không ghi');
+  assert.throws(() => mgr.verifyFile(file), (err) => err.code === 'LICENSE_CLOCK_INVALID');
+  assert.equal(fs.existsSync(e.clockFile), false);
+});
+
+test('KCS-F1/TC-71 #14: ngắt giữa chừng sau từng bước ghi → không bao giờ rơi vào trạng thái cho phép khi thiếu mốc; lặp lại hoàn tất được', (t) => {
+  for (const failAt of ['resetClock', 'save', 'advance']) {
+    const e = activated(t);
+    e.state.nowSec += 2 * DAY; e.mgr.check();
+    const evidence = e.clockAnchor.get();
+    fs.rmSync(e.clockFile);
+    const { mgr, store } = e.mk();
+    const { file } = e.activate(mgr);
+    const orig = { resetClock: store.resetClock.bind(store), save: store.save.bind(store), recordClock: store.recordClock.bind(store) };
+    let n = 0;
+    if (failAt === 'resetClock') store.resetClock = () => { throw new Error('KILL'); };
+    if (failAt === 'save') store.save = () => { throw new Error('KILL'); };
+    if (failAt === 'advance') store.recordClock = (...a) => { n += 1; if (n === 1) throw new Error('KILL'); return orig.recordClock(...a); };
+    assert.throws(() => mgr.importFile(file), /KILL/, failAt);
+    // sau "kill": quy trình mới. Mốc không bao giờ thấp hơn bằng chứng; hoặc fail-closed hoặc mở được với giấy phép đang có hiệu lực.
+    const after = e.mk().mgr.check();
+    const clockSec = fs.existsSync(e.clockFile) ? JSON.parse(L.fakeProtector.unprotect(fs.readFileSync(e.clockFile)).toString()).maxSec : null;
+    assert.ok(clockSec === null || clockSec >= evidence, `${failAt}: mốc không được thấp hơn bằng chứng (${clockSec} < ${evidence})`);
+    if (clockSec === null) assert.equal(after.code, 'LICENSE_CLOCK_INVALID', `${failAt}: thiếu mốc phải fail-closed`);
+    // lặp lại → hoàn tất
+    const again = e.mk(); const second = e.activate(again.mgr);
+    again.mgr.importFile(second.file);
+    assert.equal(e.mk().mgr.check().ok, true, `${failAt}: lặp lại phải kích hoạt được`);
+  }
+});
+
+test('KCS-F1/TC-71 #15: ba công ty — khôi phục đồng hồ không sửa chéo; giấy phép/dữ liệu đã lưu của từng công ty giữ nguyên byte', (t) => {
+  const e = env(t);
+  const mst = {};
+  const stores = {};
+  for (const [k, cfg] of Object.entries({ DH: L.COMPANIES.DH, HAKQN: L.COMPANIES.HAKQN, HAK: L.COMPANIES.HAK })) {
+    const d = path.join(e.dir, 'licenses', k);
+    const store = new LicenseStore(d, L.fakeProtector, { clockDir: e.dir, clockAnchor: e.clockAnchor });
+    stores[k] = store; mst[k] = cfg;
+  }
+  const primary = e.mk();
+  for (const k of Object.keys(stores)) {
+    const req = primary.mgr.begin().request; primary.mgr.confirmResponse(L.responseCode(e.issuer, req));
+    primary.mgr.importFile(L.setupFile(e.issuer, req, { config: mst[k], issuedAt: e.state.nowSec - 60, expiresAt: e.state.nowSec + 60 * DAY }));
+    const rec = primary.store.load(); stores[k].save(rec.session, rec.authorization);
+  }
+  const bytesBefore = Object.fromEntries(Object.entries(stores).map(([k, s]) => [k, fs.readFileSync(s.file)]));
+  fs.rmSync(e.clockFile);
+  const { mgr } = e.mk();
+  assert.equal(mgr.check().code, 'LICENSE_CLOCK_INVALID');
+  const { file } = e.activate(mgr, { config: mst.HAKQN });
+  mgr.importFile(file);
+  for (const k of Object.keys(stores)) {
+    assert.deepEqual(fs.readFileSync(stores[k].file), bytesBefore[k], `${k}: giấy phép lưu của công ty không đổi`);
+    const m = new LicenseManager({ issuerKey: e.issuer.publicRaw, store: stores[k], clockStore: e.mk().store, machine: e.machine, now: () => e.state.nowSec * 1000, parseConfig: parseCompany });
+    assert.equal(m.check().ok, true, `${k}: vẫn mở được sau khôi phục`);
+  }
+});
