@@ -30,3 +30,10 @@ Ghi chú phạm vi: không đổi khóa công khai, Product ID, App ID, HAK V4, 
 - Kết luận: **KCS-F1 ĐÓNG** (khôi phục chỉ bằng giấy phép HAK mới đã xác minh; không lùi mốc; rollback/future-clock không khôi phục được; giấy phép cũ phát lại bị từ chối; `check()`/preview/verify không ghi; ngắt giữa chừng không để máy ở trạng thái mở khi thiếu mốc).
 - Phát hiện nhỏ (không chặn): nhật ký kiểm toán nuốt lỗi ghi; EACCES khi cách ly machine-state.json cho lỗi thô (vẫn fail-closed); log chứa MST/hạn.
 - KHÔNG đủ bằng chứng: Windows thật (antivirus khóa tệp, DPAPI ACL), Electron thật cho nhánh `clockAnchor.reset`, phía HAK kiểm ngày cấp. Cần chạy owner-mode trên EXE mới để đóng.
+
+## KCS độc lập — lỗ hổng "xóa cả hai tệp trạng thái" (mã sản phẩm 5a2da76 → sửa thêm 55175d6)
+- Phát hiện (nội bộ khi rà TC-71): ở 23c4c0f xóa `clock.hakclk` + `machine-state.json` được coi như lần đầu ⇒ lùi đồng hồ để kéo dài thời hạn. Sửa: mốc nhúng `clockFloor` trong `license.haklic`.
+- KCS độc lập: RED trên mã trước sửa (#8, #8b, #8c đỏ), GREEN sau sửa (17/17; `licensing*` + `recovery*` 80/80). Kết luận **ĐÓNG** cho kịch bản đã công bố. Phát hiện 🟡: ghi mốc nhúng lỗi (EPERM/đĩa đầy) làm `check()` trả lỗi ⇒ **đã sửa** ở 55175d6 (best-effort, test #16); lỗi cách ly `machine-state.json` (EACCES) nay báo rõ.
+- Giới hạn còn lại (KCS xác nhận là giới hạn offline, không phải lỗ hổng mới): chép lại đồng thời bản cũ license.haklic + clock.hakclk; cửa sổ hẹp ngay sau nâng cấp 1.12.0; hành vi HAK phát giấy phép mới chưa kiểm.
+- KHÔNG đủ bằng chứng: Windows thật (DPAPI, antivirus giữ tệp), khóa single-instance giữa `_bumpLicenseFloor` và `save`. Cần owner-mode trên EXE #4.
+

@@ -6,11 +6,11 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 | Hạng mục | Giá trị |
 |---|---|
 | PR / Issue | PR #87 (`task/86-v113-checkpoint`) / Issue #86 |
-| SHA mã sản phẩm ứng viên MỚI | `23c4c0fdac2d9d0da7ddc24e662b6fd69f00c2d0` (sửa KCS-F1 theo chỉ đạo chủ sở hữu; commit sau chỉ là test/CI/tài liệu). Ứng viên cũ `92852eb` (EXE f8c1230a…) **bị thay thế**, không dùng để phát hành |
-| Release run (Setup, publish=false) | `47797619986` (CI 5/5 xanh), artifact `16051530617` |
+| SHA mã sản phẩm ứng viên (#4) | `55175d6e2d59a2839371c8a948d69b012fd15d25` (sửa KCS-F1 + chặn "xóa cả hai tệp trạng thái"; commit sau chỉ là test/CI/QA/tài liệu). Các ứng viên trước (`92852eb` EXE f8c1230a…, `23c4c0f` EXE ca5c1dee…, `5a2da76` EXE 01fe785e…) **bị thay thế**, không phát hành |
+| Release run (Setup, publish=false) | `47819464187`, artifact `16061955555` |
 | Preflight run | `47732415563` |
-| EXE SHA-256 (chưa ký) | `ca5c1dee0f8fd6add8286d65c638249b8d6234c9748a976d547ec0a713178b3d` (111310171 byte). Cũ, bị thay thế: `f8c1230a…` |
-| BUILD_INFO | gitSha 23c4c0f · signed=false · hakr1Production=false |
+| EXE SHA-256 (chưa ký) | `0e2718029305492a6b4929bfee8a0b6bc13c0dec5d13c588b710ccb0999cf981` (111358020 byte) |
+| BUILD_INFO | gitSha 55175d6 · signed=false · hakr1Production=false |
 | Hồi quy mã đóng gói (Windows) | run `47738077455`, check-run "QA Final Regression (shipped code)" = success (HEAD `f20c2bc`) |
 
 ## 2. Kết quả
@@ -28,15 +28,16 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 - TC-71 và TC-30: xem `HAK_ACCEPTANCE_MATRIX.md`. KCS độc lập lưu ý: bước "gỡ cài đặt" ở run này là chế độ ACCEPTANCE (không phải đường gỡ thông thường); các assertion TC-71 chỉ kiểm "có cửa sổ kích hoạt", không kiểm mã lỗi.
 - Lịch sử trung thực: hai lần chạy trước (47778136575, 47780716163) dừng do lỗi harness thử nghiệm (chọn thẻ công ty; chờ bước 1 trình hướng dẫn), không phát hiện lỗi sản phẩm; mỗi lần phải cấp lại giấy phép do giấy phép gắn máy runner.
 
-## 2c. Ứng viên MỚI (23c4c0f) — kết quả đến nay
-- CI trên 23c4c0f: test, test-sqlite, electron, quality, audit đều thành công. Hồi quy mã đóng gói trên EXE mới (check "QA Final Regression") = success; preflight cài đặt/nâng cấp/rollback từ 1.12.0 trên EXE mới: success (kết luận "neutral" = chưa chạy cổng owner).
-- Test đơn vị mới `licensing.clock-recovery.test.js` 15 ca + kịch bản Electron 14; rehearsal Windows trên bản QA đóng gói: 71/71 (gồm khôi phục bằng giấy phép mới, từ chối giấy phép cũ, nhật ký khôi phục).
-- KCS độc lập (đọc mã + chạy test): trên mã cũ 92852eb 9/15 ca ĐỎ (không có đường khôi phục), trên 23c4c0f 15/15 XANH, `licensing*.test.js` 63/63. Kết luận **KCS-F1: ĐÓNG** trong phạm vi module. Ghi chú nhỏ: nhật ký kiểm toán nuốt lỗi ghi; lỗi thô nếu đổi tên machine-state.json bị EACCES (vẫn fail-closed); log chứa MST/hạn giấy phép.
-- **CHƯA có**: chạy owner-mode TC-71/TC-30 trên chính EXE mới `ca5c1dee…` với giấy phép HAK thật (cần cấp lại giấy phép do giấy phép gắn máy runner); KCS đối với EXE cuối; ký Authenticode.
+## 2c. Ứng viên #4 (55175d6) — kết quả đến nay
+- CI trên HEAD `fa78931`: test, test-sqlite, electron, quality, audit, QA Final Regression (mã đóng gói), QA Production Upgrade (preflight cài/nâng cấp/rollback từ 1.12.0, "neutral" = chưa chạy cổng owner), rehearsal Windows đóng gói **81/81** — đều thành công. Ghi chú trung thực: job `electron` trên 55175d6 lỗi một lần ở `electron.smoke.js` (toast import hết thời gian chờ, không liên quan giấy phép), chạy lại thành công.
+- **Lỗ hổng thực chất đã sửa:** ở 23c4c0f, xóa đồng thời `clock.hakclk` + `machine-state.json` bị coi như lần đầu ⇒ lùi đồng hồ hệ thống kéo dài được thời hạn. Nay mốc tối thiểu được NHÚNG trong `license.haklic` (bảo vệ DPAPI, chỉ tăng, ghi lại khi chênh ≥ 1 giờ, best-effort). Xóa cả hai tệp ⇒ `LICENSE_CLOCK_INVALID` (khôi phục chỉ bằng giấy phép HAK mới, đồng hồ lùi ⇒ `LICENSE_CLOCK_ROLLBACK`). Nâng cấp từ 1.12.0 (chưa có mốc nhúng) khởi tạo bình thường.
+- Test đơn vị: `licensing.clock-recovery.test.js` 18 ca; `npm test` 716 test, 0 lỗi, 5 skipped.
+- KCS độc lập (đọc mã + chạy test + RED/GREEN): KCS-F1 **ĐÓNG**; lỗ hổng "xóa cả hai" **ĐÓNG** (RED trên mã cũ 3 ca đỏ #8/#8b/#8c, GREEN 17/17); phát hiện 🟡 "ghi mốc nhúng lỗi chặn người dùng" đã sửa (test #16). Không có phát hiện 🔴/🟠.
+- **CHƯA có:** owner-mode trên EXE #4 với giấy phép HAK thật (yêu cầu cấp phép #7482564964: 7 giấy phép); KCS độc lập trên EXE đóng gói chạy thật; ký Authenticode.
 
 ## 3. Giới hạn công bố
 - TC-30: PASS có điều kiện (KCS độc lập đã rà) — gỡ/cài chạy ở chế độ ACCEPTANCE (không xóa registry/lối tắt), kích hoạt lại chỉ kiểm cho DH, máy QA cách ly.
-- TC-71: **PARTIAL (chờ owner-mode trên EXE mới)** — KCS-F1 đã sửa và KCS độc lập đóng ở mức module; còn thiếu bằng chứng EXE đóng gói + giấy phép thật. Giới hạn công bố: không chống snapshot toàn đĩa VM/OS; không có nguồn thời gian ngoài; xóa cả `clock.hakclk` lẫn `machine-state.json` ≡ lần đầu/nâng cấp từ 1.12.0; `machine-state.json` hỏng được cách ly và mất cờ firstAdmin (đã được AuthService chặn khi kho đã có tài khoản).
+- TC-71: **PARTIAL (chờ owner-mode trên EXE #4)**. Giới hạn công bố: (1) không chống snapshot toàn đĩa VM/OS; chép lại đồng thời bản cũ của `clock.hakclk` và `license.haklic` đưa mốc về thời điểm snapshot; (2) không có nguồn thời gian bên ngoài; (3) mốc nhúng chỉ nâng khi chênh ≥ 1 giờ ⇒ sau khi xóa hai tệp, lùi thêm tối đa ~1 giờ + dung sai 120 giây; (4) từ lúc nâng cấp 1.12.0 đến lần mở đầu tiên chưa có mốc nhúng; (5) xóa cả `license.haklic` buộc phải có giấy phép HAK mới; việc HAK ràng `issuedAt` với đồng hồ thật nằm phía HAK, chưa kiểm; (6) `machine-state.json` hỏng được cách ly, cờ firstAdmin mất (AuthService chặn khi kho đã có tài khoản).
 - Giới hạn môi trường kiểm thử: runner Windows đặt mật khẩu bằng `net user` để tự động hóa hộp thoại xác thực bản cài; bước này làm dữ liệu DPAPI không đọc lại được nếu không gọi `LogonUser` một lần trước khi chạy (lỗi môi trường kiểm thử, không phải lỗi sản phẩm — bản dựng không đổi).
 - 21 mục License Center NOT_RUN: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md`.
 - Chưa ký số (signed=false); HAKR1/HAKRA1 production OFF.
