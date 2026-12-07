@@ -220,6 +220,7 @@
   D.views.login = {
     async render() {
       const st = await D.api('setup.status', {}, { quiet: true });
+      if (st && !st.error) D.setLsScope(st.installId);
       if (st.offlineVolume) {
         return h('div', { class: 'card', role: 'alert' },
           h('h2', {}, 'Không truy cập được thư mục dữ liệu'),

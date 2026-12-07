@@ -12,8 +12,6 @@ const FORMAT = 1;
 const SIDECARS = ['subcontract', 'archive'];
 const REOPENING = new Set();
 // Định danh TIẾN TRÌNH (không chỉ PID): PID bị hệ điều hành tái sử dụng sau khi tiến trình cũ kết thúc.
-const BOOT_ID = crypto.randomBytes(8).toString('hex');
-const STARTED_AT_MS = Math.round(Date.now() - process.uptime() * 1000);
 const START_TOLERANCE_MS = 5000;
 const allowed = (kind) => kind === 'json' ? ['manifest.json', 'tables', 'journal'] : ['dgvc.sqlite'];
 
@@ -38,18 +36,17 @@ function processStartMs(pid) {
 
 /**
  * Chủ của nhật ký khôi phục còn đang chạy không? PID đơn thuần KHÔNG phải bằng chứng: tiến trình cũ đã chết có thể bị gán lại PID cho tiến trình khác
- * (kể cả chính tiến trình hiện tại). Chỉ coi là còn sống khi PID tồn tại VÀ định danh khớp (cùng lần chạy `bootId` nếu là chính mình; thời điểm
- * bắt đầu của tiến trình trùng thời điểm đã ghi trong nhật ký). Không xác minh được định danh → coi là còn sống (an toàn, giữ nhật ký).
+ * (kể cả chính tiến trình hiện tại). Chỉ coi là còn sống khi PID tồn tại VÀ định danh khớp (tiến trình đang giữ PID phải bắt đầu TRƯỚC khi nhật ký được tạo —
+ * chủ thật đã chạy lúc ghi nhật ký; tiến trình sinh ra sau đó chỉ có thể là kẻ dùng lại PID). Không xác minh được định danh → coi là còn sống (an toàn, giữ nhật ký).
  */
 function restoreOwnerAlive(state, { selfPid = process.pid, kill = process.kill.bind(process), startMsOf = processStartMs } = {}) {
-  const { pid, startedAtMs, createdAt } = state;
+  const { pid, createdAt } = state;
   if (pid === selfPid) return false; // chính tiến trình này (cùng lần chạy) hoặc PID bị dùng lại bởi lần chạy này → không có chủ nào khác đang giữ nhật ký
   try { kill(pid, 0); } catch (error) { if (error && error.code === 'ESRCH') return false; if (!(error && error.code === 'EPERM')) throw error; }
   const start = startMsOf(pid);
   if (start === null || start === undefined) return true;
   const created = Date.parse(createdAt);
   if (Number.isFinite(created) && start > created + START_TOLERANCE_MS) return false; // tiến trình hiện giữ PID này sinh ra SAU nhật ký
-  if (Number.isSafeInteger(startedAtMs) && Math.abs(start - startedAtMs) > START_TOLERANCE_MS) return false; // khác tiến trình đã ghi nhật ký
   return true;
 }
 
@@ -162,7 +159,7 @@ function beginRestore(root, store, sidecars, { fault } = {}) {
     }
     if (fault) fault('prepare_after_copy');
     const state = {
-      format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, bootId: BOOT_ID, startedAtMs: STARTED_AT_MS, host: os.hostname(),
+      format: FORMAT, kind: store.storageKind, sidecars, pid: process.pid, host: os.hostname(),
       phase: 'SWAPPING', createdAt: new Date().toISOString(),
       saved: Object.keys(fingerprints), fingerprints,
     };

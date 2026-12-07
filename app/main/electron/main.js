@@ -345,7 +345,7 @@ app.whenReady().then(async () => {
   // CỔNG CẤP PHÉP HAK v4: chạy TRƯỚC khi mở dữ liệu / tạo cửa sổ làm việc; mọi lối mở app đều đi qua main.js.
   try {
     const bootProbe = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json') });
-    { const rec = offerConfigRecovery(bootProbe, { dialog, log }); if (rec === 'declined' || rec === 'unavailable') { app.exit(1); return; } }
+    if (!ENROLL_INSTALL) { const rec = offerConfigRecovery(bootProbe, { dialog, log }); if (rec === 'declined' || rec === 'unavailable') { app.exit(1); return; } }
     const clockAnchor = {
       get: () => {
         const ms = bootProbe.readMachineState();
