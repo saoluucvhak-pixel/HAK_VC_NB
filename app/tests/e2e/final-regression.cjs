@@ -76,7 +76,8 @@ function walk(dir, base = dir, out = new Map()) {
   fs.writeFileSync(path.join(OUT, 'regression.log'), text);
   const num = (k) => Number((text.match(new RegExp(`^# ${k} (\\d+)`, 'm')) || [])[1] || 0);
   const failed = [...text.matchAll(/^not ok \d+ - (.+)$/gm)].map((m) => m[1]);
-  const errs = [...text.matchAll(/^\s*not ok \d+ - (.+)\n[\s\S]*?error: \|-?\n([\s\S]*?)\n\s*(?:code|name|stack): /gm)].map((m) => `${m[1]} => ${m[2].replace(/\s+/g, ' ').trim().slice(0, 260)}`);
+  const lines = text.split(/\r?\n/); const errs = [];
+  lines.forEach((l, i) => { if (/^\s*not ok \d+ - /.test(l) && errs.length < 3) errs.push(`${l.trim().slice(0, 90)} => ${lines.slice(i + 1, i + 24).filter((x) => /error|expected|actual|code:|ENOTEMPTY|EBUSY|EPERM|ENOENT|at /i.test(x)).map((x) => x.trim()).join(' | ').slice(0, 900)}`); });
   record(`Hồi quy trên mã đã đóng gói: ${files.length} tệp, ${num('tests')} test, ${num('pass')} đạt, ${num('fail')} lỗi, ${num('skipped')} bỏ qua`, run.status === 0 && num('fail') === 0 && num('tests') > 0, (errs.length ? errs : failed).slice(0, 6).join(' ¦ ') || `exit=${run.status}`);
   finish();
 })().catch((e) => { record('LỖI HARNESS', false, e && e.stack || e); finish(); });
