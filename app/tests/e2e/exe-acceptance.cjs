@@ -63,7 +63,7 @@ let seq = 0;
 async function provide(requestCode, label, unit) {
   if (issuer) {
     const delay = Number(process.env.HAK_PROVIDE_DELAY_SEC || 0); if (delay > 0) await sleep(delay * 1000);   // mô phỏng độ trễ cấp phép của chủ sở hữu (chẩn đoán lỗi chỉ thấy ở owner-mode)
-    return { replyCode: L.responseCode(issuer, requestCode), setup: L.setupFile(issuer, requestCode, { config: L.COMPANIES[unit], expiresAt: Math.floor(Date.now() / 1000) + 30 * 86400 }) };
+    return { replyCode: L.responseCode(issuer, requestCode), setup: L.setupFile(issuer, requestCode, { config: L.COMPANIES[unit], issuedAt: Math.floor(Date.now() / 1000) - 3600, expiresAt: Math.floor(Date.now() / 1000) + 30 * 86400 }) };
   }
   const session = crypto.randomBytes(12).toString('base64url');
   const kp = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
@@ -494,7 +494,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       record('TC-30 [thường]: cài chế độ thường (/S, KHÔNG /ACCEPTANCE)', rn.status === 0 && fs.existsSync(EXE) && !fs.existsSync(path.join(INSTALL, '.dgvc-acceptance')), `exit=${rn.status}`);
       record('TC-30 [thường]: ghi registry (Software\\DGVC + Uninstall\\DGVC)', regHas(APPK) && regHas(UNI), `app=${regHas(APPK)}; uninstall=${regHas(UNI)}`);
       const nLnk = lnkCount(INSTALL);
-      record('TC-30 [thường]: có lối tắt (Desktop + Start Menu trỏ đúng thư mục cài)', nLnk >= 3, `số lối tắt=${nLnk}`);
+      record('TC-30 [thường]: có lối tắt (Desktop + Start Menu trỏ đúng thư mục cài)', nLnk >= 3, `số lối tắt=${nLnk}; liệt kê=${(ps("Get-ChildItem -Path @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('CommonDesktopDirectory'),[Environment]::GetFolderPath('CommonPrograms')) -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' -> ' + (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath }").stdout || '').slice(0, 600)}; cài=${INSTALL}`);
       { const en = await launch(['--enroll-install', '--mode=update']); const ew = await activationWin(en, 30000); const rq = ew ? await ew.locator('#request').inputValue().catch(() => '') : '';
         record('TC-30 [thường]: bước kích hoạt của Setup (--enroll-install) luôn xin HAK4 MỚI sau cài lại', !!ew && /^HAK4\./.test(rq)); await closeApp(en); }
       { const app = await launch(); const ok = await pickerWin(app, 30000) || await mainWin(app, 30000); await closeApp(app);
