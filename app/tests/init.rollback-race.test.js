@@ -17,7 +17,8 @@ for (const kind of storageKinds()) {
       const cfgFile = path.join(home, 'cfg', 'dgvc-config.json');
       const dataFolder = path.join(home, 'data');
       const ctx = new AppContext({ configFile: cfgFile, defaultStorage: kind, documentsDir: path.join(home, 'docs') });
-      t.after(() => { try { ctx.close(); } catch { /* đã đóng */ } fs.rmSync(home, { recursive: true, force: true }); });
+      let again = null;   // Windows: không xóa được tệp sqlite còn mở → đóng CẢ HAI ngữ cảnh rồi mới xóa thư mục tạm
+      t.after(() => { try { ctx.close(); } catch { /* đã đóng */ } try { again?.close(); } catch { /* đã đóng */ } fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
       await assert.rejects(
         ctx.init({ dataFolder, unitCode: 'DH', fault: async (p) => { if (p === point) throw new Error(`fault:${point}`); } }),
         (e) => e.message === `fault:${point}`
@@ -26,8 +27,7 @@ for (const kind of storageKinds()) {
       assert.equal(fs.existsSync(dataFolder), false, 'thư mục dữ liệu phải được dọn sạch');
       assert.equal(fs.existsSync(cfgFile), false, 'config phải như trước (chưa có)');
       assert.equal(fs.existsSync(`${cfgFile}.lkg`), false, '.lkg phải như trước (chưa có)');
-      const again = new AppContext({ configFile: cfgFile, defaultStorage: kind, documentsDir: path.join(home, 'docs') });
-      t.after(() => { try { again.close(); } catch { /* đã đóng */ } });
+      again = new AppContext({ configFile: cfgFile, defaultStorage: kind, documentsDir: path.join(home, 'docs') });
       await again.init({ dataFolder, unitCode: 'DH' });
       assert.equal(again.status().initialized, true);
     });
