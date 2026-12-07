@@ -3,6 +3,7 @@ name: QA Final Regression (shipped code)
 # Hồi quy trên MÃ ĐÃ ĐÓNG GÓI của EXE cuối (không cần giấy phép, không HAK4): cài EXE cô lập trên Windows, trích app.asar,
 # chứng minh mã trong EXE trùng từng tệp với mã nguồn đã kiểm thử, rồi chạy bộ kiểm thử các đường bị thay đổi ngay trên mã đã trích.
 on:
+  workflow_dispatch:
   push:
     branches: ['task/86-v113-checkpoint']
     paths:
