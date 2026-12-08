@@ -1,5 +1,7 @@
 # Quy trình ký Authenticode — HAK_VC_NB 1.13.0 (chuẩn bị, chưa ký)
 
+> **Cập nhật 08/12/2026 (điều chỉnh chỉ đạo O08):** ký Authenticode **không còn là điều kiện bắt buộc của phát hành NỘI BỘ**. Phát hành nội bộ EXE #6 chưa ký theo `docs/PHAT_HANH_NOI_BO_1.13.0.md`. Tài liệu này chỉ áp dụng nếu sau này phát hành rộng rãi hoặc chính sách ATTT yêu cầu ký; các tiêu chí Authenticode/SmartScreen là **NOT_RUN**, không được ghi PASS khi chưa thực hiện.
+
 Trạng thái: **chưa ký**. Repo chưa có quy trình ký hay chứng chỉ (`app/package.json` đặt `signAndEditExecutable: false`; `release.yml` ghi `signed = $false`; `docs/PHAT_HANH_1.3.1.md` ghi "không ký (không có chứng chỉ)"). Agent **không có và không tự tạo** chứng chỉ hoặc khóa ký; việc ký thuộc người nắm chứng chỉ được phép của HAK, chỉ sau khi chủ sở hữu phê duyệt O08.
 
 ## Điều kiện để ký (cần chủ sở hữu cung cấp một lần)

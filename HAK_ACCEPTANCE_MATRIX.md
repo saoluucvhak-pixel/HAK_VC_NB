@@ -12,6 +12,8 @@
 | **BLOCKED** | 1 | 1 | 0 | 1 | **3** | `TC-66`, `LC-16`, `RC-59`: Ca nâng cấp `1.12.0 → 1.13.0` đã kích hoạt giấy phép production (chờ phản hồi niêm phong chủ sở hữu via `qa-production-upgrade.yml`) |
 | **N/A** | 1 | 3 | 0 | 0 | **4** | `TC-25` & `LC-12` (Google Sheets/OAuth), `LC-10` (Báo cáo ngày), `LC-11` (Xuất hàng `MaHS`) — không thuộc sản phẩm `com.hakgroup.dgvc` |
 
+> **Ghi chú O08 (08/12/2026):** tiêu chí Authenticode và SmartScreen cho bộ cài **NOT_RUN** — chưa thực hiện, không tính vào PASS ở trên. Chủ sở hữu điều chỉnh: phát hành nội bộ EXE #6 chưa ký không bắt buộc Authenticode (xem `docs/PHAT_HANH_NOI_BO_1.13.0.md`).
+
 ## 2. Kết luận Gate G0–G5 (chuẩn hóa trung thực theo Development Master V1.0)
 
 | Gate | Trạng thái | Phân tách kết quả thực tế (không đánh đồng tài liệu/CI xanh thành PASS toàn app) |

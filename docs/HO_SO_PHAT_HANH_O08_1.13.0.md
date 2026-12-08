@@ -1,6 +1,6 @@
 # Hồ sơ trình quyết định O07/O08 — DGVC 1.13.0
 
-Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, ký, phát hành; chưa đổi phiên bản; HAKR1/HAKRA1 production TẮT (VCNB-D05).
+Trạng thái: **O07 đã merge (885d246); O08 điều chỉnh sang phát hành nội bộ chưa ký — chờ lệnh tạo tag/release**. Chưa tag/phát hành; chưa đổi phiên bản; HAKR1/HAKRA1 production TẮT (VCNB-D05).
 
 ## 1. Ứng viên và bằng chứng
 | Hạng mục | Giá trị |
@@ -88,6 +88,9 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 - 21 mục License Center NOT_RUN: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md`.
 - Chưa ký số (signed=false); HAKR1/HAKRA1 production OFF.
 
-## 4. Quyết định cần có
-- **O07:** phê duyệt merge PR #87 vào nhánh chính.
-- **O08:** phê duyệt tag/ký/publish 1.13.0 cho đúng EXE SHA-256 `356e3f16…4ee0` ở mục 1 (EXE #6). Chỉ sau phê duyệt mới thực hiện; không dựng lại, không tăng phiên bản.
+## 4. Quyết định và trạng thái
+- **O07 — ĐÃ THỰC HIỆN (08/12/2026):** PR #87 merge vào `main`, merge commit `885d24633b56873bec20f0b4be4781cf2726e80f`; CI trên HEAD trước merge `a594baf` (run 48003921299) và trên `main` (run 48007505328) đều 5/5 success; mã đóng gói trên `main` trùng `d0329b8`.
+- **O08 — ĐIỀU CHỈNH bởi chủ sở hữu (08/12/2026):** DGVC dùng nội bộ (quản lý nghiệp vụ, lập/xuất/in hồ sơ); **không bắt buộc Authenticode OV/EV hay USB Token** cho phát hành nội bộ nếu chính sách ATTT đơn vị không yêu cầu. Cho phép chuẩn bị phát hành nội bộ EXE #6 **chưa ký** sau khi đạt các cổng kiểm thử/bảo mật/KCS. Gói phát hành: `docs/PHAT_HANH_NOI_BO_1.13.0.md` (hash phát hành `356e3f16…4ee0`, cài đặt, rollback, giới hạn, thủ tục tạo release từ đúng artifact, không dựng lại).
+- Các tiêu chí **Authenticode và SmartScreen: NOT_RUN** (chưa thực hiện, không ghi PASS). TC-30/TC-71 giữ giới hạn công bố; License Center 21 mục NOT_RUN.
+- **Điều khoản tiêu chuẩn:** Group Master V3.3 / Development Master V1.0 không nằm trong repo; nếu tiêu chuẩn gốc bắt buộc Authenticode cho mọi bản phát hành, cần chủ sở hữu phê duyệt ngoại lệ phạm vi nội bộ hoặc sửa tiêu chuẩn (nêu mã điều khoản).
+- **Quyết định chủ sở hữu (chỉ đạo P0 08/12/2026):** phát hành **Pre-release** `v1.13.0` triển khai thử nội bộ có kiểm soát; không Stable, không `latest`, không tự cập nhật hàng loạt máy 1.12.0. Phiếu ngoại lệ Authenticode giới hạn: `docs/NGOAI_LE_AUTHENTICODE_PRERELEASE_NOI_BO_1.13.0.md`. Không dựng lại, không tăng phiên bản.

@@ -44,7 +44,7 @@
 | Cổng quyết định chủ sở hữu | Nội dung & điều kiện mở cổng | Baseline hoàn nguyên (`Rollback`) |
 |---|---|---|
 | **`O07` (Merge `main`)** | Chỉ thực hiện khi có phê duyệt `O07` từ chủ sở hữu **sau khi** CI Ubuntu + Windows `publish=false` + `TC-66/LC-16/RC-59` (`owner_gate=true`) & KCS độc lập đạt trên exact HEAD SHA cuối. | `main` giữ nguyên baseline **`v1.12.0`** (`ad730af4a01cec33b10b06ad482c2e9933db7e75`), `DGVC-Setup-1.12.0.exe` (`SHA-256: 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`). |
-| **`O08` (Tag / Sign / Release / Publish)** | Tách biệt hoàn toàn với `O07`; chỉ dựng release khi chủ sở hữu phê duyệt `v1.13.0` (`G5`) và gắn `publish=true` / ký số theo policy. | Nếu phát hiện lỗi sau cài `1.13.0`, cài lại `DGVC-Setup-1.12.0.exe` (giữ nguyên dữ liệu, `license.haklic` và backup đã tạo). |
+| **`O08` (Tag / Sign / Release / Publish)** | Tách biệt hoàn toàn với `O07`; chỉ dựng release khi chủ sở hữu phê duyệt `v1.13.0` (`G5`) và gắn `publish=true` / ký số theo policy. **[Cập nhật 08/12/2026]** Chủ sở hữu chọn Pre-release nội bộ chưa ký số cho EXE #6 (`356e3f16…4ee0`), tạo từ đúng artifact đã nghiệm thu (không `publish=true`, không dựng lại); xem `docs/PHAT_HANH_NOI_BO_1.13.0.md` và `docs/NGOAI_LE_AUTHENTICODE_PRERELEASE_NOI_BO_1.13.0.md`. | Nếu phát hiện lỗi sau cài `1.13.0`, cài lại `DGVC-Setup-1.12.0.exe` (giữ nguyên dữ liệu, `license.haklic` và backup đã tạo). |
 
 ## 3. Giới hạn trung thực & Blockers (G1 / G3 / G4 / G5)
 
