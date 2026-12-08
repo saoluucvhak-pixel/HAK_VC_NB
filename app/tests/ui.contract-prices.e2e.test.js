@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { start } = require('../tools/dev-server');
 const { FILE, KETOAN, rid } = require('./install');
+const { attachDiag } = require('./ui-diag');
 
 const CHROME = process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium';
 test('Giao diện HAKQN: Hợp đồng — Tuyến và đơn giá vận chuyển (thêm theo tuyến / theo đơn giá, gỡ, vai trò XEM, thống kê dầu chỉ đọc, bố cục)', { skip: !fs.existsSync(CHROME) && 'không có Chromium', timeout: 300000 }, async () => {
@@ -15,7 +16,7 @@ test('Giao diện HAKQN: Hợp đồng — Tuyến và đơn giá vận chuyển
   const srv = await start({ port: 0, quiet: true });
   const browser = await chromium.launch({ executablePath: CHROME });
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: 'vi-VN' });
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); const diag = attachDiag(page);
   const toast = async (re) => { await page.locator('.toast', { hasText: re }).first().waitFor({ timeout: 30000 }); };
   const nav = async (label) => { await page.locator('nav button', { hasText: label }).first().click(); await page.waitForTimeout(500); };
   const openTab = async () => {
@@ -121,5 +122,5 @@ test('Giao diện HAKQN: Hợp đồng — Tuyến và đơn giá vận chuyển
     panel = await openTab(); await panel.locator('tbody tr', { hasText: 'VC.007' }).first().waitFor();
     for (const name of [/Thêm đơn giá/, /^Gỡ$/]) assert.equal(await page.getByRole('button', { name }).count(), 0, `XEM không được thấy nút ${name}`);
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await srv.close(); }
+  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
 });

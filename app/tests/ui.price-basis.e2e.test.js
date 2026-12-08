@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { start } = require('../tools/dev-server');
+const { attachDiag } = require('./ui-diag');
 
 const CHROME = process.env.CHROMIUM_PATH || (fs.existsSync('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/opt/pw-browsers/chromium');
 
@@ -17,7 +18,7 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
   const srv = await start({ port: 0, quiet: true });
   const browser = await chromium.launch({ executablePath: CHROME });
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: 'vi-VN' });
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); const diag = attachDiag(page);
   const toast = async (re) => { await page.locator('.toast', { hasText: re }).first().waitFor({ timeout: 30000 }); };
   const nav = async (label) => { await page.locator('nav button', { has: page.locator('.nav-txt', { hasText: new RegExp(`^${label}$`) }) }).first().click(); await page.waitForTimeout(500); };
   const addVia = async (re) => {
@@ -175,5 +176,5 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     await lm2.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã lưu dòng giá nháp/);
     assert.ok(!ctx.store.get('PRICE_HISTORY', lg.record.price_id).calc_basis, 'lưu không tự ghi cờ'); assert.equal(cp(), cp0, 'ĐG ký HĐ không đổi');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await srv.close(); }
+  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
 });
