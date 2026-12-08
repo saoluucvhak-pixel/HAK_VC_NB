@@ -66,7 +66,7 @@ jobs:
           "### Get-AuthenticodeSignature`n``````json`n$((Get-Content signature-result.json -Raw))`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           $st = Get-Command signtool.exe -ErrorAction SilentlyContinue
           if (-not $st) { $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object FullName -match 'x64' | Select-Object -First 1 }
-          if ($st) { & $st.Source verify /pa /v $f 2>&1 | Tee-Object -FilePath signtool-result.txt; "signtool exit: $LASTEXITCODE" | Add-Content signtool-result.txt } else { 'signtool không có trên runner' | Tee-Object -FilePath signtool-result.txt }
+          if ($st) { $stPath = if ($st.Source) { $st.Source } else { $st.FullName }; & $stPath verify /pa /v $f 2>&1 | Tee-Object -FilePath signtool-result.txt; "signtool exit: $LASTEXITCODE" | Add-Content signtool-result.txt } else { 'signtool không có trên runner' | Tee-Object -FilePath signtool-result.txt }
           'Kết luận: đây là kết quả KIỂM CHỮ KÝ; SmartScreen/reputation chưa được kiểm (cần Windows Desktop).' | Tee-Object -FilePath signature-note.txt
       - name: Kiểm attestation (nếu được chọn)
         if: ${{ inputs.verify_attestation == true }}
