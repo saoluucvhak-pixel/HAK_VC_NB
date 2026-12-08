@@ -343,7 +343,7 @@ async function writePricingSheet(d, file) {
   span(r, 1, N, d.periodText, { italic: true, h: 'center' }); r += 2;
   const info = (k, v, bold) => { span(r, 1, 2, k, {}); span(r, 3, N, v, { bold }); r++; };
   info('Căn cứ hợp đồng vận chuyển số:', d.contractNo, true); info('Bên thuê vận chuyển:', d.customer.unitName, true); info('Bên vận chuyển:', d.carrier.unitName, true);
-  info('Kỳ tính:', `${d.periodCode} · lần tính ${d.calcVersion}${d.status === 'NHAP' ? ' · BẢN NHÁP' : ''}`);
+  info('Kỳ tính:', `${d.periodCode}${d.status === 'NHAP' ? ' · BẢN NHÁP' : ''}`);
   for (const rt of d.routes) {
     r++; info('Tuyến vận chuyển:', `${rt.routeCode} — ${rt.routeName}`, true);
     if (rt.fromPlace || rt.toPlace) info('Điểm đi → điểm đến:', `${rt.fromPlace} → ${rt.toPlace}`);
