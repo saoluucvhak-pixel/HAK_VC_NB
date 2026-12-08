@@ -89,6 +89,14 @@ async function provide(requestCode, label, unit) {
 // ───────────────────────── đồng hồ hệ thống Windows / registry / lối tắt (QA cách ly) ─────────────────────────
 let clockShifted = 0;
 function ps(cmd) { return cp.spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: 60000 }); }
+
+/** Độ lệch giờ máy so với giờ máy chủ GitHub (giây, dương = máy chạy nhanh hơn); null nếu không đo được. Chẩn đoán lỗi ROLLBACK do runner chỉnh giờ. */
+function skewVsGithub() {
+  const t0 = Date.now(); const r = cp.spawnSync('gh', ['api', '-i', 'rate_limit'], { encoding: 'utf8', timeout: 20000 });
+  const m = /^date:\s*(.+)$/im.exec(r.stdout || ''); if (!m) return null;
+  const srv = Date.parse(m[1].trim()); if (!Number.isFinite(srv)) return null;
+  return Math.round(((t0 + Date.now()) / 2 - srv) / 1000);
+}
 function shiftClock(sec) {
   if (process.platform !== 'win32') return false;
   if (clockShifted === 0) ps('Stop-Service w32time -Force -ErrorAction SilentlyContinue');
@@ -440,6 +448,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
         await closeApp(app); return { blocked: !!aw, opened: !!mw, reason, code, biz };
       };
       if (!issuer) await sleep(150000);                     // giấy phép owner có issuedAt = lúc cấp: chờ đủ tuổi để lùi 100 s không đưa giờ về trước issuedAt
+      record('TC-71 [chẩn đoán]: độ lệch giờ máy so với GitHub trước khi lùi giờ', true, `skew=${skewVsGithub()} s`);
       await openState();                                    // mở bình thường để mốc = giờ thật hiện tại
       record('TC-71 [giờ thật]: lùi đồng hồ hệ thống -100 s (trong dung sai 120 s) → vẫn mở bình thường', shiftClock(-100), 'đặt -100 s');
       let st = await openState();
@@ -450,6 +459,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       st = await openState();
       record('TC-71 [giờ -300 s]: lùi quá dung sai → khóa, mã LICENSE_CLOCK_ROLLBACK, KHÔNG vào được nghiệp vụ', st.blocked && !st.opened && st.code === 'LICENSE_CLOCK_ROLLBACK' && /bị lùi/i.test(st.reason), `code=${st.code}; reason=${st.reason.slice(0, 160)}; biz=${st.biz}`);
       restoreClock();
+      record('TC-71 [chẩn đoán]: độ lệch giờ máy so với GitHub sau khi trả giờ', true, `skew=${skewVsGithub()} s; clockShifted=${clockShifted}`);
       st = await openState();
       record('TC-71 [trả giờ thật]: sau khi trả đồng hồ, ứng dụng mở lại bình thường (ROLLBACK không ghi trạng thái khóa vĩnh viễn)', st.opened && !st.blocked, `code=${st.code}`);
       // snapshot cục bộ (chép đồng thời clock.hakclk + license.haklic [+ machine-state.json] bản cũ) — GIỚI HẠN CÔNG BỐ
@@ -458,6 +468,7 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       await sleep(65000); await openState();                // mốc nhúng/clock tiến thêm >= 60 s
       fs.writeFileSync(clk, snap.clock); fs.writeFileSync(lp, snap.lic); if (snap.ms) fs.writeFileSync(msj, snap.ms); else fs.rmSync(msj, { force: true });
       st = await openState();
+      record('TC-71 [chẩn đoán]: độ lệch giờ máy so với GitHub sau khôi phục snapshot', true, `skew=${skewVsGithub()} s`);
       record('TC-71 [snapshot cục bộ]: chép lại đồng thời bản cũ clock.hakclk + license.haklic + machine-state.json → KHÔNG phát hiện được (GIỚI HẠN CÔNG BỐ: không nguồn thời gian ngoài); lợi thế tối đa = thời gian đã trôi, không vượt hạn giấy phép', st.opened && !st.blocked, `đã trôi ${Math.round((Date.now() - snap.at) / 1000)} s kể từ snapshot; opened=${st.opened}; blocked=${st.blocked}; code=${st.code}; reason=${(st.reason || '').slice(0, 160)}`);
     }
     const after = snapshot(mst.A);
