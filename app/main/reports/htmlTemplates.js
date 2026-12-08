@@ -27,8 +27,9 @@ function bkvc(d) {
 @page{size:A4 portrait;margin:12mm 10mm 14mm 12mm}
 .top{display:flex;justify-content:space-between}.title{text-align:center;margin:14px 0 4px;font-size:18px;font-weight:bold}
 .sub{text-align:center;font-style:italic;margin-bottom:10px}.words{margin:8px 0;font-style:italic;font-weight:bold}.date{text-align:right;font-style:italic;margin:6px 30px 6px 0}
-.sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:center;margin-top:6px}.sign .row{display:flex;justify-content:space-around}.sp{height:70px}.sign .b{white-space:nowrap}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:center;margin-top:6px}.sign .row{display:flex;justify-content:space-around;gap:8px}.sign .row>div{flex:1 1 0;min-width:0}.sp{height:70px}.sign .b{overflow-wrap:anywhere}
 .wm{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:44px;color:rgba(180,69,59,.18);transform:rotate(-20deg);font-weight:bold}
+.keep{page-break-inside:avoid;break-inside:avoid}
 </style></head><body>${draft}
 <div class="top"><div><div class="b">${esc(H.carrier.unitName)}</div><div>${esc(H.carrier.address)}</div>${H.carrier.taxCode ? `<div>MST: ${esc(H.carrier.taxCode)}</div>` : ''}</div>
 <div class="i" style="text-align:right">${H.contractNo ? `Hợp đồng số: ${esc(H.contractNo)}<br>` : ''}Kỳ: ${esc(H.periodCode)}</div></div>
@@ -37,15 +38,15 @@ function bkvc(d) {
 <tbody>${rows}
 <tr class="b"><td colspan="2" class="c">TỔNG CỘNG</td><td class="r">${vn(T.trips)}</td><td class="r">${vn(T.kg)}</td><td class="r">${vn(T.ton, 2)}</td><td></td>
 <td class="r">${vn(T.amount)}</td><td class="r">${vn(T.vat)}</td><td class="r">${vn(T.total)}</td><td></td></tr></tbody></table>
-<div class="words">Bằng chữ: ${esc(d.amountInWords)}</div>
+<div class="keep"><div class="words">Bằng chữ: ${esc(d.amountInWords)}</div>
 <div class="date">${esc(H.placeDate)}</div>
 <div class="sign"><div><div class="b">${esc(S.carrier.unitName)}</div><div class="row"><div><div class="b">${esc(S.carrier.signer.title)}</div><div class="sp"></div><div class="b">${esc(S.carrier.signer.name)}</div></div>${acc(S.carrier)}</div></div>
-<div><div class="b">${esc(S.customer.unitName)}</div><div class="row"><div><div class="b">${esc(S.customer.signer.title)}</div><div class="sp"></div><div class="b">${esc(S.customer.signer.name)}</div></div>${acc(S.customer)}</div></div></div>
+<div><div class="b">${esc(S.customer.unitName)}</div><div class="row"><div><div class="b">${esc(S.customer.signer.title)}</div><div class="sp"></div><div class="b">${esc(S.customer.signer.name)}</div></div>${acc(S.customer)}</div></div></div></div>
 </body></html>`;
 }
 
 const SIGN_CSS = `.date{text-align:right;font-style:italic;margin:8px 30px 4px 0}.sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:center;page-break-inside:avoid}
-.sign .row{display:flex;justify-content:space-around}.sp{height:70px}.sign .b{white-space:nowrap}`;
+.sign .row{display:flex;justify-content:space-around;gap:8px}.sign .row>div{flex:1 1 0;min-width:0}.sp{height:70px}.sign .b{overflow-wrap:anywhere}`;
 function signBlock(S, placeDate) {
   const acc = (x) => (x.accountant ? `<div><div class="b">Kế toán</div><div class="sp"></div><div class="b">${esc(x.accountant)}</div></div>` : '');
   const side = (x) => `<div><div class="b">${esc(x.unitName)}</div><div class="row"><div><div class="b">${esc(x.signer.title)}</div><div class="sp"></div><div class="b">${esc(x.signer.name)}</div></div>${acc(x)}</div></div>`;
@@ -79,7 +80,7 @@ body{margin:0;font-family:"Times New Roman",Times,serif;color:#111;font-size:13p
 @page{size:A4 portrait;margin:14mm 13mm 15mm 17mm}
 .page{width:100%;margin:0 auto}@media screen{.page{min-width:180mm}}
 .hdr{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.hdr>div:first-child{flex:1 1 auto;min-width:0}.hdr .nat{flex:none}
-.hdr .co{font-weight:bold;text-transform:uppercase;font-size:12.5px;white-space:nowrap}.hdr .co + div{font-size:12px}
+.hdr .co{font-weight:bold;text-transform:uppercase;font-size:12.5px;overflow-wrap:anywhere}.hdr .co + div{font-size:12px}
 .hdr .nat{text-align:center}.nat b{display:block;font-size:12.5px}.nat u{font-weight:bold;text-decoration:none;border-bottom:1px solid #111;padding-bottom:1px}
 .no{font-size:12px;margin-top:4px}.rule{width:34%;margin:3px auto 0;border-top:1px solid #111}
 h1{font-size:19px;letter-spacing:.3px;text-align:center;margin:18px 0 2px;font-weight:bold}
@@ -97,13 +98,13 @@ tr.tot td{font-weight:bold;background:#f2f5f8}
 .muted{color:#555}.small{font-size:11px}
 .result{margin:14px 0 6px;border:1.2pt solid #111;padding:10px 14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;page-break-inside:avoid}
 .result .lb{font-weight:bold;text-transform:uppercase;font-size:13px}.result .v{font-size:22px;font-weight:bold;white-space:nowrap}.result .w{grid-column:1 / -1;font-style:italic}
-h2{font-size:13.5px;margin:14px 0 6px;text-transform:uppercase}
+h2{font-size:13.5px;margin:14px 0 6px;text-transform:uppercase;page-break-after:avoid;break-after:avoid}
 p{margin:4px 0;text-align:justify}ul.notes{margin:4px 0 0 0;padding-left:18px;font-size:12px}
 .keep{page-break-inside:avoid}
 .date{text-align:right;font-style:italic;margin:14px 8mm 4px 0}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:center;page-break-inside:avoid;margin-top:4px}
-.sign .u{font-weight:bold;text-transform:uppercase;font-size:12px;min-height:34px;white-space:nowrap}.sign .row{display:flex;justify-content:space-around;gap:8px}
-.sign .ti{font-weight:bold;white-space:nowrap}.sign .hint{font-style:italic;font-size:11px;color:#444;white-space:nowrap}.sign .sp{height:78px}.sign .nm{font-weight:bold;white-space:nowrap}
+.sign .u{font-weight:bold;text-transform:uppercase;font-size:12px;min-height:34px;overflow-wrap:anywhere}.sign .row{display:flex;justify-content:space-around;gap:8px}
+.sign .ti{font-weight:bold;overflow-wrap:anywhere}.sign .hint{font-style:italic;font-size:11px;color:#444}.sign .sp{height:78px}.sign .nm{font-weight:bold;overflow-wrap:anywhere}.sign .row>div{flex:1 1 0;min-width:0}
 .wm{position:fixed;top:42%;left:0;right:0;text-align:center;font-size:46px;color:rgba(200,40,40,.13);transform:rotate(-22deg);font-weight:bold;pointer-events:none}
 .pb{page-break-before:always}@media screen{body{padding:10px 8px;background:#fff}}`;
 
@@ -140,7 +141,7 @@ function pricingSheet(d) {
   <div>Căn cứ hợp đồng:</div><div>Hợp đồng vận chuyển số <b>${esc(d.contractNo)}</b></div>
   <div>Bên thuê vận chuyển:</div><div class="b">${esc(d.customer.unitName)}</div>
   <div>Bên vận chuyển:</div><div class="b">${esc(C.unitName)}</div>
-  <div>Kỳ tính:</div><div>${esc(d.periodCode)} · lần tính ${d.calcVersion}${d.status === 'NHAP' ? ' · <i>bản nháp</i>' : d.status === 'DA_KHOA' ? ' · đã khóa' : ' · đã xác nhận'}</div>
+  <div>Kỳ tính:</div><div>${esc(d.periodCode)}${d.status === 'NHAP' ? ' · <i>bản nháp</i>' : d.status === 'DA_KHOA' ? ' · đã khóa' : ' · đã xác nhận'}</div>
 </div>
 ${routes}
 <h2>D. Giá trị cước theo bảng xác nhận khối lượng</h2>
@@ -150,7 +151,6 @@ ${routes}
 <tr><td>Thuế GTGT ${esc(B.vatPct)}% (đồng)</td><td class="r">${vn(B.vat)}</td></tr>
 <tr class="tot"><td>TỔNG GIÁ TRỊ THANH TOÁN (đồng)</td><td class="r">${vn(B.total)}</td></tr>
 <tr><td colspan="2" class="i">Bằng chữ: ${esc(B.words)}</td></tr></tbody></table>
-${d.notes.length ? `<ul class="notes">${d.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 <div class="keep"><div class="date">${esc(d.placeDate)}</div>
 <div class="sign">${signer(d.signers.carrier, 'Bên vận chuyển', '(Ký, ghi rõ họ tên, đóng dấu)')}${signer(d.signers.customer, 'Bên thuê vận chuyển', '(Ký, ghi rõ họ tên, đóng dấu)')}</div></div>
 </div></body></html>`;
@@ -210,13 +210,13 @@ function contractBasis(d) {
 <h1>${esc(d.title)}</h1><div class="sub">(Áp dụng từ ngày ${dmy(d.asOf)}${d.contract ? ` — kèm theo Hợp đồng vận chuyển số ${esc(d.contract.no)}` : ' — bảng giá chung'})</div>
 ${d.customer ? `<div class="info"><div>Bên thuê vận chuyển:</div><div class="b">${esc(d.customer.unitName)}</div><div>Bên vận chuyển:</div><div class="b">${esc(C.unitName)}</div></div>` : ''}
 <table><colgroup>${[3, 5.5, 13, 5, 4, 6.5, 5.5, 7, 5, 5.5, 6, 7, 5, 7.5, 7.5, 7].map((w) => `<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
-<h2>Cách tính</h2>
+<div class="keep"><h2>Cách tính</h2>
 <p>– Đơn giá cước (1) đã gồm tiền dầu theo định mức, chưa VAT. Đơn giá hợp đồng (10) là phần <b>chưa gồm nhiên liệu</b>: (10) = làm tròn ${rt} của [(1)×(2) − CL×(4)×(6)] / KL_TB.</p>
 <p>– Hằng kỳ: Đơn giá vận chuyển = (10) + (Dầu định mức − Dầu thực nhận) × Đơn giá dầu thực tế / Tổng khối lượng, làm tròn đến hàng trăm.</p>
 ${d.rows.some((r) => r.basisM3) ? '<p>– Dòng giá tính theo <b>m³</b> (cột ĐVT = M3, giá theo dầu): (9) = [(3) − (7)] / <b>Thể tích TB</b>; hằng kỳ: Đơn giá vận chuyển = (10) + (Dầu định mức − Dầu thực nhận) × Đơn giá dầu thực tế / <b>Tổng m³</b> (Σ m³ từng chuyến); đơn vị đ/m³.</p>' : ''}
 ${d.rows.some((r) => r.fixed) ? '<p>– Tuyến ghi <i>"Đơn giá cố định"</i>: (10) là đơn giá vận chuyển cố định đ/tấn ghi trong bảng giá — hằng kỳ dùng nguyên đơn giá này, không nhận dầu, không tính chênh lệch dầu.</p>' : ''}
 <p>– Làm tròn: ${d.rounding.mode === 'HALF_EVEN' ? 'kiểu ngân hàng (…500 làm tròn về số chẵn)' : 'làm tròn lên khi ≥ …500'}${d.rounding.int64 ? '; Cự ly chuyến, Đơn giá cước, ĐG dầu, KL TB được làm tròn về số nguyên trước khi tính' : ''}.</p>
-${sign}</div></body></html>`;
+${sign}</div></div></body></html>`;
 }
 
 /** Biên bản đối chiếu công nợ và cước vận chuyển — A4 dọc, Quốc hiệu tiêu ngữ, bảng tổng hợp cước, khấu trừ dầu, Net Pay, bảng chi tiết theo xe, ký 2 bên. */

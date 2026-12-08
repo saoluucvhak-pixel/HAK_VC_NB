@@ -161,7 +161,7 @@ class ReportService {
     const p = this._period(periodId); const s = this.store;
     const rows = s.find('TRANSPORT_CALCULATION', (c) => c.period_id === periodId && c.is_current).sort((a, b) => a.route_code.localeCompare(b.route_code)).map((c, i) => ({ stt: i + 1, ...c }));
     const { contract, signers, placeDate } = this._meta(p);
-    return { title: 'BẢNG TÍNH ĐƠN GIÁ VẬN CHUYỂN', subtitle: `Hợp đồng ${contract.contract_code} · kỳ ${dmy(p.date_from)} – ${dmy(p.date_to)} · lần tính ${p.calc_version}`,
+    return { title: 'BẢNG TÍNH ĐƠN GIÁ VẬN CHUYỂN', subtitle: `Hợp đồng ${contract.contract_code} · kỳ ${dmy(p.date_from)} – ${dmy(p.date_to)}`,
       contractCode: contract.contract_code, status: p.status,
       company: s.get('DON_VI', contract.carrier_unit_code), columns: PRICING_COLUMNS, rows, signers, placeDate };
   }
