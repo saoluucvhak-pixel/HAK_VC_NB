@@ -6692,7 +6692,7 @@
   {
    "code": "E_KG_INVALID",
    "level": "ERROR",
-   "message": "KL hàng ≤ 0",
+   "message": "KL hàng không hợp lệ (≤ 0 hoặc vượt giới hạn kỹ thuật 1.000.000.000 kg)",
    "usedIn": "import"
   },
   {
@@ -6705,6 +6705,24 @@
    "code": "W_KG_IMPLAUSIBLE",
    "level": "WARNING",
    "message": "KL hàng nhỏ bất thường (< 1.000 kg) — nghi đọc sai dấu ngăn cách số",
+   "usedIn": "import"
+  },
+  {
+   "code": "W_KG_UNUSUAL_HIGH",
+   "level": "WARNING",
+   "message": "KL hàng lớn bất thường (> 100.000 kg/phiếu) — kiểm tra lại, hợp lệ thì vẫn xác nhận được",
+   "usedIn": "import"
+  },
+  {
+   "code": "W_FUEL_QTY_UNUSUAL_HIGH",
+   "level": "WARNING",
+   "message": "Số lượng dầu lớn bất thường (> 100.000 lít/dòng) — kiểm tra lại, hợp lệ thì vẫn xác nhận được",
+   "usedIn": "import"
+  },
+  {
+   "code": "W_FUEL_PRICE_UNUSUAL_HIGH",
+   "level": "WARNING",
+   "message": "Đơn giá dầu cao bất thường (> 100.000 đ/lít) — kiểm tra đơn vị/số liệu, hợp lệ thì vẫn xác nhận được",
    "usedIn": "import"
   },
   {
