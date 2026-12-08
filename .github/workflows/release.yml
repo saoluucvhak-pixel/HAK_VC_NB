@@ -26,6 +26,11 @@ jobs:
 
   windows:
     needs: candidate-ci
+    permissions:
+      contents: write
+      checks: read
+      id-token: write       # Artifact Attestation (Sigstore OIDC)
+      attestations: write   # ghi chứng thực build provenance
     if: ${{ !cancelled() && (needs.candidate-ci.result == 'success' || (needs.candidate-ci.result == 'skipped' && (github.event_name == 'push' || inputs.publish))) }}
     runs-on: windows-latest
     defaults:
@@ -163,6 +168,15 @@ jobs:
             app/dist/DGVC-Setup-${{ env.VERSION }}.exe.sha256
             app/dist/SHA256SUMS.txt
             app/dist/BUILD_INFO.json
+      - name: Chứng thực nguồn gốc build (Artifact Attestation)
+        # Gắn bộ cài với đúng workflow, commit và run tạo ra nó. Chỉ chứng thực tệp do CHÍNH run này dựng.
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            app/dist/DGVC-Setup-${{ env.VERSION }}.exe
+      - name: Ghi bằng chứng chứng thực
+        run: |
+          "Attestation: bộ cài $env:VERSION (SHA-256 $env:SHA256) được chứng thực build provenance bởi workflow ${{ github.workflow }}, run ${{ github.run_id }}, commit ${{ github.sha }}. Kiểm: gh attestation verify <tệp> -R ${{ github.repository }}" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - name: Tạo GitHub Release
         if: ${{ (inputs.publish || startsWith(github.ref, 'refs/tags/v')) && success() }}
         env:

@@ -1,0 +1,83 @@
+name: QA Windows — chữ ký Authenticode & chứng thực build
+
+# Chạy thủ công trên GitHub-hosted Windows Runner. Chỉ ĐỌC: không tắt Defender/SmartScreen/UAC, không đổi cài đặt máy.
+#  - Get-AuthenticodeSignature (+ signtool verify nếu có) trên đúng bộ cài, ghi kết quả thực tế.
+#  - Nếu artifact có chứng thực (Artifact Attestation): gh attestation verify.
+# Kết quả kiểm chữ ký KHÔNG thay cho kết luận "bắt buộc phải ký" (xem tiêu chuẩn) và KHÔNG thay cho kiểm thử SmartScreen trên Windows Desktop.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Run ID đã dựng artifact bộ cài'
+        default: '47979781922'
+      version:
+        description: 'Phiên bản'
+        default: '1.13.0'
+      expected_sha256:
+        description: 'SHA-256 bộ cài kỳ vọng'
+        default: '356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0'
+      verify_attestation:
+        description: 'Kiểm attestation (chỉ khi artifact thuộc run có bước attest)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+
+jobs:
+  signature:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DGVC-Setup-${{ inputs.version }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+          path: rel
+      - name: Xác minh SHA-256
+        shell: pwsh
+        run: |
+          $f = "rel/DGVC-Setup-${{ inputs.version }}.exe"
+          $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+          "SHA-256: $h"
+          if ($h -ne '${{ inputs.expected_sha256 }}') { throw "SHA-256 không khớp: $h" }
+      - name: Get-AuthenticodeSignature (thực tế)
+        shell: pwsh
+        run: |
+          $f = (Resolve-Path "rel/DGVC-Setup-${{ inputs.version }}.exe").Path
+          $s = Get-AuthenticodeSignature -FilePath $f
+          $r = [ordered]@{
+            file = Split-Path $f -Leaf
+            status = "$($s.Status)"
+            statusMessage = $s.StatusMessage
+            signerSubject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null }
+            timestamper = if ($s.TimeStamperCertificate) { $s.TimeStamperCertificate.Subject } else { $null }
+            isOSBinary = $s.IsOSBinary
+            runner = "$env:RUNNER_OS / $((Get-CimInstance Win32_OperatingSystem).Caption)"
+            checkedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+          }
+          $r | ConvertTo-Json | Tee-Object -FilePath signature-result.json
+          "### Get-AuthenticodeSignature`n``````json`n$((Get-Content signature-result.json -Raw))`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $st = Get-Command signtool.exe -ErrorAction SilentlyContinue
+          if (-not $st) { $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object FullName -match 'x64' | Select-Object -First 1 }
+          if ($st) { & $st.Source verify /pa /v $f 2>&1 | Tee-Object -FilePath signtool-result.txt; "signtool exit: $LASTEXITCODE" | Add-Content signtool-result.txt } else { 'signtool không có trên runner' | Tee-Object -FilePath signtool-result.txt }
+          'Kết luận: đây là kết quả KIỂM CHỮ KÝ; SmartScreen/reputation chưa được kiểm (cần Windows Desktop).' | Tee-Object -FilePath signature-note.txt
+      - name: Kiểm attestation (nếu được chọn)
+        if: ${{ inputs.verify_attestation }}
+        shell: pwsh
+        run: |
+          gh attestation verify "rel/DGVC-Setup-${{ inputs.version }}.exe" -R ${{ github.repository }} 2>&1 | Tee-Object -FilePath attestation-result.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Kiểm attestation không đạt' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QA-signature-evidence-${{ inputs.version }}
+          path: |
+            signature-result.json
+            signtool-result.txt
+            signature-note.txt
+            attestation-result.txt
+          if-no-files-found: ignore
