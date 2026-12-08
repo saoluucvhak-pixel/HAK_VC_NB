@@ -4,5 +4,6 @@
   "sha": "51d9be073174da0b0321684cc49f3a50e253d23f",
   "version": "1.13.0",
   "ownerGate": false,
+  "mode": "channel-fake",
   "issueNumber": "86"
 }

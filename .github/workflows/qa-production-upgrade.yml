@@ -133,7 +133,8 @@ jobs:
           HAK_RESPONSE_ISSUE: ${{ steps.meta.outputs.issue_number }}
           HAK_SEAL_AUTHORS: 'saoluucvhak-pixel'
         run: |
-          $mode = if ('${{ steps.meta.outputs.owner_gate }}' -eq 'true') { 'owner' } else { 'preflight' }
+          $cfgMode = (Get-Content -LiteralPath ../.github/qa/production-upgrade.json -Raw | ConvertFrom-Json).mode
+          $mode = if ('${{ steps.meta.outputs.owner_gate }}' -eq 'true') { 'owner' } elseif ('${{ github.event_name }}' -eq 'push' -and $cfgMode -eq 'channel-fake') { 'channel-fake' } else { 'preflight' }
           $env:HAK_EXPECT_GIT_SHA = $env:RUN_HEAD_SHA
           $args = @('tests/e2e/production-upgrade.cjs', '--stable', $env:STABLE_SETUP, '--candidate', $env:CANDIDATE_SETUP, '--mode', $mode, '--out', "$env:RUNNER_TEMP\prod-upgrade-out")
           if ($env:CANDIDATE_BUILD_INFO) { $args += @('--build-info', $env:CANDIDATE_BUILD_INFO) }
@@ -161,7 +162,7 @@ jobs:
           foreach ($r in $required) { if (-not ($parsed.results | Where-Object { $_.name -like "$r*" -and $_.pass })) { $haveAll = $false } }
           $ownerDone = $allPass -and $complete -and $mode -eq 'owner' -and $haveAll
           $conclusion = if (-not $allPass -or -not $complete) { 'failure' } elseif ($ownerDone) { 'success' } else { 'neutral' }
-          $title = if ($conclusion -eq 'success') { 'PRODUCTION OWNER-MODE: ĐẠT' } elseif ($conclusion -eq 'neutral') { 'PREFLIGHT ONLY — chưa xác nhận production (TC-66/LC-16/RC-59 chưa đóng)' } else { 'QA Production Upgrade: KHÔNG ĐẠT' }
+          $title = if ($mode -eq 'channel-fake') { "KÊNH GIẢ (dữ liệu giả): $(if ($allPass -and $complete) { 'ĐẠT' } else { 'KHÔNG ĐẠT' }) — không phải bằng chứng TC-66/LC-16/RC-59" } elseif ($conclusion -eq 'success') { 'PRODUCTION OWNER-MODE: ĐẠT' } elseif ($conclusion -eq 'neutral') { 'PREFLIGHT ONLY — chưa xác nhận production (TC-66/LC-16/RC-59 chưa đóng)' } else { 'QA Production Upgrade: KHÔNG ĐẠT' }
           $body = @{
             name = 'QA Production Upgrade Verification'
             head_sha = '${{ github.sha }}'

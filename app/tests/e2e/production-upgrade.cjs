@@ -211,14 +211,14 @@ async function waitFor(fn, ms, step = 500) {
     assert.equal(await win.evaluate(() => typeof window.dgvc), 'undefined');
     // Mỗi lần mở app tạo phiên HAK4 mới (nonce + X25519, `pending` chỉ nằm trong bộ nhớ): owner-mode PHẢI giữ nguyên tiến trình này
     // trong suốt thời gian chờ phản hồi, nếu không HAKA4 cấp cho `req112` sẽ bị từ chối.
-    if (MODE === 'owner') ownerWin = win;
+    if (MODE === 'owner' || MODE === 'channel-fake') ownerWin = win;
   } finally {
     if (!ownerWin) { await app.close(); killDgvc(); }
   }
   record('Baseline 1.12.0 cài cô lập & mở cổng kích hoạt HAK4', true, `requestLen=${req112.length}`);
 
   // Mô phỏng (không cần giấy phép) đoạn tạo dữ liệu → so sánh dấu vân tay, để lộ lỗi sớm trước phiên cấp phép thật.
-  {
+  if (MODE !== 'channel-fake') {
     const simHome = path.join(OUT, 'sim-home');
     fs.mkdirSync(path.join(simHome, 'userData'), { recursive: true });
     fs.mkdirSync(path.join(simHome, 'Documents'), { recursive: true });
@@ -226,6 +226,50 @@ async function waitFor(fn, ms, step = 500) {
     verifyData(simHome, simSnap);
     fs.rmSync(simHome, { recursive: true, force: true });
     record('Mô phỏng tạo dữ liệu, sao lưu, mở lại và đối chiếu dấu vân tay (không cần giấy phép)', true);
+  }
+
+  if (MODE === 'channel-fake') {
+    // CHỈ DỮ LIỆU GIẢ: kiểm tạo yêu cầu → chờ → nhận phản hồi → chạy tiếp trong CÙNG tiến trình/phiên Windows.
+    // Không đăng mã HAK4 thật, không nhận/ghi giấy phép thật, không kích hoạt.
+    const session = `fake-${crypto.randomBytes(8).toString('base64url')}`;
+    const gh = (args) => cp.spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+    const fakeReq = `FAKE-REQUEST-NOT-A-LICENSE-${crypto.randomBytes(6).toString('hex')}`;
+    const reqHash = crypto.createHash('sha256').update(fakeReq).digest('hex');
+    const expiresAt = new Date(Date.now() + WAIT_MIN * 60000).toISOString();
+    const post = gh(['api', '-X', 'POST', `repos/${REPO}/issues/${ISSUE}/comments`, '-f', 'body=' +
+      `[HAK-SEAL-REQUEST][DỮ LIỆU GIẢ — KIỂM TRA KÊNH] Phiên \`${session}\`, hết hạn ${expiresAt}. KHÔNG phải yêu cầu giấy phép thật.\n` +
+      `reqHash(SHA-256 của chuỗi giả): \`${reqHash}\`\n` +
+      `Khóa công khai SPKI dùng một lần của phiên:\n\`\`\`\n${pubB64}\n\`\`\`\n`], { encoding: 'utf8' });
+    if (post.status !== 0) throw new Error(`Không đăng được yêu cầu giả lên Issue #${ISSUE}: ${post.stderr}`);
+    let requestCommentId = '';
+    try { requestCommentId = String(JSON.parse(post.stdout || '{}').id || ''); } catch { /* bỏ qua */ }
+    fs.writeFileSync(path.join(OUT, 'channel-request.json'), JSON.stringify({ fake: true, session, reqHash, publicKeyFp: crypto.createHash('sha256').update(kp.publicKey).digest('hex').slice(0, 16) }, null, 2));
+    record('Kênh giả: đã đăng yêu cầu dữ liệu giả, đang chờ phản hồi (cùng tiến trình 1.12.0 giữ mở)', true, `session=${session}`);
+    const sealed = await pollSealed({
+      session, privPem: kp.privateKey, allowedAuthors: ALLOWED_AUTHORS, deadlineMs: WAIT_MIN * 60000, intervalMs: 10000,
+      listComments: () => {
+        const res = gh(['api', `repos/${REPO}/issues/${ISSUE}/comments?per_page=100&sort=created&direction=desc`]);
+        if (res.status !== 0) return [];
+        return JSON.parse(res.stdout).map((c) => ({ id: c.id, user: c.user?.login || '', body: c.body || '' }));
+      },
+      deleteComment: (id) => gh(['api', '-X', 'DELETE', `repos/${REPO}/issues/comments/${id}`]),
+      validate: (plain) => validateSealedPayload(plain, { session, reqHash }),
+      log: (m) => console.log(m),
+    });
+    if (requestCommentId) gh(['api', '-X', 'DELETE', `repos/${REPO}/issues/comments/${requestCommentId}`]);
+    if (!sealed) { await app.close().catch(() => {}); killDgvc(); throw new Error('Hết thời gian chờ phản hồi giả'); }
+    record('Kênh giả: nhận và giải mã đúng phản hồi niêm phong (đúng phiên, đúng tác giả, đúng reqHash)', sealed.replyCode.startsWith('HAKA4.FAKE-') && Buffer.from(sealed.setupBase64, 'base64').toString('utf8') === 'FAKE-SETUP');
+    // Chạy tiếp trong cùng phiên: cửa sổ 1.12.0 vẫn mở, cùng mã yêu cầu, thao tác tiếp được (chỉ điền ô, KHÔNG bấm kiểm tra/nạp).
+    const reqNow = await ownerWin.locator('#request').inputValue();
+    assert.equal(reqNow, req112, 'cửa sổ 1.12.0 phải còn nguyên phiên yêu cầu sau khi nhận phản hồi');
+    await ownerWin.locator('#response').fill('FAKE-NOT-A-REPLY');
+    assert.equal(await ownerWin.locator('#response').inputValue(), 'FAKE-NOT-A-REPLY');
+    await app.close(); killDgvc();
+    record('Kênh giả: chạy tiếp trong cùng phiên Windows sau khi nhận (cùng tiến trình giữ mở suốt thời gian chờ)', true);
+    COMPLETE = true;
+    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, complete: COMPLETE, results: RESULTS }, null, 2));
+    fs.writeFileSync(path.join(OUT, 'preflight.txt'), `MODE=${MODE}\nFAKE-DATA-ONLY\nCANDIDATE_SHA256=${candSha}\nRESULTS=${RESULTS.length}\n`);
+    return;
   }
 
   if (MODE === 'owner') {
