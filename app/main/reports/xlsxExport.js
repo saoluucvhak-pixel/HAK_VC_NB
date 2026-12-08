@@ -371,7 +371,7 @@ async function writePricingSheet(d, file) {
     span(r, 1, 4, k, { border: true, bold, fill: bold ? SEC_FILL : undefined }); span(r, 5, N, v, { border: true, bold, h: 'right', fmt, fill: bold ? SEC_FILL : undefined }); r++;
   }
   span(r, 1, N, `Bằng chữ: ${B.words}`, { italic: true, border: true }); ws.getRow(r).height = 30; r++;
-  for (const nt of d.notes) { span(r, 1, N, `• ${nt}`, { size: 10, italic: true }); r++; }
+  // ghi chú nội bộ (d.notes: dòng dầu nhập trùng...) KHÔNG đưa vào bản dùng để ký — khớp mẫu HTML
   r++; const last = writeSignBlock(ws, r, N, { carrier: { ...d.signers.carrier, unitName: `BÊN VẬN CHUYỂN\n${d.signers.carrier.unitName}` }, customer: { ...d.signers.customer, unitName: `BÊN THUÊ VẬN CHUYỂN\n${d.signers.customer.unitName}` } }, d.placeDate);
   ws.pageSetup.printArea = `A1:F${last}`; ws.headerFooter.oddFooter = `&L&8${d.periodCode} · Bảng tính đơn giá&R&8Trang &P/&N`;
   await wb.xlsx.writeFile(file);
