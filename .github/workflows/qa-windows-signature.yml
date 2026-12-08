@@ -11,13 +11,13 @@ on:
     inputs:
       build_run_id:
         description: 'Run ID đã dựng artifact bộ cài'
-        default: '47979781922'
+        default: '48026635177'
       version:
         description: 'Phiên bản'
         default: '1.13.0'
       expected_sha256:
         description: 'SHA-256 bộ cài kỳ vọng'
-        default: '356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0'
+        default: '8dac95e532b0ba6f4c8a259112f59052702ed7c7d0f5a23e42bf7ac9b3a85d4d'
       verify_attestation:
         description: 'Kiểm attestation (chỉ khi artifact thuộc run có bước attest)'
         type: boolean
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DGVC-Setup-${{ inputs.version || '1.13.0' }}
-          run-id: ${{ inputs.build_run_id || '47979781922' }}
+          run-id: ${{ inputs.build_run_id || '48026635177' }}
           github-token: ${{ github.token }}
           path: rel
       - name: Xác minh SHA-256
@@ -46,7 +46,7 @@ jobs:
           $f = "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe"
           $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA-256: $h"
-          if ($h -ne '${{ inputs.expected_sha256 || '356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0' }}') { throw "SHA-256 không khớp: $h" }
+          if ($h -ne '${{ inputs.expected_sha256 || '8dac95e532b0ba6f4c8a259112f59052702ed7c7d0f5a23e42bf7ac9b3a85d4d' }}') { throw "SHA-256 không khớp: $h" }
       - name: Get-AuthenticodeSignature (thực tế)
         shell: pwsh
         run: |
@@ -71,7 +71,7 @@ jobs:
           'Kết luận: đây là kết quả KIỂM CHỮ KÝ; SmartScreen/reputation chưa được kiểm (cần Windows Desktop).' | Tee-Object -FilePath signature-note.txt
           exit 0
       - name: Kiểm attestation (nếu được chọn)
-        if: ${{ inputs.verify_attestation == true }}
+        if: ${{ inputs.verify_attestation == true || github.event_name == 'push' }}
         shell: pwsh
         run: |
           gh attestation verify "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe" -R ${{ github.repository }} 2>&1 | Tee-Object -FilePath attestation-result.txt
