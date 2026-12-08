@@ -17,7 +17,7 @@ Căn cứ: chỉ đạo "CHỐT NGHIỆM THU VÀ PHÁT HÀNH HAK_VC_NB — MASTE
 | Bảo mật phụ thuộc | 0 advisory (production audit 0) | `docs/DEPENDENCY_ADVISORIES_1.13.0.md` |
 | Chữ ký KCS của người | Không bắt buộc theo V4.0 | Rà soát của agent không phải chữ ký người |
 
-**Bộ cài phát hành:** SHA-256, run ID và liên kết: xem `CHANGELOG.md` mục 1.13.0 và bản phát hành `v1.13.0` (cập nhật sau khi phát hành).
+**Bộ cài phát hành:** SHA-256, run ID và liên kết: `v1.13.0`, commit `3c738033b9974046605d0f951050ab29286e3e96`, Release run `48076388224` / job `147512445627`, SHA-256 `99e0aba480679c431ff9c477e6632fce041b7adbe4b7739ecdea3bc59bd505bc`. Giới hạn còn lại: chưa dùng giấy phép production thật; chưa kiểm SmartScreen Desktop; bộ cài chưa ký; 21 mục License Center ngoài phạm vi ứng dụng.
 
 ## 1. Tổng hợp trạng thái hiện tại (210 tiêu chí)
 
