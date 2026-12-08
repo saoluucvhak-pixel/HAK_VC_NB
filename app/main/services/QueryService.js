@@ -4,6 +4,7 @@
  */
 const E = require('../engine');
 const { AppError } = require('../../shared/errors');
+const { OPTIONAL_CONFIG, DEFAULT_REVIEW_ABOVE } = require('../import/reviewThresholds');
 
 const page = (rows, { page: p = 1, pageSize = 100 } = {}) => {
   const size = Math.min(Math.max(1, Number(pageSize) || 100), 5000); const n = Math.max(1, Number(p) || 1);
@@ -139,19 +140,35 @@ class QueryService {
   }
 
   imports() { return { items: this.store.all('IMPORT_BATCH').slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)) }; }
-  configList() { return { items: this.store.all('CONFIG').slice().sort((a, b) => a.config_key.localeCompare(b.config_key)) }; }
+  configList() {
+    // tham số TÙY CHỌN chưa có dòng (kho cũ / cài mới) vẫn hiện với giá trị mặc định, để chủ sản phẩm chỉnh được mà không cần cập nhật danh mục
+    const have = new Set(this.store.all('CONFIG').map((c) => c.config_key));
+    const virtual = Object.entries(OPTIONAL_CONFIG).filter(([k]) => !have.has(k))
+      .map(([k, d]) => ({ config_key: k, config_value: String(DEFAULT_REVIEW_ABOVE), value_type: 'NUM', description: d.description, updated_at: '', updated_by: '(mặc định)' }));
+    return { items: [...this.store.all('CONFIG'), ...virtual].sort((a, b) => a.config_key.localeCompare(b.config_key)) };
+  }
 
   async configSave({ key, value, reason = '', user }) {
-    const r = this.store.get('CONFIG', key); if (!r) throw new AppError('NOT_FOUND', `Không có tham số ${key}`);
+    let r = this.store.get('CONFIG', key);
+    if (!r && OPTIONAL_CONFIG[key]) r = { config_key: key, config_value: '', value_type: 'NUM', description: OPTIONAL_CONFIG[key].description, optional: true };
+    if (!r) throw new AppError('NOT_FOUND', `Không có tham số ${key}`);
     const v = value === null || value === undefined ? '' : String(value);
     if (r.value_type === 'NUM' && v !== '' && !Number.isFinite(Number(v))) throw new AppError('VALIDATION_FAILED', `${key} phải là số`);
     if (r.value_type === 'BOOL' && !['TRUE', 'FALSE', ''].includes(v.toUpperCase())) throw new AppError('VALIDATION_FAILED', `${key} phải là TRUE / FALSE`);
     if (r.value_type === 'JSON' && v) { try { JSON.parse(v); } catch { throw new AppError('VALIDATION_FAILED', `${key} phải là JSON hợp lệ`); } }
+    if (OPTIONAL_CONFIG[key] && v !== '' && !(Number(v) > 0 && Number(v) <= 1e9)) throw new AppError('VALIDATION_FAILED', `${key} phải là số lớn hơn 0 (tối đa 1.000.000.000); để trống = dùng mặc định ${DEFAULT_REVIEW_ABOVE}`);
     const calcKeys = /^(ROUND_|PQ_|FLOOR_|VAT_|FUEL_PRICE_METHOD|PERIOD_DATE_FIELD|PRICE_VERSION_DATE|NO_FUEL_POLICY|MULTI_FUEL)/;
     if (calcKeys.test(key) && !reason) throw new AppError('VALIDATION_FAILED', 'Tham số tính toán — phải nhập lý do (áp dụng cho các kỳ tính sau)');
     const val = r.value_type === 'BOOL' ? v.toUpperCase() : v;
     const probe = this.store.all('CONFIG').map((c) => (c.config_key === key ? { ...c, config_value: val } : c));
     try { E.buildConfig(probe); } catch (e) { throw new AppError('VALIDATION_FAILED', e.message); }
+    if (r.optional) {
+      return this.store.transaction((tx) => {
+        const after = tx.insert('CONFIG', { config_key: key, config_value: val, value_type: 'NUM', description: r.description, updated_at: tx.now, updated_by: user.username });
+        tx.audit('CONFIG_SAVE', 'CONFIG', key, { value: String(DEFAULT_REVIEW_ABOVE) }, { value: val }, { reason });
+        return { record: after && after.after ? after.after : { config_key: key, config_value: val } };
+      }, { user: user.username });
+    }
     return this.store.transaction((tx) => {
       const { before, after } = tx.update('CONFIG', key, { config_value: val, updated_at: tx.now, updated_by: user.username });
       tx.audit('CONFIG_SAVE', 'CONFIG', key, { value: before.config_value }, { value: val }, { reason });

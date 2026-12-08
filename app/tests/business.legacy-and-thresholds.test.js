@@ -126,3 +126,24 @@ test('Trùng mã hợp đồng khác hoa/thường: tạo mới mã chỉ khác 
   assert.equal(store.find('HOP_DONG', (c) => c.contract_code.toUpperCase() === 'HD-TRUNG-1').length, 1);
   store.close();
 });
+
+test('Ngưỡng cảnh báo nhập (Pha 1, 1.13.1) đọc từ CONFIG: đổi tham số có hiệu lực ngay; thiếu/sai/≤0 → mặc định 100000; câu cảnh báo nêu đúng ngưỡng đang dùng', async () => {
+  const { QueryService } = require('../main/services/QueryService');
+  const { store } = await install('HAKQN', { withData: false });
+  const imp = new ImportService(store); const qs = new QueryService(store);
+  const warn = async () => { const pv = await imp.preview({ importType: 'PHIEU_CAN', filePath: csv([row('A', 60000)]), user: 'k' }); const r = pv.rows.find((x) => x.rowNo === 2); return (r.issues || []).find((i) => i.code === 'W_KG_UNUSUAL_HIGH'); };
+  assert.equal(await warn(), undefined, 'mặc định 100000: 60.000 kg chưa cảnh báo');
+  assert.ok((await qs.configList()).items.some((c) => c.config_key === 'IMPORT_REVIEW_KG_ABOVE' && c.config_value === '100000'), 'tham số hiện trong danh sách với mặc định');
+  await qs.configSave({ key: 'IMPORT_REVIEW_KG_ABOVE', value: '50000', user: ADMIN });
+  const w = await warn(); assert.ok(w, 'ngưỡng 50.000: 60.000 kg có cảnh báo'); assert.match(w.message, /50[.,]?000/, 'câu cảnh báo nêu ngưỡng đang dùng');
+  await qs.configSave({ key: 'IMPORT_REVIEW_KG_ABOVE', value: '70000', user: ADMIN });
+  assert.equal(await warn(), undefined, 'đổi lên 70.000 → hết cảnh báo, không cần khởi động lại');
+  await assert.rejects(qs.configSave({ key: 'IMPORT_REVIEW_KG_ABOVE', value: '-5', user: ADMIN }), /lớn hơn 0/);
+  await assert.rejects(qs.configSave({ key: 'IMPORT_REVIEW_KG_ABOVE', value: 'abc', user: ADMIN }), /phải là số|lớn hơn 0/);
+  // dữ liệu hỏng (≤0 / không phải số) → mặc định, không làm hỏng việc nhập
+  await store.transaction((tx) => tx.update('CONFIG', 'IMPORT_REVIEW_KG_ABOVE', { config_value: '0' }), { user: 'k' });
+  assert.equal(await warn(), undefined, 'giá trị 0 → dùng mặc định 100000');
+  await store.transaction((tx) => tx.update('CONFIG', 'IMPORT_REVIEW_KG_ABOVE', { config_value: 'xx' }), { user: 'k' });
+  assert.equal(await warn(), undefined, 'không phải số → dùng mặc định 100000');
+  store.close();
+});

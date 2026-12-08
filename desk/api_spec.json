@@ -6674,7 +6674,7 @@
   {
    "code": "E_PRICE_NEGATIVE",
    "level": "ERROR",
-   "message": "(*8) Đơn giá âm",
+   "message": "(*8) Đơn giá âm, quá lớn hoặc không hợp lệ",
    "usedIn": "prices, fuel"
   },
   {
@@ -6968,7 +6968,7 @@
   {
    "code": "E_QTY_INVALID",
    "level": "ERROR",
-   "message": "Số lượng dầu ≤ 0 hoặc không phải số",
+   "message": "Số lượng dầu không hợp lệ: phải là số khác 0 (tối đa kỹ thuật 1.000.000.000 lít; dòng bù trừ ghi số âm)",
    "usedIn": "import, fuel"
   },
   {
