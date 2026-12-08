@@ -2,7 +2,11 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
-## [1.13.0] — Pre-release nội bộ (chưa tạo — chờ phê duyệt)
+## [1.13.0] — Stable nội bộ (08/12/2026, chính sách nghiệm thu tinh gọn V4.0)
+- Phát hành Stable nội bộ theo chỉ đạo chủ sở hữu 08/12/2026 (V4.0): không yêu cầu máy Windows QA riêng, SmartScreen Desktop, ký Authenticode OV/EV, Attestation hay giấy phép production làm điều kiện; ghi nhận trạng thái thật (chưa ký, SmartScreen chưa kiểm).
+- Bộ cài dựng lại bằng Release `publish=true` trên GitHub-hosted Windows Runner từ main sau PR #89; mã sản phẩm trùng EXE #10 (diff `app/main|renderer|shared|resources|installer` + package/lock giữa `51d9be0` và `fe5aeed` rỗng). SHA-256, run ID: xem bản phát hành `v1.13.0` và `docs/HAK_ACCEPTANCE_MATRIX.md`.
+- Sửa tài liệu: đường dẫn đúng `app/main/licensing` (không phải `app/main/license`); bỏ phương án phân phối "repo riêng" (repo công khai); tiêu chuẩn V3.3/V1.0/V1.1 đã tìm thấy tại `HAK_APP_FSC@203ea17`.
+- (Lịch sử, không còn áp dụng) workflow `publish-prerelease.yml` của PR #89: không chạy, không dùng.
 - Thêm workflow `publish-prerelease.yml` (PR #89) tạo Pre-release `v1.13.0` từ artifact run `48054486986` (SHA-256 `bcc1788c8f35acbe25af71252e6cacefdf7f9f17e2501c1d6d0143bdab83b8bf`), không Latest, không build lại; Latest giữ `v1.12.0`.
 - Thêm test Auto Updater: Pre-release không được đề xuất cho máy 1.12.0.
 - Ứng viên #10 (commit 51d9be0, SHA-256 bcc1788c…b8bf, run 48054486986): mã hợp đồng cũ không bị chặn/ghi đè khi sửa trường khác; bỏ khối 'Ghi chú' kỹ thuật khỏi Excel căn cứ giá; ngưỡng dữ liệu 1.000.000 kg/lít/đ/lít và 2.000 ký tự chuyển từ chặn sang chặn kỹ thuật + cảnh báo; sửa STALE_CONTEXT ở giao diện (test chập chờn).

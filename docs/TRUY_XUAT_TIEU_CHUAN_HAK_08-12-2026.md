@@ -11,3 +11,7 @@ Phạm vi tìm: repo HAK được cấp quyền đọc (HAK_VC_NB, HAK_AI_SKILLS
 | HAK-CapPhep.html (MoiApp_1) | Có | `app/tests/fixtures/hak-admin/` trùng SHA `c6137861…4713` với bản trong HAK_LUONG_OFFLINE; bản trong HAK_BAOCAONGAY (`dfc6bc3b…9880`) khác bản | Đã dùng ở `licensing.hak-admin.test.js` |
 
 Không có tài liệu nào được viết thay thế. Các tiêu chí đối chiếu tiêu chuẩn gốc (điều khoản Authenticode, định nghĩa chính thức `TC-66/LC-16/RC-59`, LC-27/37/38) vẫn **chờ bản gốc** — các nhiệm vụ không phụ thuộc tài liệu được tiếp tục.
+
+
+## Cập nhật 08/12/2026 (muộn)
+Group Master V3.3, Development Master V1.0, License Master V1.1 và License Center V2.0 RC1 đã tìm thấy tại `HAK_APP_FSC@203ea17ff50e43312d45e9d649f4e8a1c0915dd8` (docs/standards); bản RC1 gốc trùng byte với fixture (SHA-256 `6d93ce29…94edd9`). Bảng trên là lịch sử trước khi tìm thấy.

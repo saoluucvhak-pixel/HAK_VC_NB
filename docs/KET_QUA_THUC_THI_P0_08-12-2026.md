@@ -33,5 +33,5 @@ Rà soát độc lập (agent, không phải chữ ký KCS) — ba điều kiệ
 
 Ghi chú vận hành: `qa-production-upgrade.yml` trước đây đòi artifact dựng đúng HEAD; nay chấp nhận HEAD tiến thêm khi **mã sản phẩm không đổi** so với commit dựng (kiểm bằng compare API) — EXE vẫn là artifact đã ghim. Các workflow QA trên nhánh này chỉ nhận đầu vào `workflow_dispatch` sau khi bản có `inputs` được merge vào main; vì vậy owner-mode không thể khởi chạy từ nhánh cho tới lúc đó.
 
-## Phương án phân phối (không dùng Pre-release công khai)
+## Phương án phân phối (ĐÃ THAY — xem PHAT_HANH_1.13.0.md; "repo riêng" không áp dụng vì repo công khai; Stable nội bộ theo V4.0)
 Kênh giới hạn người được duyệt: người được duyệt tải artifact `DGVC-Setup-1.13.0` (run 48054486986) qua quyền truy cập repo riêng, đối chiếu SHA-256 `bcc1788c…b8bf` và `gh attestation verify`; không tạo tag/Release, không `publish-prerelease.yml`, v1.12.0 vẫn Latest, máy 1.12.0 không tự nâng cấp. Artifact hết hạn theo chính sách lưu của GitHub — cần dựng/ghim lại nếu quá hạn. Phát hành chính thức chỉ trình chủ repo khi đủ bằng chứng.
