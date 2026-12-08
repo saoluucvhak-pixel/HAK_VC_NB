@@ -77,7 +77,12 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $art.expired -or $art.workflow_run.id -ne $run.id) { throw "Artifact $artId không khớp run $runId" }
           # Khóa EXE đúng HEAD: workflow_dispatch phải dùng artifact build từ đúng HEAD của ref được dispatch; push dùng SHA ghim trong .github/qa/production-upgrade.json.
           if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and $run.head_sha -cne '${{ github.sha }}') {
-            throw "Run $runId build từ $($run.head_sha) nhưng workflow đang kiểm HEAD ${{ github.sha }} — cần Release publish=false trên đúng HEAD"
+            # HEAD đã tiến thêm sau khi dựng: chấp nhận CHỈ khi mã sản phẩm (đóng gói vào EXE) không đổi giữa commit dựng và HEAD; EXE vẫn là artifact đã ghim.
+            $files = gh api "repos/$env:GITHUB_REPOSITORY/compare/$($run.head_sha)...${{ github.sha }}" --paginate --jq '.files[].filename'
+            if ($LASTEXITCODE -ne 0) { throw 'Không so sánh được commit dựng với HEAD' }
+            $prod = @($files | Where-Object { $_ -match '^app/(main|renderer|shared|resources|installer)/' -or $_ -in @('app/package.json','app/package-lock.json') })
+            if ($prod.Count -gt 0) { throw "Run $runId build từ $($run.head_sha) nhưng mã sản phẩm đã đổi đến HEAD ${{ github.sha }}: $($prod -join ', ') — cần Release publish=false trên đúng HEAD" }
+            "Mã sản phẩm tại HEAD ${{ github.sha }} trùng commit dựng $($run.head_sha) (chỉ khác test/tài liệu/QA)." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           }
           if ('${{ github.event_name }}' -eq 'push' -and $cfg.sha -and ($run.head_sha -cne $cfg.sha)) {
             throw "Run $runId có head_sha=$($run.head_sha), khác pinned sha=$($cfg.sha)"
