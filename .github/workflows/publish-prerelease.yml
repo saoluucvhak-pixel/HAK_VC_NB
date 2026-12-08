@@ -13,13 +13,13 @@ on:
         default: ''
       build_run_id:
         description: 'Run ID đã dựng artifact bộ cài'
-        default: '48037330386'
+        default: '48054486986'
       build_sha:
         description: 'Commit đã dựng artifact (gitSha trong BUILD_INFO.json)'
-        default: 'ca3101c7c5695f6f5a9776c98e05e59887972891'
+        default: '51d9be073174da0b0321684cc49f3a50e253d23f'
       expected_sha256:
         description: 'SHA-256 bộ cài đã nghiệm thu'
-        default: '5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb'
+        default: 'bcc1788c8f35acbe25af71252e6cacefdf7f9f17e2501c1d6d0143bdab83b8bf'
       expected_latest:
         description: 'Tag phải còn là Latest sau khi phát hành'
         default: 'v1.12.0'

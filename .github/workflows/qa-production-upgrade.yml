@@ -18,12 +18,12 @@ on:
         description: 'Release workflow run ID chứa artifact DGVC-Setup-1.13.0'
         type: string
         required: true
-        default: '48037330386'
+        default: '48054486986'
       artifact_id:
         description: 'Artifact ID của DGVC-Setup-1.13.0 cần xác minh'
         type: string
         required: true
-        default: '16159151151'
+        default: '16165028987'
       owner_gate:
         description: 'Bật kênh niêm phong chờ chủ sở hữu cấp HAKA4 + .haksetup production thật'
         type: boolean
