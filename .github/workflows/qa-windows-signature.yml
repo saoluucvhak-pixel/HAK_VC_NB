@@ -5,6 +5,8 @@ name: QA Windows — chữ ký Authenticode & chứng thực build
 #  - Nếu artifact có chứng thực (Artifact Attestation): gh attestation verify.
 # Kết quả kiểm chữ ký KHÔNG thay cho kết luận "bắt buộc phải ký" (xem tiêu chuẩn) và KHÔNG thay cho kiểm thử SmartScreen trên Windows Desktop.
 on:
+  push:
+    paths: ['.github/qa/signature.trigger']
   workflow_dispatch:
     inputs:
       build_run_id:
@@ -34,21 +36,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: DGVC-Setup-${{ inputs.version }}
-          run-id: ${{ inputs.build_run_id }}
+          name: DGVC-Setup-${{ inputs.version || '1.13.0' }}
+          run-id: ${{ inputs.build_run_id || '47979781922' }}
           github-token: ${{ github.token }}
           path: rel
       - name: Xác minh SHA-256
         shell: pwsh
         run: |
-          $f = "rel/DGVC-Setup-${{ inputs.version }}.exe"
+          $f = "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe"
           $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA-256: $h"
-          if ($h -ne '${{ inputs.expected_sha256 }}') { throw "SHA-256 không khớp: $h" }
+          if ($h -ne '${{ inputs.expected_sha256 || '356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0' }}') { throw "SHA-256 không khớp: $h" }
       - name: Get-AuthenticodeSignature (thực tế)
         shell: pwsh
         run: |
-          $f = (Resolve-Path "rel/DGVC-Setup-${{ inputs.version }}.exe").Path
+          $f = (Resolve-Path "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe").Path
           $s = Get-AuthenticodeSignature -FilePath $f
           $r = [ordered]@{
             file = Split-Path $f -Leaf
@@ -67,14 +69,14 @@ jobs:
           if ($st) { & $st.Source verify /pa /v $f 2>&1 | Tee-Object -FilePath signtool-result.txt; "signtool exit: $LASTEXITCODE" | Add-Content signtool-result.txt } else { 'signtool không có trên runner' | Tee-Object -FilePath signtool-result.txt }
           'Kết luận: đây là kết quả KIỂM CHỮ KÝ; SmartScreen/reputation chưa được kiểm (cần Windows Desktop).' | Tee-Object -FilePath signature-note.txt
       - name: Kiểm attestation (nếu được chọn)
-        if: ${{ inputs.verify_attestation }}
+        if: ${{ inputs.verify_attestation == true }}
         shell: pwsh
         run: |
-          gh attestation verify "rel/DGVC-Setup-${{ inputs.version }}.exe" -R ${{ github.repository }} 2>&1 | Tee-Object -FilePath attestation-result.txt
+          gh attestation verify "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe" -R ${{ github.repository }} 2>&1 | Tee-Object -FilePath attestation-result.txt
           if ($LASTEXITCODE -ne 0) { throw 'Kiểm attestation không đạt' }
       - uses: actions/upload-artifact@v4
         with:
-          name: QA-signature-evidence-${{ inputs.version }}
+          name: QA-signature-evidence-${{ inputs.version || '1.13.0' }}
           path: |
             signature-result.json
             signtool-result.txt
