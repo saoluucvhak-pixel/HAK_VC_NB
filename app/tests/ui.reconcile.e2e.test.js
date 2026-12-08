@@ -100,7 +100,8 @@ test('Giao diện ĐH: phiếu cân về muộn được phát hiện và đối
     await shot('doi-chieu-file-xe-A');
     assert.deepEqual(errors, []);
   } catch (e) {
+    await diag.dump(e && e.message);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rc-FAIL.png') }).catch(() => {});
     throw e;
-  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
+  } finally { await browser.close(); await srv.close(); }
 });
