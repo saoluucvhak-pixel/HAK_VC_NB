@@ -266,3 +266,5 @@ Theo quyết định `VCNB-D05`, **HAKR1/HAKRA1 production giữ OFF** trong `1.
 | `TC-18` (phần cứng) | **ENVIRONMENT** | Đã đạt `subst` ngắt ổ ảo OS & khóa ghi giữa phiên; thử rút nóng USB vật lý nếu cần trên máy trạm ngoài. |
 | `TC-49, 50, 56`, `LC-04, 19..23, 44`, `RC-01..52, 56, 57` | **POLICY (`VCNB-D05`)** | Chủ sở hữu quyết định giữ HAKR1 production **OFF**; chỉ cutover khi có đặc tả chính thức & phiên bản License Center hỗ trợ `#recovery`. |
 | `LC-06..09, 25..34, 37..41`, `RC-53, 54` | **EXTERNAL SCOPE** | Thuộc repo dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`), không triển khai lại trong VC_NB. Gói đề nghị bằng chứng: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md` (chưa gửi, chưa có phản hồi). |
+
+> **Pre-release v1.13.0 (08/12/2026):** chưa tạo (HTTP 403 ở phiên cloud); PR #89 chờ phê duyệt. Updater (pre-release không đề xuất cho 1.12.0): PASS test. Không có tiêu chí nào được nâng thành PASS; Authenticode/SmartScreen và 21 mục License Center giữ NOT_RUN.

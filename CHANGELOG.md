@@ -2,6 +2,11 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [1.13.0] — Pre-release nội bộ (chưa tạo — chờ phê duyệt)
+- Thêm workflow `publish-prerelease.yml` (PR #89) tạo Pre-release `v1.13.0` từ artifact run `47979781922` (SHA-256 `356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0`), không Latest, không build lại; Latest giữ `v1.12.0`.
+- Thêm test Auto Updater: Pre-release không được đề xuất cho máy 1.12.0.
+- Bộ cài chưa ký số Authenticode — chỉ sử dụng nội bộ.
+
 ## [1.13.0] — Candidate (PR #87, `publish=false`)
 
 ### Sửa theo KCS cuối (PR #87)

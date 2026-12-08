@@ -1,5 +1,16 @@
 # Tiến độ DGVC — Ứng viên V1.13.0 (PR #87)
 
+## Cập nhật 08/12/2026 — Pre-release nội bộ v1.13.0
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| Quyền tạo Release | **BỊ CHẶN ở phiên cloud** (`HTTP 403: Creating, editing, or deleting releases is not permitted for this session type`); repo không có Ruleset, `permissions.admin=true` | lệnh `gh release create` ngày 08/12/2026 |
+| Workflow phát hành có kiểm soát | Đã viết, đang chờ merge | PR #89, `.github/workflows/publish-prerelease.yml` (workflow_dispatch, GITHUB_TOKEN `contents: write` trong job, tái dùng artifact, không build lại) |
+| Pre-release `v1.13.0` | **CHƯA TẠO** | thao tác còn lại của chủ sở hữu: merge PR #89 → Actions → *Publish Pre-release (kiểm soát)* → Run workflow |
+| Auto Updater | PASS (test) | `app/tests/update.updater.test.js` 4/4; `/releases/latest` hiện = `v1.12.0` |
+| Đối tượng | commit `1a644fe8…`, build `d0329b80…`, run `47979781922`, SHA-256 `356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0` | |
+
+
 Ứng viên phát hành **1.13.0** (`DGVC-Setup-1.13.0.exe`, `publish=false`) trên issue [#86](https://github.com/saoluucvhak-pixel/HAK_VC_NB/issues/86) / nhánh PR [#87](https://github.com/saoluucvhak-pixel/HAK_VC_NB/pull/87), nâng cấp từ baseline production **1.12.0** (`ad730af4a01cec33b10b06ad482c2e9933db7e75`, `SHA-256: 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`; checkpoint kiểm định `7c62459` `DGVC-Setup-1.12.0.exe` được lưu giữ đối chiếu).
 
 | Hạng mục | Trạng thái | Kết quả thực hiện và bằng chứng |
