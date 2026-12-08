@@ -65,7 +65,7 @@ jobs:
           fi
           fail=0; : > "$LOGDIR/summary.txt"
           for i in $(seq 1 "$RUNS"); do
-            for t in ui.contract-prices ui.price-basis; do
+            for t in ui.contract-prices ui.price-basis ui.stale-context; do
               rc=0; $XV node --test "tests/$t.e2e.test.js" > "$LOGDIR/$t.$i.log" 2>&1 || rc=$?
               if [ "$rc" -eq 0 ]; then r=PASS; else r=FAIL; fail=$((fail+1)); fi
               echo "lượt $i $t $r" | tee -a "$LOGDIR/summary.txt"
@@ -73,7 +73,7 @@ jobs:
             done
           done
           kill $(jobs -p) 2>/dev/null || true; pkill -f "node --test" 2>/dev/null || true
-          echo "TỔNG os=$RUNNER_OS storage=$STORAGE tải=$LOADMODE: $fail lần đỏ / $((RUNS*2)) lần chạy (mỗi test $RUNS lượt)" | tee -a "$LOGDIR/summary.txt"
+          echo "TỔNG os=$RUNNER_OS storage=$STORAGE tải=$LOADMODE: $fail lần đỏ / $((RUNS*3)) lần chạy (mỗi test $RUNS lượt)" | tee -a "$LOGDIR/summary.txt"
           echo "FAILCOUNT=$fail" >> "$LOGDIR/summary.txt"
       - uses: actions/upload-artifact@v4
         if: always()

@@ -407,7 +407,8 @@
         // ── Thẻ "Tuyến và đơn giá vận chuyển": MỘT bảng tuyến + đơn giá đang áp dụng; chỉ có nút "Thêm đơn giá" ──
         const SRC_TXT = { HOP_DONG: 'Giá riêng HĐ', PHUONG_THUC: 'Theo phương thức', CHUNG: 'Giá chung cũ' };
         const priceTxt = (x) => `${x.priceMethodLabel} · ${x.contractPrice != null ? D.vn(x.contractPrice) : '—'} đ/${x.uom || 'tấn'}`;
-        const refreshPrice = () => back(keepOther('price'));
+        // Làm mới sau khi lưu/gỡ chạy NỀN (setTimeout) hoặc sau thông báo: nếu người dùng đã chuyển màn / công ty trong lúc chờ thì D.api ném STALE_CONTEXT = hành vi hợp lệ (màn cũ không cần vẽ lại) → nuốt riêng lỗi này, lỗi khác vẫn ném.
+        const refreshPrice = () => back(keepOther('price')).catch((e) => { if (!(e && e.stale)) throw e; });
         const afterChange = (r, text) => {
           D.toast(text, 'ok');
           if (r && r.affectedPeriods && r.affectedPeriods.length) D.toast(`${r.affectedPeriods.length} kỳ nháp của hợp đồng dùng tuyến này phải tính lại`, 'info', 8000);
@@ -449,7 +450,7 @@
               if (!from.value) { D.toast('Nhập ngày hiệu lực', 'err'); return false; }
               const r = await D.api('contracts.addPrice', { contractId: c.contract_id, routeCode: selRoute.value, priceId: selPrice.value, effectiveFrom: from.value });
               afterChange(r, `Đã thêm đơn giá tuyến ${r.record.route_code} cho hợp đồng ${c.contract_code}`);
-              setTimeout(refreshPrice);
+              setTimeout(() => { refreshPrice().catch((e) => console.error('refreshPrice', e)); });
               return true;
             } }] });
         };

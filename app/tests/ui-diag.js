@@ -4,7 +4,7 @@
 function attachDiag(page) {
   const d = { pageErrors: [], consoleErrors: [], pending: new Map(), log: [] };
   const t0 = Date.now(); const at = () => `+${Date.now() - t0}ms`;
-  page.on('pageerror', (e) => { d.pageErrors.push(e.message); d.log.push(`${at()} pageerror: ${e.message}`); });
+  page.on('pageerror', (e) => { d.pageErrors.push(e.message); d.log.push(`${at()} pageerror: ${e.message} :: ${String(e.stack || '').split('\n').slice(0, 6).join(' | ')}`); });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { d.consoleErrors.push(`${m.type()}: ${m.text()}`); d.log.push(`${at()} console.${m.type()}: ${m.text()}`); } });
   const actionOf = (req) => { try { return JSON.parse(req.postData() || '{}').action || '?'; } catch { return '?'; } };
   page.on('request', (r) => { if (r.url().endsWith('/api') && r.method() === 'POST') { d.pending.set(r, `${actionOf(r)} (từ ${at()})`); d.log.push(`${at()} → ${actionOf(r)}`); } });
