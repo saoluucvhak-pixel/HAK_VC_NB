@@ -18,3 +18,20 @@
 Owner-mode trên EXE #10 (giấy phép HAK thật) **chưa chạy**: cần một đợt 7 giấy phép từ chủ sở hữu nếu muốn lặp lại bằng chứng trên đúng EXE cuối; rehearsal và hồi quy mã đóng gói đã đạt.
 Test UI e2e chập chờn: tìm được 2 nguyên nhân tái hiện xác định (chi tiết `docs/UI_FLAKY_PHAN_TICH_1.13.0.md`): (1) STALE_CONTEXT của lệnh làm mới nền không được bắt → thành lỗi trang (`ui.contract-prices`, nghi cả `ui.reconcile` — chưa tái hiện riêng); đã sửa ở `app/renderer`; (2) `ui.price-basis` khớp nhầm toast cũ — lỗi test, đã sửa. Sau sửa 0/480 lượt đỏ (run 48051450134); tần suất tự nhiên ~1/240 nên con số này không tự chứng minh. **Vẫn chập chờn, chưa giải thích:** 1 lượt Windows `ui.price-basis` đỏ vì bước tạo tài khoản treo ~30 giây (run 48045476720). CI run 48047940277 (9772b16) lỗi `ui.reconcile` một lần ở test-sqlite, chạy lại xanh; CI trên 51d9be0 (run 48054495963) xanh.
 Rà soát độc lập (agent, không phải chữ ký KCS) — ba điều kiện cũ đã xử lý trong commit 9772b16: (a) mã hợp đồng cũ giữ nguyên khi sửa trường khác, quy tắc ký tự chỉ áp khi tạo/đổi mã (test `business.legacy-and-thresholds`); (b) khối 'Ghi chú' đã bỏ khỏi Excel căn cứ giá; (c) ngưỡng 1.000.000 / 2.000 ký tự không còn là chặn nghiệp vụ: chặn kỹ thuật 1e9 / 10.000 ký tự (JSON người ký 65.536), vượt 100.000 chỉ cảnh báo (ngưỡng cảnh báo là giá trị tạm, chủ sản phẩm xác nhận).
+
+## Cập nhật theo chỉ đạo 08/12/2026 (đợt 3) — EXE #10 (SHA-256 `bcc1788c8f35acbe25af71252e6cacefdf7f9f17e2501c1d6d0143bdab83b8bf`, artifact 16165028987, run 48054486986, commit dựng 51d9be0)
+
+| Hạng mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Kiểm nâng cấp production cô lập KHÔNG cần giấy phép (qa-production-upgrade, owner_gate=false) | ĐẠT các bước preflight: SHA-256 baseline 1.12.0 `918c6cb0…08e6`; BUILD_INFO/SHA256SUMS khớp EXE #10; HAKSEAL1 tự kiểm; cài baseline 1.12.0 cô lập; sao lưu/mở lại/dấu vân tay; nâng cấp 1.12.0→1.13.0 + ASAR/khóa; repair; rollback về 1.12.0 và nâng cấp lại | run 48062368586, job 147463490860, check-run **neutral** "PREFLIGHT ONLY" |
+| Nâng cấp từ 1.12.0 **đã kích hoạt giấy phép thật** (bảo toàn dữ liệu, giấy phép, installId, cách ly công ty) = TC-66/LC-16/RC-59 | **BLOCKED** — cần giấy phép thật; chưa gửi yêu cầu | `docs/PHAN_TICH_GIAY_PHEP_TOI_THIEU_1.13.0.md` |
+| Owner-mode trên EXE #10 | **Chưa chạy**; 113/113 của #6 và các run khóa thử không thay cho #10 | — |
+| SmartScreen | **Chưa kiểm** (cần Windows Desktop tương tác) | — |
+| Authenticode | `NotSigned`; attestation verify exit 0 (run 48058402858) | — |
+| Test bổ sung | trùng mã hợp đồng khác hoa/thường; phản hồi STALE sau lệnh lưu (máy chủ vẫn ghi, mã cũ giữ nguyên, không pageerror) | `tests/business.legacy-and-thresholds.test.js`, `tests/ui.stale-context.e2e.test.js` (chỉ test, không đổi mã sản phẩm → EXE #10 giữ nguyên) |
+| Kiểm trực quan Excel/PDF | Excel bảng giá, căn cứ giá, bảng kê; PDF tới trang cuối + khối ký | `docs/KIEM_TRA_TRUC_QUAN_MAU_IN_EXE10.md`, `docs/evidence/print-1.13.0-exe10/` |
+
+Ghi chú vận hành: `qa-production-upgrade.yml` trước đây đòi artifact dựng đúng HEAD; nay chấp nhận HEAD tiến thêm khi **mã sản phẩm không đổi** so với commit dựng (kiểm bằng compare API) — EXE vẫn là artifact đã ghim. Các workflow QA trên nhánh này chỉ nhận đầu vào `workflow_dispatch` sau khi bản có `inputs` được merge vào main; vì vậy owner-mode không thể khởi chạy từ nhánh cho tới lúc đó.
+
+## Phương án phân phối (không dùng Pre-release công khai)
+Kênh giới hạn người được duyệt: người được duyệt tải artifact `DGVC-Setup-1.13.0` (run 48054486986) qua quyền truy cập repo riêng, đối chiếu SHA-256 `bcc1788c…b8bf` và `gh attestation verify`; không tạo tag/Release, không `publish-prerelease.yml`, v1.12.0 vẫn Latest, máy 1.12.0 không tự nâng cấp. Artifact hết hạn theo chính sách lưu của GitHub — cần dựng/ghim lại nếu quá hạn. Phát hành chính thức chỉ trình chủ repo khi đủ bằng chứng.
