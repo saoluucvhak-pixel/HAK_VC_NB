@@ -74,7 +74,19 @@ jobs:
         if: ${{ inputs.verify_attestation == true || github.event_name == 'push' }}
         shell: pwsh
         run: |
-          gh attestation verify "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe" -R ${{ github.repository }} 2>&1 | Tee-Object -FilePath attestation-result.txt
+          $out = gh attestation verify "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe" -R ${{ github.repository }} --format json 2>&1
+          $code = $LASTEXITCODE
+          $out | Out-File -FilePath attestation-result.txt -Encoding utf8
+          "gh attestation verify exit=$code"
+          if ($code -eq 0) {
+            $j = ($out | Out-String) | ConvertFrom-Json
+            foreach ($r in $j) {
+              $v = $r.verificationResult
+              "ATTESTATION OK: subject=$($v.statement.subject[0].name) sha256=$($v.statement.subject[0].digest.sha256) predicate=$($v.statement.predicateType)"
+              "  workflow=$($v.signature.certificate.buildSignerURI)"
+              "  sourceCommit=$($v.signature.certificate.sourceRepositoryDigest) repo=$($v.signature.certificate.sourceRepositoryURI) runURI=$($v.signature.certificate.runInvocationURI)"
+            }
+          } else { $out | Out-String }
           if ($LASTEXITCODE -ne 0) { throw 'Kiểm attestation không đạt' }
       - uses: actions/upload-artifact@v4
         with:
