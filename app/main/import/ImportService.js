@@ -18,6 +18,9 @@ const CORE_TICKET = ['ticket_no', 'weigh1_date', 'weigh1_time', 'weigh2_date', '
 const DESC_TICKET = ['row_no', 'origin', 'customer', 'ldd', 'weigh_type', 'transport_unit_name', 'warehouse', 'import_note'];
 const PAGE = 100;
 
+const KG_MAX_PER_TICKET = 1000000; // kg — 1.000 tấn/phiếu: vượt là số liệu sai (thừa chữ số / sai dấu), chặn ở xem trước
+const FUEL_MAX_QTY_L = 1000000; // lít/dòng giao nhận — vượt là số sai
+const FUEL_MAX_PRICE = 1000000; // đ/lít — vượt là số sai
 const KG_IMPLAUSIBLE_BELOW = 1000; // kg — dưới mức này coi là nghi đọc sai dấu ngăn cách số (xe chở dăm hàng tấn)
 
 class ImportService {
@@ -443,7 +446,7 @@ class ImportService {
     }
     const ambiguousKg = iss.some((i) => i.code === 'E_NUMBER_AMBIGUOUS');
     if (ambiguousKg) { /* đã báo lỗi chọn kiểu số — không báo thêm "KL không hợp lệ" */ }
-    else if (!(typeof rec.net_kg === 'number' && rec.net_kg > 0)) iss.push(issue('E_KG_INVALID', { rowNo, value: get(cells, 'net_kg') }));
+    else if (!(typeof rec.net_kg === 'number' && rec.net_kg > 0 && rec.net_kg <= KG_MAX_PER_TICKET)) iss.push(issue('E_KG_INVALID', { rowNo, value: get(cells, 'net_kg') }));
     else if (typeof rec.weight1_kg === 'number' && typeof rec.weight2_kg === 'number' && Math.abs(rec.net_kg - Math.abs(rec.weight2_kg - rec.weight1_kg)) > ctx.kgTol) {
       iss.push(issue('W_KG_MISMATCH', { ticketNo: rec.ticket_no, netKg: rec.net_kg, diffKg: Math.abs(rec.weight2_kg - rec.weight1_kg) }));
     }
@@ -545,7 +548,7 @@ class ImportService {
     rec.uom = (M.toText(get(cells, 'uom')) || 'LÍT').toUpperCase();
     const q = M.toNumber(get(cells, 'qty_liter'), ctx.numberStyle); rec.qty_liter = q.error || q.ambiguous ? '' : q.value;
     if (q.ambiguous) iss.push(issue('E_NUMBER_AMBIGUOUS', { rowNo, value: get(cells, 'qty_liter'), asVn: q.ambiguous[0], asEn: q.ambiguous[1] }));
-    else if (!(typeof rec.qty_liter === 'number' && rec.qty_liter !== 0)) iss.push(issue('E_QTY_INVALID', { rowNo, value: get(cells, 'qty_liter') }));
+    else if (!(typeof rec.qty_liter === 'number' && rec.qty_liter !== 0 && Math.abs(rec.qty_liter) <= FUEL_MAX_QTY_L)) iss.push(issue('E_QTY_INVALID', { rowNo, value: get(cells, 'qty_liter') }));
     const offset = typeof rec.qty_liter === 'number' && rec.qty_liter < 0; // dòng bù trừ nhiên liệu
     if (offset) iss.push(issue('W_FUEL_OFFSET', { rowNo, qty: rec.qty_liter }));
     const rawPrice = get(cells, 'fuel_price_excl_vat');
@@ -553,7 +556,7 @@ class ImportService {
     if (pr.ambiguous) iss.push(issue('E_NUMBER_AMBIGUOUS', { rowNo, value: rawPrice, asVn: pr.ambiguous[0], asEn: pr.ambiguous[1] }));
     // dòng bù trừ được để trống đơn giá (lưu 0 — chỉ trừ lít); dòng thường phải có đơn giá > 0
     if (offset && (rawPrice === null || rawPrice === '' || rawPrice === undefined)) rec.fuel_price_excl_vat = 0;
-    else if (!pr.ambiguous && !(typeof rec.fuel_price_excl_vat === 'number' && (rec.fuel_price_excl_vat > 0 || (offset && rec.fuel_price_excl_vat === 0)))) iss.push(issue('E_PRICE_NEGATIVE', { what: `Dòng ${rowNo}: đơn giá dầu`, value: rawPrice }));
+    else if (!pr.ambiguous && !(typeof rec.fuel_price_excl_vat === 'number' && ((rec.fuel_price_excl_vat > 0 && rec.fuel_price_excl_vat <= FUEL_MAX_PRICE) || (offset && rec.fuel_price_excl_vat === 0)))) iss.push(issue('E_PRICE_NEGATIVE', { what: `Dòng ${rowNo}: đơn giá dầu`, value: rawPrice }));
     const g = M.toText(get(cells, 'giver_unit_code'));
     rec.giver_unit_code = ctx.unitByName.get(g.toUpperCase()) || '';
     if (!g) iss.push(issue('E_FIELD_MISSING', { rowNo, field: 'đơn vị giao dầu' }));

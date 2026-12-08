@@ -21,12 +21,15 @@ const VEH_FIELDS = ['plate_no', 'owner_unit_code', 'fuel_code', 'note', 'payload
 const CONTRACT_FIELDS = ['contract_id', 'contract_code', 'contract_no', 'customer_unit_code', 'carrier_unit_code', 'effective_from', 'effective_to', 'report_title', 'service_desc',
   'carrier_print_name', 'customer_print_name', 'sign_place', 'customer_signers_json', 'carrier_signers_json', 'note', 'price_code'];
 
+const MAX_TEXT_LEN = 2000; // ký tự — một ô văn bản danh mục (tên, địa chỉ, ghi chú) không thể dài hơn
 class MasterDataService {
   constructor(store, { licenseOwned = () => null } = {}) { this.store = store; this.licenseOwned = licenseOwned; }
 
   async _save(table, pkField, fields, record, { rowVersion, create, validate, defaults = {}, label, reason = '', user, onUpdate = null }) {
     const inp = trimAll(toSnake(record));
     for (const k of Object.keys(inp)) if (!fields.includes(k)) delete inp[k];
+    const tooLong = Object.keys(inp).filter((k) => typeof inp[k] === 'string' && inp[k].length > MAX_TEXT_LEN);
+    if (tooLong.length) throw new AppError('VALIDATION_FAILED', `Nội dung quá dài (tối đa ${MAX_TEXT_LEN} ký tự): ${tooLong.join(', ')}`, { errors: tooLong });
     const id = inp[pkField];
     const old = id ? this.store.get(table, id) : null;
     if (create && old) throw new AppError('DUPLICATE', `${label} ${id} đã có`);
@@ -398,6 +401,7 @@ class MasterDataService {
       validate: (c) => {
         const bad = [];
         if (!c.contract_code) bad.push('Thiếu mã hợp đồng');
+        else if (/[<>"\\|?*:\u0000-\u001f\u202a-\u202e]/.test(c.contract_code)) bad.push('Mã hợp đồng có ký tự không hợp lệ (< > " \\ | ? * :)');
         if (!this.store.get('DON_VI', c.carrier_unit_code)) bad.push('Bên vận chuyển không có trong danh mục');
         if (!this.store.get('DON_VI', c.customer_unit_code)) bad.push('Bên thuê không có trong danh mục');
         if (c.carrier_unit_code === c.customer_unit_code) bad.push('Bên vận chuyển phải khác bên thuê');
