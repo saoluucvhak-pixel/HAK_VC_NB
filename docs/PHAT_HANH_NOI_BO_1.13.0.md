@@ -62,9 +62,14 @@ Tiêu chuẩn Group Master V3.3 / Development Master V1.0 **không nằm trong r
 ## 6. Thủ tục tạo GitHub Release — ĐÚNG tệp đã nghiệm thu (không dựng lại)
 **Không** chạy `release.yml` với `publish=true`: workflow dựng lại và sinh tệp khác (BUILD_INFO có `builtAtUtc`), SHA-256 sẽ khác bản đã nghiệm thu. Tạo release từ artifact `16132144394`:
 ```bash
-gh run download 47979781922 -n DGVC-Setup-1.13.0 -D rel && cd rel
-echo "356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0  DGVC-Setup-1.13.0.exe" | sha256sum -c -
-gh release create v1.13.0 DGVC-Setup-1.13.0.exe DGVC-Setup-1.13.0.exe.sha256 SHA256SUMS.txt BUILD_INFO.json \
-  --target 885d24633b56873bec20f0b4be4781cf2726e80f --title "DGVC 1.13.0 (nội bộ, chưa ký số)" --notes-file docs/PHAT_HANH_NOI_BO_1.13.0.md
+# chạy từ GỐC repo HAK_VC_NB
+R=saoluucvhak-pixel/HAK_VC_NB
+gh run download 47979781922 -R $R -n DGVC-Setup-1.13.0 -D rel
+echo "356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0  rel/DGVC-Setup-1.13.0.exe" | sha256sum -c -
+gh release create v1.13.0 -R $R rel/DGVC-Setup-1.13.0.exe rel/DGVC-Setup-1.13.0.exe.sha256 rel/SHA256SUMS.txt rel/BUILD_INFO.json \
+  --target 885d24633b56873bec20f0b4be4781cf2726e80f --title "DGVC 1.13.0 (nội bộ, chưa ký số)" \
+  --notes-file docs/PHAT_HANH_NOI_BO_1.13.0.md --prerelease      # bỏ --prerelease nếu quyết định đẩy cập nhật ngay
+# khi quyết định triển khai rộng (bộ tự cập nhật bắt đầu thấy bản này):
+# gh release edit v1.13.0 -R $R --prerelease=false --latest
 ```
 Lưu ý quan trọng: ứng dụng 1.12.0+ **tự kiểm bản mới trên GitHub Releases** (`Trợ giúp → Kiểm tra bản cập nhật…`, tối đa 1 lần/24 giờ, kiểm SHA-256). Tạo release thường (không phải pre-release/draft) = trở thành `/releases/latest` và đẩy bản cập nhật tới mọi máy đang dùng 1.12.0; muốn phân phối nội bộ có kiểm soát trước, thêm `--prerelease` (bộ tự cập nhật bỏ qua) rồi gỡ cờ này khi quyết định triển khai rộng. Vì vậy bước tag/release là hành động ngoài, khó thu hồi, **chờ lệnh phát hành rõ ràng**.
