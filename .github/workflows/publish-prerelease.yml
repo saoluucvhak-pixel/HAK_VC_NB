@@ -9,17 +9,17 @@ on:
         description: 'Phiên bản (không có chữ v)'
         default: '1.13.0'
       target_sha:
-        description: 'Commit trên main mà tag trỏ tới'
-        default: '1a644fe8d4873e09dd19dc8fe0edb53619570eea'
+        description: 'Commit trên main mà tag trỏ tới (để trống = commit hiện tại của nhánh chạy workflow, phải là main)'
+        default: ''
       build_run_id:
         description: 'Run ID đã dựng artifact bộ cài'
-        default: '47979781922'
+        default: '48030830900'
       build_sha:
         description: 'Commit đã dựng artifact (gitSha trong BUILD_INFO.json)'
-        default: 'd0329b80a5c1794f6153de73ce0c9c970f13af33'
+        default: '2bbca19ec63621bbee5620ba6e84ac193612f70c'
       expected_sha256:
         description: 'SHA-256 bộ cài đã nghiệm thu'
-        default: '356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0'
+        default: '94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19'
       expected_latest:
         description: 'Tag phải còn là Latest sau khi phát hành'
         default: 'v1.12.0'
@@ -41,7 +41,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
       TAG: v${{ inputs.version }}
-      TARGET: ${{ inputs.target_sha }}
+      TARGET: ${{ inputs.target_sha || github.sha }}
       RUN_ID: ${{ inputs.build_run_id }}
       EXPECT: ${{ inputs.expected_sha256 }}
       BUILD_SHA: ${{ inputs.build_sha }}
@@ -71,11 +71,21 @@ jobs:
           echo "Điều kiện đầu vào đạt. Latest hiện tại: $cur"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha }}
+          ref: ${{ inputs.target_sha || github.sha }}
+          fetch-depth: 0
           path: target
       - uses: actions/checkout@v4
         with:
           path: wf
+      - name: Mã sản phẩm tại commit đích phải trùng mã đã dựng bộ cài
+        run: |
+          set -euo pipefail
+          cd target
+          git cat-file -e "$BUILD_SHA^{commit}" || { echo "Không thấy commit dựng $BUILD_SHA trong lịch sử"; exit 1; }
+          if ! git diff --quiet "$BUILD_SHA" "$TARGET" -- app/main app/renderer app/shared app/resources app/package.json app/package-lock.json app/installer; then
+            echo "Mã sản phẩm tại $TARGET KHÁC mã đã dựng bộ cài ($BUILD_SHA) — dừng"; git diff --stat "$BUILD_SHA" "$TARGET" -- app/main app/renderer app/shared app/resources app/package.json app/package-lock.json app/installer | tail -5; exit 1
+          fi
+          echo "Mã sản phẩm trùng mã đã dựng bộ cài."
       - name: Tải artifact đã kiểm thử (không build lại)
         uses: actions/download-artifact@v4
         with:

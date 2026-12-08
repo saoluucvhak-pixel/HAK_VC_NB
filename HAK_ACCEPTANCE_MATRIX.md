@@ -268,3 +268,5 @@ Theo quyết định `VCNB-D05`, **HAKR1/HAKRA1 production giữ OFF** trong `1.
 | `LC-06..09, 25..34, 37..41`, `RC-53, 54` | **EXTERNAL SCOPE** | Thuộc repo dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`), không triển khai lại trong VC_NB. Gói đề nghị bằng chứng: `docs/HAK_GAP_PACKET_LICENSE_CENTER.md` (chưa gửi, chưa có phản hồi). |
 
 > **Pre-release v1.13.0 (08/12/2026):** chưa tạo (HTTP 403 ở phiên cloud); PR #89 chờ phê duyệt. Updater (pre-release không đề xuất cho 1.12.0): PASS test. Không có tiêu chí nào được nâng thành PASS; Authenticode/SmartScreen và 21 mục License Center giữ NOT_RUN.
+
+> **Cập nhật P0 08/12/2026 (EXE #8, SHA-256 `94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19`, run 48030830900, commit `2bbca19`):** Authenticode đã chạy trên Windows Runner = `NotSigned` (kết luận đạt/không đạt chờ tiêu chuẩn gốc); SmartScreen BLOCKED (cần Windows Desktop); Artifact Attestation đã tạo và kiểm độc lập; audit 0; 21 mục License Center: 18 PARTIAL + 3 BLOCKED. Chi tiết: `docs/KET_QUA_THUC_THI_P0_08-12-2026.md`.

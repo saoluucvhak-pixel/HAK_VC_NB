@@ -161,14 +161,16 @@
     "tag": "v1.13.0",
     "channel": "pre-release-noi-bo",
     "status": "CHƯA TẠO — chờ phê duyệt merge PR #89 rồi chạy workflow publish-prerelease.yml (phiên cloud bị HTTP 403 khi tạo Release)",
-    "targetCommit": "1a644fe8d4873e09dd19dc8fe0edb53619570eea",
-    "buildCommit": "d0329b80a5c1794f6153de73ce0c9c970f13af33",
-    "ciRunId": "47979781922",
-    "artifactId": "16132144394",
-    "installerSha256": "356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0",
+    "targetCommit": "(commit main sau khi merge PR #89; workflow mặc định lấy commit chạy)",
+    "buildCommit": "2bbca19ec63621bbee5620ba6e84ac193612f70c",
+    "ciRunId": "48030830900",
+    "artifactId": "16156101138",
+    "installerSha256": "94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19",
     "signed": false,
     "latestStaysAt": "v1.12.0",
     "workflow": ".github/workflows/publish-prerelease.yml",
-    "updaterTest": "app/tests/update.updater.test.js (4/4): pre-release không được đề xuất cho máy 1.12.0"
+    "updaterTest": "app/tests/update.updater.test.js (4/4): pre-release không được đề xuất cho máy 1.12.0",
+    "attestation": "SLSA provenance v1 — gh attestation verify OK (run 48034208545)",
+    "authenticode": "NotSigned (Get-AuthenticodeSignature, run 48034208545)"
   }
 }
