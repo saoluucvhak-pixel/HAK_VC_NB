@@ -97,6 +97,13 @@ function skewVsGithub() {
   const srv = Date.parse(m[1].trim()); if (!Number.isFinite(srv)) return null;
   return Math.round(((t0 + Date.now()) / 2 - srv) / 1000);
 }
+
+/** Sau khi trả giờ: đo lại với giờ máy chủ GitHub và hiệu chỉnh phần dư (runner có thể để lại sai lệch sau Set-Date/w32time). Trả về độ lệch còn lại hoặc null. */
+function resyncClock() {
+  let s = skewVsGithub();
+  for (let i = 0; i < 4 && s !== null && Math.abs(s) > 2; i += 1) { ps(`Set-Date -Adjust ([TimeSpan]::FromSeconds(${-s})) | Out-Null`); s = skewVsGithub(); }
+  return s;
+}
 function shiftClock(sec) {
   if (process.platform !== 'win32') return false;
   if (clockShifted === 0) ps('Stop-Service w32time -Force -ErrorAction SilentlyContinue');
@@ -453,13 +460,14 @@ function dumpHelper() { try { const t = fs.readFileSync(helperLogFile(), 'utf8')
       record('TC-71 [giờ thật]: lùi đồng hồ hệ thống -100 s (trong dung sai 120 s) → vẫn mở bình thường', shiftClock(-100), 'đặt -100 s');
       let st = await openState();
       record('TC-71 [giờ -100 s]: ứng dụng mở được (không bị coi là gian lận), không khóa', st.opened && !st.blocked, `opened=${st.opened}; blocked=${st.blocked}; code=${st.code}; reason=${(st.reason || '').slice(0, 160)}; biz=${st.biz}`);
-      restoreClock();
+      restoreClock(); record('TC-71 [chẩn đoán]: sau trả giờ lần 1, hiệu chỉnh về giờ GitHub', true, `skew còn=${resyncClock()} s`);
       await openState();                                    // làm mới mốc theo giờ thật
       shiftClock(-300);
       st = await openState();
       record('TC-71 [giờ -300 s]: lùi quá dung sai → khóa, mã LICENSE_CLOCK_ROLLBACK, KHÔNG vào được nghiệp vụ', st.blocked && !st.opened && st.code === 'LICENSE_CLOCK_ROLLBACK' && /bị lùi/i.test(st.reason), `code=${st.code}; reason=${st.reason.slice(0, 160)}; biz=${st.biz}`);
       restoreClock();
-      record('TC-71 [chẩn đoán]: độ lệch giờ máy so với GitHub sau khi trả giờ', true, `skew=${skewVsGithub()} s; clockShifted=${clockShifted}`);
+      record('TC-71 [chẩn đoán]: độ lệch giờ máy so với GitHub sau khi trả giờ (trước hiệu chỉnh)', true, `skew=${skewVsGithub()} s; clockShifted=${clockShifted}`);
+      record('TC-71 [chẩn đoán]: sau hiệu chỉnh về giờ GitHub', true, `skew còn=${resyncClock()} s`);
       st = await openState();
       record('TC-71 [trả giờ thật]: sau khi trả đồng hồ, ứng dụng mở lại bình thường (ROLLBACK không ghi trạng thái khóa vĩnh viễn)', st.opened && !st.blocked, `code=${st.code}`);
       // snapshot cục bộ (chép đồng thời clock.hakclk + license.haklic [+ machine-state.json] bản cũ) — GIỚI HẠN CÔNG BỐ
