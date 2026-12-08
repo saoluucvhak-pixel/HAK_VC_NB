@@ -113,3 +113,16 @@ test('Giới hạn kỹ thuật theo trường: ô thường 2.500 ký tự đư
   await assert.rejects(m.saveContract({ create: true, record: { contractCode: 'HD-KY-QUA-DAI', customerUnitCode: 'DH', carrierUnitCode: 'HAKQN', effectiveFrom: '2026-01-01', carrierSignersJson: `[{"title":"${'a'.repeat(70000)}"}]` }, user: ADMIN }), /giới hạn kỹ thuật/);
   store.close();
 });
+
+test('Trùng mã hợp đồng khác hoa/thường: tạo mới mã chỉ khác hoa/thường bị chặn (id viết hoa trùng); đổi mã sang mã đã có (khác hoa/thường) bị chặn; không tự đổi quy tắc nghiệp vụ', async () => {
+  const { store } = await install('HAKQN', { withData: false });
+  const m = new MasterDataService(store);
+  const base = { customerUnitCode: 'DH', carrierUnitCode: 'HAKQN', effectiveFrom: '2026-01-01' };
+  await m.saveContract({ create: true, record: { contractCode: 'HD-TRUNG-1', ...base }, user: ADMIN });
+  await assert.rejects(m.saveContract({ create: true, record: { contractCode: 'hd-trung-1', ...base }, user: ADMIN }), /đã có|đã dùng/);
+  const b = await m.saveContract({ create: true, record: { contractCode: 'HD-TRUNG-2', ...base }, user: ADMIN });
+  await assert.rejects(m.saveContract({ record: { contractId: b.record.contract_id, contractCode: 'hd-trung-1', ...base }, rowVersion: b.record.row_version, user: ADMIN }), /đã dùng/);
+  assert.equal(store.get('HOP_DONG', b.record.contract_id).contract_code, 'HD-TRUNG-2', 'lỗi không làm đổi mã');
+  assert.equal(store.find('HOP_DONG', (c) => c.contract_code.toUpperCase() === 'HD-TRUNG-1').length, 1);
+  store.close();
+});
