@@ -2,6 +2,23 @@
 
 210 tiêu chí được tách riêng **từng ID độc lập** (`72 TC + 48 LC + 30 VCNB + 60 RC = 210`, không gộp nhóm), giữ nguyên ID và kỳ vọng từ [checklist gốc tại dea73f55](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/dea73f55c73e47409db50e122d91e8c1b8482fdb/docs/standards/06_VC_NB/HAK_VC_NB_ACCEPTANCE_CHECKLIST.md). Chi tiết bằng chứng kỹ thuật tại [hồ sơ nghiệm thu](HAK_CONFORMANCE_REPORT.md) và [tiến độ 1.13.0](HAK_PROGRESS.md).
 
+## 0. Chính sách nghiệm thu tinh gọn V4.0 — áp dụng cho 1.13.0 (chỉ đạo chủ sở hữu, 08/12/2026)
+
+Căn cứ: chỉ đạo "CHỐT NGHIỆM THU VÀ PHÁT HÀNH HAK_VC_NB — MASTER V4.0" của chủ sở hữu (08/12/2026). Mục này **ghi đè cách đọc** các trạng thái BLOCKED/PARTIAL/NOT_RUN bên dưới cho đợt 1.13.0; tiêu chí gốc không bị sửa.
+
+| Hạng mục | Kết luận 1.13.0 | Giới hạn / bằng chứng |
+|---|---|---|
+| Máy Windows QA riêng, SmartScreen Desktop | Không bắt buộc theo V4.0 | Thực tế: **SmartScreen chưa kiểm** (NOT_RUN). Dùng GitHub-hosted Windows Runner |
+| Authenticode OV/EV | Không bắt buộc theo V4.0 | Thực tế: **NotSigned** (`BUILD_INFO.signed=false`, run 48058402858) |
+| Artifact Attestation | Không bắt buộc theo V4.0 | Thực tế: EXE #10 có attestation, `gh attestation verify --bundle` exit 0 (kiểm độc lập 08/12/2026); không là điều kiện |
+| TC-66 / LC-16 / RC-59 | **ĐẠT trong môi trường QA (khóa QA)** | Hồ sơ 1.12.0 đã kích hoạt (khóa QA) mở bằng mã 1.13.0 giữ license, nối neo đồng hồ (`licensing.clock-and-renewal.test.js` dòng 115, `licensing.clock-recovery.test.js` dòng 173; job `test` CI xanh); nâng cấp cài đè có dữ liệu + giấy phép QA, repair, rollback trên Windows Runner (`tests/windows-installer.ps1`, `electron.upgrade.js`, job Release); cài đè lên 1.12.0 thật chưa kích hoạt (run 48062368586 / job 147463490860). **Giới hạn: chưa chạy với giấy phép production thật; chưa kích hoạt trên bộ cài 1.12.0 thật.** |
+| 21 mục License Center (LC-06..09, 25..34, 37..41, RC-53/54) | **Ngoài phạm vi ứng dụng** | Không kiểm lặp; phía tích hợp VC_NB đã có test verifier. Kiểm trên bản sao RC1 (`license-center.rc1.test.js` 11/11) chỉ là tham khảo; LC-27/37/38 RC1 chưa có chức năng |
+| Nghiệp vụ, Excel, trùng/sai, phân quyền, backup/restore, mẫu in | ĐẠT (kiểm thử tự động + kiểm trực quan) | `docs/NGHIEM_THU_NGHIEP_VU_VA_MAU_IN_1.13.0.md`, `docs/KIEM_TRA_TRUC_QUAN_MAU_IN_EXE10.md`, CI 744 test, 0 fail |
+| Bảo mật phụ thuộc | 0 advisory (production audit 0) | `docs/DEPENDENCY_ADVISORIES_1.13.0.md` |
+| Chữ ký KCS của người | Không bắt buộc theo V4.0 | Rà soát của agent không phải chữ ký người |
+
+**Bộ cài phát hành:** SHA-256, run ID và liên kết: xem `CHANGELOG.md` mục 1.13.0 và bản phát hành `v1.13.0` (cập nhật sau khi phát hành).
+
 ## 1. Tổng hợp trạng thái hiện tại (210 tiêu chí)
 
 | Trạng thái | TC (72) | LC (48) | VCNB (30) | RC (60) | Tổng (210) | Diễn giải phạm vi |

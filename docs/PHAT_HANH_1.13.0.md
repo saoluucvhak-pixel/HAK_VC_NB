@@ -1,6 +1,6 @@
 ## DGVC 1.13.0
 
-> **Bộ cài chưa ký số Authenticode — sử dụng nội bộ.** SHA-256 `DGVC-Setup-1.13.0.exe`: `356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0`. Đối chiếu trước khi cài; không tắt/vượt cơ chế bảo vệ của Windows. Cài đặt, rollback, giới hạn công bố: `docs/PHAT_HANH_NOI_BO_1.13.0.md`.
+> **Bản Stable nội bộ (chính sách nghiệm thu tinh gọn V4.0). Bộ cài chưa ký số Authenticode, chưa kiểm SmartScreen trên Windows Desktop.** SHA-256 của `DGVC-Setup-1.13.0.exe` xem trong tệp `.sha256` kèm bản phát hành và `docs/HAK_ACCEPTANCE_MATRIX.md`. Đối chiếu trước khi cài; không tắt cơ chế bảo vệ của Windows. Giới hạn kiểm chứng: nâng cấp/giữ giấy phép được kiểm trong môi trường QA (khóa QA), **chưa chạy với giấy phép production thật**; 21 mục License Center thuộc phạm vi License Center, không thuộc ứng dụng. Cài đặt, rollback: `docs/PHAT_HANH_NOI_BO_1.13.0.md`.
 
 Bản ứng viên phát hành V1.13.0 nâng cấp trực tiếp từ baseline production `1.12.0` (`ad730af4a01cec33b10b06ad482c2e9933db7e75`, `DGVC-Setup-1.12.0.exe`, SHA-256 `918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`), giữ nguyên công thức nghiệp vụ vận chuyển, `PRODUCT = 'com.hakgroup.dgvc'`, `appId = 'vn.hakgroup.dgvc'`, khóa công khai V4 chính thức và giữ **HAKR1/HAKRA1 production = OFF**.
 

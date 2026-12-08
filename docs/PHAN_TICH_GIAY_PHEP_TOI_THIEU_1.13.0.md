@@ -14,7 +14,7 @@ Phạm vi: chỉ phân tích ca bắt buộc và dữ liệu QA dùng lại đư
 | Owner-mode đa công ty A→B→C→A (đúng 3 công ty mẫu DH, HAKQN, HAK) | **3** — mỗi công ty một giấy phép | Dữ liệu mẫu Excel của repo; TC-30 (gỡ/cài lại) dùng lại 3 hồ sơ này, **không** cần thêm |
 | TC-71 khôi phục có ủy quyền sau mất/hỏng trạng thái đồng hồ/máy | **1 giấy phép mới cho mỗi kiểu lỗi khôi phục** (script hiện gọi `recoverVia` theo từng kiểu; đếm theo mã nguồn `exe-acceptance.cjs`) | Ca "giấy phép cũ bị từ chối" dùng lại giấy phép đã cấp trước đó, không tốn thêm |
 
-Kết luận: tối thiểu = 1 (nâng cấp) + 3 (đa công ty) = **4** nếu giữ bằng chứng TC-71 của EXE #6 (đã kiểm: `git diff 42be968 HEAD -- app/main/license` rỗng — mã giấy phép không đổi kể từ commit 42be968; KCS vẫn cần xác nhận); **7** (1 + 3 + 3) nếu chạy lại TC-71 trên EXE #10. Số 7 không phải mặc định: do chủ quyết định theo kết quả diff; không xin ít hơn 4 vì thiếu ca bắt buộc.
+Kết luận: tối thiểu = 1 (nâng cấp) + 3 (đa công ty) = **4** nếu giữ bằng chứng TC-71 của EXE #6 (đã kiểm: `git diff d0329b8 51d9be0 -- app/main/licensing` rỗng — mã giấy phép không đổi giữa EXE #6 và #10; KCS vẫn cần xác nhận); **7** (1 + 3 + 3) nếu chạy lại TC-71 trên EXE #10. Số 7 không phải mặc định: do chủ quyết định theo kết quả diff; không xin ít hơn 4 vì thiếu ca bắt buộc.
 
 Điều kiện trước khi xin: (1) máy Windows cô lập sẵn sàng; (2) ca ghi rõ ở trên được chốt; (3) gộp **một** yêu cầu qua kênh riêng đã duyệt; chủ sở hữu chỉ trả mã phản hồi, Agent nạp và chạy (`seal-reply.cjs`).
 
