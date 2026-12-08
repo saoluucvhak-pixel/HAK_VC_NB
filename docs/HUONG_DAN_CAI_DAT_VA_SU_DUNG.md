@@ -6,7 +6,7 @@
 
 ## 1. Cài đặt (mỗi máy làm 1 lần)
 1. Chạy `DGVC-Setup-1.1.2.exe`. Máy không cần quyền quản trị; phần mềm cài vào `C:\Users\<tên>\AppData\Local\Programs\DGVC`.
-   - Windows có thể hiện *"Windows đã bảo vệ PC của bạn"* vì bộ cài chưa ký số. Bấm **Thông tin thêm → Vẫn chạy**.
+   - Bộ cài chưa ký số Authenticode (dùng nội bộ). Chỉ cài bộ cài nhận từ kênh nội bộ HAK và **đối chiếu SHA-256** trước khi chạy (`Get-FileHash .\DGVC-Setup-<phiên bản>.exe -Algorithm SHA256`). Nếu Windows hiện cảnh báo bảo vệ PC và anh/chị không chắc nguồn bộ cài, **dừng và liên hệ quản trị**; không tắt Windows Defender/SmartScreen.
 2. Bấm **Tiếp → Cài đặt → Hoàn tất**. Bộ cài tạo biểu tượng **Đơn giá vận chuyển dăm** trên màn hình và trong menu Start.
 
 ## 2. Mở lần đầu — khởi tạo bản cài (4 bước)
