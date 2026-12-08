@@ -1,4 +1,5 @@
 'use strict';
+const path = require('node:path');
 
 const crypto = require('node:crypto');
 const { AppError } = require('../../shared/errors');
@@ -50,4 +51,22 @@ function verifyManifest(zip, identity, storageFormat) {
   }
 }
 
-module.exports = { addManifest, verifyManifest, safeName };
+/** Đích `target` có nằm TRONG `root` không (so sánh theo path.relative nên thư mục anh em cùng tiền tố như `/a/b` và `/a/bc` không bị coi là bên trong). */
+const isInside = (root, target) => { const rel = path.relative(path.resolve(root), path.resolve(target)); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
+
+/**
+ * Kiểm tra TOÀN BỘ tên entry của file zip TRƯỚC khi giải nén ra đĩa (Zip Slip): chặn `../`, đường dẫn tuyệt đối, `\\`, ổ đĩa, tên Windows dành riêng,
+ * trùng tên (không phân biệt hoa/thường) và đích nằm ngoài thư mục giải nén. File zip là dữ liệu không tin cậy (có thể do người khác gửi).
+ */
+function assertSafeEntries(zip, root, what = 'File nén') {
+  const seen = new Set();
+  for (const entry of zip.getEntries()) {
+    const raw = String(entry.entryName);
+    const name = entry.isDirectory ? raw.replace(/\/+$/, '') : raw;
+    const key = name.toLowerCase();
+    if (!name || !safeName(name) || seen.has(key) || !isInside(root, path.join(root, ...name.split('/')))) fail(`${what} chứa đường dẫn không hợp lệ hoặc trùng nhau.`);
+    seen.add(key);
+  }
+}
+
+module.exports = { addManifest, verifyManifest, safeName, isInside, assertSafeEntries };

@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
+const { assertSafeEntries } = require('./backupManifest');
 const { AppError } = require('../../shared/errors');
 const { sha256, writeAtomic } = require('../repo/Journal');
 const { SCHEMA, encodeTable, decodeRows, partitionKey, relOf } = require('../repo/JsonStore');
@@ -245,6 +246,7 @@ class ArchiveService {
     const old = `${dir}.old-${path.basename(tmp)}`;
     let movedOld = false;
     try {
+      assertSafeEntries(zip, tmp, 'File lưu trữ');
       zip.extractAllTo(tmp, true);
       this._readArchive(am.year, tmp);
       if (fs.existsSync(dir)) {
