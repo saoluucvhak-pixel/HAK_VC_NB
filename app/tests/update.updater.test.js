@@ -48,3 +48,21 @@ test('tải bộ cài: đúng SHA-256 → có file; sai hash / sai kích thướ
   assert.deepEqual(fs.readdirSync(dir), [], 'không để lại file hỏng');
   await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl: net({ [shaUrl]: { text: `${SHA}  khac.exe` }, [setupUrl]: { bytes: BODY } }) }), /SHA-256 của bản phát hành không hợp lệ/);
 });
+
+test('Pre-release 1.13.0 không được tự đề xuất cho máy 1.12.0 (kênh Stable chỉ đọc /releases/latest)', async () => {
+  const api = 'https://api.github.com/repos/saoluucvhak-pixel/HAK_VC_NB/releases/latest';
+  const mk = (ver, over = {}) => release({ tag_name: `v${ver}`, assets: [
+    { name: `DGVC-Setup-${ver}.exe`, size: BODY.length, browser_download_url: `https://github.com/x/y/releases/download/v${ver}/DGVC-Setup-${ver}.exe` },
+    { name: `DGVC-Setup-${ver}.exe.sha256`, size: 90, browser_download_url: `https://github.com/x/y/releases/download/v${ver}/DGVC-Setup-${ver}.exe.sha256` }], ...over });
+  // 1) Nếu máy chủ trả nhầm một pre-release làm "latest" → bỏ qua, không đề xuất, không lỗi
+  let r = await U.checkForUpdate({ currentVersion: '1.12.0', fetchImpl: net({ [api]: { json: mk('1.13.0', { prerelease: true }) } }) });
+  assert.equal(r.available, false); assert.equal(r.latest, null); assert.equal(r.release, null);
+  // 2) Kịch bản thật: Latest = 1.12.0 (Stable) → máy 1.12.0 không có bản mới
+  r = await U.checkForUpdate({ currentVersion: '1.12.0', fetchImpl: net({ [api]: { json: mk('1.12.0') } }) });
+  assert.equal(r.available, false); assert.equal(r.latest, '1.12.0');
+  // 3) Chỉ gọi đúng một địa chỉ /releases/latest (không liệt kê /releases có pre-release)
+  const calls = []; await U.checkForUpdate({ currentVersion: '1.12.0', fetchImpl: async (u, o) => { calls.push(u); return net({ [api]: { json: mk('1.12.0') } })(u, o); } });
+  assert.deepEqual(calls, [api]);
+  // 4) Pre-release không có .sha256 / draft cũng bị bỏ qua
+  assert.equal(U.parseRelease(mk('1.13.0', { prerelease: true, draft: false })), null);
+});

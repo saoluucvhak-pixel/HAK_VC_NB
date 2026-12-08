@@ -343,7 +343,7 @@ async function writePricingSheet(d, file) {
   span(r, 1, N, d.periodText, { italic: true, h: 'center' }); r += 2;
   const info = (k, v, bold) => { span(r, 1, 2, k, {}); span(r, 3, N, v, { bold }); r++; };
   info('Căn cứ hợp đồng vận chuyển số:', d.contractNo, true); info('Bên thuê vận chuyển:', d.customer.unitName, true); info('Bên vận chuyển:', d.carrier.unitName, true);
-  info('Kỳ tính:', `${d.periodCode} · lần tính ${d.calcVersion}${d.status === 'NHAP' ? ' · BẢN NHÁP' : ''}`);
+  info('Kỳ tính:', `${d.periodCode}${d.status === 'NHAP' ? ' · BẢN NHÁP' : ''}`);
   for (const rt of d.routes) {
     r++; info('Tuyến vận chuyển:', `${rt.routeCode} — ${rt.routeName}`, true);
     if (rt.fromPlace || rt.toPlace) info('Điểm đi → điểm đến:', `${rt.fromPlace} → ${rt.toPlace}`);
@@ -371,7 +371,7 @@ async function writePricingSheet(d, file) {
     span(r, 1, 4, k, { border: true, bold, fill: bold ? SEC_FILL : undefined }); span(r, 5, N, v, { border: true, bold, h: 'right', fmt, fill: bold ? SEC_FILL : undefined }); r++;
   }
   span(r, 1, N, `Bằng chữ: ${B.words}`, { italic: true, border: true }); ws.getRow(r).height = 30; r++;
-  for (const nt of d.notes) { span(r, 1, N, `• ${nt}`, { size: 10, italic: true }); r++; }
+  // ghi chú nội bộ (d.notes: dòng dầu nhập trùng...) KHÔNG đưa vào bản dùng để ký — khớp mẫu HTML
   r++; const last = writeSignBlock(ws, r, N, { carrier: { ...d.signers.carrier, unitName: `BÊN VẬN CHUYỂN\n${d.signers.carrier.unitName}` }, customer: { ...d.signers.customer, unitName: `BÊN THUÊ VẬN CHUYỂN\n${d.signers.customer.unitName}` } }, d.placeDate);
   ws.pageSetup.printArea = `A1:F${last}`; ws.headerFooter.oddFooter = `&L&8${d.periodCode} · Bảng tính đơn giá&R&8Trang &P/&N`;
   await wb.xlsx.writeFile(file);
@@ -471,15 +471,7 @@ async function writeContractBasis(d, file) {
   }
   ws.views = [{ state: 'frozen', ySplit: h0, xSplit: 3 }];
   r++;
-  const notes = ['Ô nền xanh nhạt là số nhập (sửa được để thử phương án); các cột (3), (5), (7), (8), (9), (10) là công thức, tự tính lại.',
-    'Đơn giá cước (1) đã gồm tiền dầu theo định mức, chưa VAT. Đơn giá hợp đồng (10) là phần CHƯA GỒM NHIÊN LIỆU.',
-    'Hằng kỳ: Đơn giá vận chuyển = (10) + (Dầu định mức − Dầu thực nhận) × Đơn giá dầu thực tế / Tổng khối lượng, làm tròn đến hàng trăm.',
-    'Hàm ROUND của Excel làm tròn …500 lên; phần mềm làm tròn kiểu ngân hàng (…500 về số chẵn) — chỉ khác khi (9) có đúng …500.',
-    ...(!d.rows.some((x) => x.basisM3) || d.rows.some((x) => x.uom === 'M3' && !x.basisM3 && !x.fixed) ? ['Tuyến tính theo m³: (9) chia cho KL_TB (tấn), không chia Thể tích TB.'] : []),
-    ...(d.rows.some((x) => x.basisM3) ? ['Dòng giá tính theo m³ (ĐVT = M3, giá theo dầu): (9) chia cho Thể tích TB (cột (2)); hằng kỳ chia cho Tổng m³ (Σ m³ từng chuyến); đơn vị đ/m³.'] : []),
-    ...(d.rows.some((x) => x.fixed) ? ['Tuyến ghi "Đơn giá cố định": (10) là đơn giá vận chuyển cố định đ/tấn — hằng kỳ dùng nguyên đơn giá này, không nhận dầu, không tính chênh lệch dầu.'] : [])];
-  span(r, 1, N, 'Ghi chú:', { bold: true }); r++;
-  for (const t of notes) { span(r, 1, N, `• ${t}`, { size: 10 }); r++; }
+  // Hồ sơ ký KHÔNG chứa khối 'Ghi chú' kỹ thuật/nội bộ (hướng dẫn nhập, ghi chú ROUND, công thức) — xem docs/CALCULATION_RULES.md.
   if (d.signers) { r++; r = writeSignBlock(ws, r, N, { carrier: { ...d.signers.carrier, unitName: `BÊN VẬN CHUYỂN\n${d.signers.carrier.unitName}` }, customer: { ...d.signers.customer, unitName: `BÊN THUÊ VẬN CHUYỂN\n${d.signers.customer.unitName}` } }, d.placeDate); }
   ws.pageSetup.printArea = `A1:P${r}`; ws.headerFooter.oddFooter = '&L&8Căn cứ tính đơn giá ký hợp đồng&R&8Trang &P/&N';
   void r0;

@@ -12,6 +12,7 @@ const path = require('node:path');
 const ExcelJS = require('exceljs');
 const { start } = require('../tools/dev-server');
 const { FILE } = require('./install');
+const { attachDiag } = require('./ui-diag');
 
 const CHROME = process.env.CHROMIUM_PATH || (fs.existsSync('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/opt/pw-browsers/chromium');
 const SHOTS = process.env.DGVC_SHOTS || '';
@@ -27,6 +28,7 @@ test('Giao diện ĐH: phiếu cân về muộn được phát hiện và đối
   const srv = await start({ port: 0, quiet: true });
   const browser = await chromium.launch({ executablePath: CHROME });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' });
+  const diag = attachDiag(page);
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const next = (p) => fetch(`${srv.url}/dev/next`, { method: 'POST', body: JSON.stringify({ path: p }) });
   let n = 0; const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `rc-${String(++n).padStart(2, '0')}-${name}.png`), fullPage: false }); } };
@@ -98,6 +100,7 @@ test('Giao diện ĐH: phiếu cân về muộn được phát hiện và đối
     await shot('doi-chieu-file-xe-A');
     assert.deepEqual(errors, []);
   } catch (e) {
+    await diag.dump(e && e.message);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rc-FAIL.png') }).catch(() => {});
     throw e;
   } finally { await browser.close(); await srv.close(); }

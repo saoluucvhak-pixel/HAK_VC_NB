@@ -21,12 +21,17 @@ const VEH_FIELDS = ['plate_no', 'owner_unit_code', 'fuel_code', 'note', 'payload
 const CONTRACT_FIELDS = ['contract_id', 'contract_code', 'contract_no', 'customer_unit_code', 'carrier_unit_code', 'effective_from', 'effective_to', 'report_title', 'service_desc',
   'carrier_print_name', 'customer_print_name', 'sign_place', 'customer_signers_json', 'carrier_signers_json', 'note', 'price_code'];
 
+// GIỚI HẠN KỸ THUẬT lưu trữ theo từng trường (chặn cứng, KHÔNG cắt chuỗi âm thầm, không phải quy định nghiệp vụ). Trường JSON (người ký) có giới hạn riêng, lớn hơn.
+const TEXT_TECH_LIMIT = 10000;
+const FIELD_TECH_LIMIT = { customer_signers_json: 65536, carrier_signers_json: 65536 };
 class MasterDataService {
   constructor(store, { licenseOwned = () => null } = {}) { this.store = store; this.licenseOwned = licenseOwned; }
 
   async _save(table, pkField, fields, record, { rowVersion, create, validate, defaults = {}, label, reason = '', user, onUpdate = null }) {
     const inp = trimAll(toSnake(record));
     for (const k of Object.keys(inp)) if (!fields.includes(k)) delete inp[k];
+    const tooLong = Object.keys(inp).filter((k) => typeof inp[k] === 'string' && inp[k].length > (FIELD_TECH_LIMIT[k] || TEXT_TECH_LIMIT));
+    if (tooLong.length) throw new AppError('VALIDATION_FAILED', `Nội dung vượt giới hạn kỹ thuật lưu trữ của trường (không tự cắt bớt): ${tooLong.map((k) => `${k} tối đa ${FIELD_TECH_LIMIT[k] || TEXT_TECH_LIMIT} ký tự`).join('; ')}`, { errors: tooLong });
     const id = inp[pkField];
     const old = id ? this.store.get(table, id) : null;
     if (create && old) throw new AppError('DUPLICATE', `${label} ${id} đã có`);
@@ -385,7 +390,11 @@ class MasterDataService {
         const u = this.contractUsage({ contractId: rec.contractId });
         if (!u.canEditParties) throw new AppError('VALIDATION_FAILED', `Hợp đồng ${old.contract_code} đã có ${u.blockers.join(', ')} — không đổi ${changed.join(', ')} được. Nếu nhập nhầm: thêm hợp đồng đúng rồi "Ngừng dùng" hợp đồng này`, { usage: u });
       }
-      if (rec.contractCode !== undefined) rec.contractCode = String(rec.contractCode).trim().toUpperCase();
+      if (rec.contractCode !== undefined) {
+        const up = String(rec.contractCode).trim().toUpperCase();
+        // gửi lại đúng mã cũ (chỉ khác hoa/thường) = KHÔNG đổi mã: giữ nguyên mã lưu trữ, không tự viết lại
+        rec.contractCode = old && up === String(old.contract_code).toUpperCase() ? old.contract_code : up;
+      }
     }
     if (create && !rec.contractId && rec.contractCode) rec.contractId = `HD-${String(rec.contractCode).trim().toUpperCase()}`;
     if (rec.priceCode !== undefined) rec.priceCode = String(rec.priceCode || '').trim().toUpperCase();
@@ -395,9 +404,12 @@ class MasterDataService {
         customer_signers_json: '[]', carrier_signers_json: '[]', contract_no: '', effective_to: '', note: '', price_code: '' },
       // đổi MÃ ĐƠN GIÁ của hợp đồng → các kỳ NHÁP của hợp đồng phải tính lại (kỳ đã xác nhận / khóa giữ nguyên số đã chốt)
       onUpdate: (tx, before, after, patch) => { if ('price_code' in patch && (before.price_code || '') !== (after.price_code || '')) for (const p of tx.all('KY_TINH').filter((k) => k.contract_id === after.contract_id && k.status === 'NHAP')) tx.update('KY_TINH', p.period_id, { needs_recalc: true }); },
-      validate: (c) => {
+      validate: (c, old) => {
         const bad = [];
+        // quy tắc ký tự chỉ áp khi TẠO hoặc THỰC SỰ ĐỔI mã; hồ sơ cũ giữ nguyên mã lưu trữ khi sửa trường khác
+        const codeChanged = !old || c.contract_code !== old.contract_code;
         if (!c.contract_code) bad.push('Thiếu mã hợp đồng');
+        else if (codeChanged && /[<>"\\|?*:\u0000-\u001f\u202a-\u202e]/.test(c.contract_code)) bad.push('Mã hợp đồng có ký tự không hợp lệ (< > " \\ | ? * :)');
         if (!this.store.get('DON_VI', c.carrier_unit_code)) bad.push('Bên vận chuyển không có trong danh mục');
         if (!this.store.get('DON_VI', c.customer_unit_code)) bad.push('Bên thuê không có trong danh mục');
         if (c.carrier_unit_code === c.customer_unit_code) bad.push('Bên vận chuyển phải khác bên thuê');

@@ -80,6 +80,7 @@ test('Kỳ tính tuyến cố định: có dầu → lỗi E_FIXED_PRICE_HAS_FUE
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
   const txt = []; wb.worksheets[0].eachRow((row) => row.eachCell((c) => txt.push(String(c.value))));
   assert.ok(txt.some((t) => /Đơn giá cố định/.test(t)));
+  assert.equal(txt.some((t) => /lần tính/i.test(t)), false, 'mẫu Excel dùng để ký không có ghi chú kỹ thuật "lần tính"');
   assert.equal(rs.bkvc({ periodId: k.period.period_id }).totals.amount, k.bkvc.totals.amount);
 
   // căn cứ giá ký hợp đồng: tuyến cố định ghi thẳng đơn giá

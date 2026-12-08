@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { start } = require('../tools/dev-server');
+const { attachDiag } = require('./ui-diag');
 
 const CHROME = process.env.CHROMIUM_PATH || (fs.existsSync('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/opt/pw-browsers/chromium');
 
@@ -17,8 +18,10 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
   const srv = await start({ port: 0, quiet: true });
   const browser = await chromium.launch({ executablePath: CHROME });
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: 'vi-VN' });
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); const diag = attachDiag(page);
   const toast = async (re) => { await page.locator('.toast', { hasText: re }).first().waitFor({ timeout: 30000 }); };
+  // Thông báo cũ cùng nội dung còn hiện (4 giây, và D.toast không hiện lặp) khiến toast() khớp NHẦM thông báo của lần lưu trước → test đọc kho khi lệnh lưu chưa xong. Gỡ thông báo cũ TRƯỚC khi bấm.
+  const saveThenToast = async (btn, re) => { await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); await btn.click(); await toast(re); };
   const nav = async (label) => { await page.locator('nav button', { has: page.locator('.nav-txt', { hasText: new RegExp(`^${label}$`) }) }).first().click(); await page.waitForTimeout(500); };
   const addVia = async (re) => {
     await page.getByRole('button', { name: 'Thêm đơn giá' }).click();
@@ -64,7 +67,7 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     await tm.getByLabel(/Thể tích TB/).fill('20');
     // xem trước hiển thị đơn vị đ/m³
     await tm.getByText(/đ\/m³/).first().waitFor();
-    await tm.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã thêm dòng giá/);
+    await saveThenToast(tm.getByRole('button', { name: 'Lưu' }), /Đã thêm dòng giá/);
     const row = ctx.store.all('PRICE_HISTORY').find((x) => x.price_code === 'PT-TD' && x.route_code === 'VC.007' && x.effective_from === '2027-01-01');
     assert.equal(row.calc_basis, 'M3'); assert.equal(row.avg_volume_m3, 20); assert.equal(row.avg_load_ton, 0);
 
@@ -80,7 +83,7 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     // đơn giá quá nhỏ → thông báo lỗi nhắc đúng đơn vị đang chọn
     await lm.getByLabel(/Đơn giá cố định \(chưa VAT\)/).fill('500'); await lm.locator('[role=status]').getByText(/đ\/m³/).first().waitFor({ timeout: 10000 });
     await lm.getByLabel(/Đơn giá cố định \(chưa VAT\)/).fill('50.000');
-    await lm.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã thêm dòng giá/);
+    await saveThenToast(lm.getByRole('button', { name: 'Lưu' }), /Đã thêm dòng giá/);
     const fx = ctx.store.all('PRICE_HISTORY').find((x) => x.price_code === 'PT-CD' && x.route_code === 'VC.008' && x.effective_from === '2027-01-01');
     assert.equal(fx.calc_basis, 'M3', 'dòng cố định trên tuyến tấn chọn m³ → lưu ĐVT m³'); assert.equal(fx.fixed_price, 50000);
 
@@ -133,7 +136,7 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     const ck2 = page.locator('.modal', { hasText: 'Kiểm tra dấu chấm / phẩy' }); await ck2.getByText(/Định mức dầu = 0,004 lít\/km \(nhỏ hơn 0,05\)/).waitFor(); await ck2.getByRole('button', { name: 'Hủy' }).click();
     await page.waitForTimeout(300); assert.equal(ctx.store.all('PRICE_HISTORY').filter((x) => x.price_code === 'PT-TD' && x.route_code === 'VC.008' && x.effective_from === '2027-03-01').length, 0, 'số quá nhỏ: hủy → không lưu');
     await typeInto(dm, '0,4');
-    await nm.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã thêm dòng giá/);
+    await saveThenToast(nm.getByRole('button', { name: 'Lưu' }), /Đã thêm dòng giá/);
     const nr = ctx.store.all('PRICE_HISTORY').find((x) => x.price_code === 'PT-TD' && x.route_code === 'VC.008' && x.effective_from === '2027-03-01');
     assert.equal(nr.new_price, 165000); assert.equal(nr.fuel_price_excl_vat, 15500); assert.equal(nr.avg_load_ton, 12.5); assert.equal(nr.fuel_norm_l_per_km, 0.4); assert.equal(nr.base_price_excl_vat, 170000);
     // bảng dòng đơn giá có cột tham khảo + chênh lệch (tham khảo − DG_CUOC)
@@ -145,7 +148,7 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     const em = page.locator('.modal', { hasText: 'Sửa công thức tính đơn giá' });
     assert.equal(await em.getByLabel(/Đơn giá cước dự kiến/).inputValue(), '165.000'); assert.equal(await em.getByLabel(/ĐG dầu chưa VAT/).inputValue(), '15.500');
     assert.equal(await em.getByLabel(/^\(2\) KL_TB/).inputValue(), '12,5'); assert.equal(await em.getByLabel(/Định mức dầu/).inputValue(), '0,4'); assert.equal(await em.getByLabel(/^Đơn giá tham khảo/).inputValue(), '170.000');
-    await em.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã lưu dòng giá nháp/);
+    await saveThenToast(em.getByRole('button', { name: 'Lưu' }), /Đã lưu dòng giá nháp/);
     const nr2 = ctx.store.get('PRICE_HISTORY', nr.price_id); assert.equal(nr2.avg_load_ton, 12.5); assert.equal(nr2.fuel_norm_l_per_km, 0.4); assert.equal(nr2.new_price, 165000);
 
     // ── Phân tích số: ô tiền tương thích cũ ("150,000" = 150000), "1,5" = 1,5; ô thập phân không đoán ──
@@ -172,8 +175,8 @@ test('Giao diện HAKQN: form dòng đơn giá — ô ĐVT tính giá, nhãn m³
     const lrow = page.locator(`${MAIN} tbody tr`, { hasText: 'VC.007' }).filter({ hasText: '01/04/2027' }); await lrow.getByRole('button', { name: /^Sửa/ }).click();
     const lm2 = page.locator('.modal', { hasText: 'Sửa công thức tính đơn giá' });
     assert.equal(await lm2.getByLabel('ĐVT tính giá').inputValue(), '', 'dòng cũ: ô ĐVT = "Theo cách cũ"'); await lm2.getByLabel('ĐVT tính giá').locator('option', { hasText: 'Theo cách cũ (giữ nguyên)' }).waitFor({ state: 'attached' });
-    await lm2.getByRole('button', { name: 'Lưu' }).click(); await toast(/Đã lưu dòng giá nháp/);
+    await saveThenToast(lm2.getByRole('button', { name: 'Lưu' }), /Đã lưu dòng giá nháp/);
     assert.ok(!ctx.store.get('PRICE_HISTORY', lg.record.price_id).calc_basis, 'lưu không tự ghi cờ'); assert.equal(cp(), cp0, 'ĐG ký HĐ không đổi');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await srv.close(); }
+  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
 });

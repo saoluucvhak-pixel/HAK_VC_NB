@@ -156,5 +156,21 @@
     "report": "HAK_CONFORMANCE_REPORT.md",
     "matrix": "HAK_ACCEPTANCE_MATRIX.md",
     "releaseNotes": "docs/PHAT_HANH_1.13.0.md"
+  },
+  "prerelease": {
+    "tag": "v1.13.0",
+    "channel": "pre-release-noi-bo",
+    "status": "CHƯA TẠO — chờ phê duyệt merge PR #89 rồi chạy workflow publish-prerelease.yml (phiên cloud bị HTTP 403 khi tạo Release)",
+    "targetCommit": "(commit main sau khi merge PR #89; workflow mặc định lấy commit chạy)",
+    "buildCommit": "51d9be073174da0b0321684cc49f3a50e253d23f",
+    "ciRunId": "48054486986",
+    "artifactId": "16165028987",
+    "installerSha256": "bcc1788c8f35acbe25af71252e6cacefdf7f9f17e2501c1d6d0143bdab83b8bf",
+    "signed": false,
+    "latestStaysAt": "v1.12.0",
+    "workflow": ".github/workflows/publish-prerelease.yml",
+    "updaterTest": "app/tests/update.updater.test.js (4/4): pre-release không được đề xuất cho máy 1.12.0",
+    "attestation": "SLSA provenance v1 — gh attestation verify OK (run 48034208545)",
+    "authenticode": "NotSigned (Get-AuthenticodeSignature, run 48034208545)"
   }
 }

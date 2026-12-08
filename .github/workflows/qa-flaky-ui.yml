@@ -1,0 +1,83 @@
+name: QA flaky UI (Windows)
+
+# Chạy riêng 2 test UI e2e chập chờn, lặp N lượt liên tiếp trên từng cấu hình kho (JSON / SQLite), có/không tải CPU song song.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Số lượt mỗi cấu hình'
+        default: '15'
+      load:
+        description: 'Chạy thêm cấu hình có tải CPU song song (true/false)'
+        default: 'true'
+  push:
+    paths:
+      - '.github/qa/flaky.trigger'
+
+jobs:
+  flaky:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-latest theo yêu cầu; ubuntu-latest vì CI thật (ci.yml) chạy trên Ubuntu + xvfb
+        os: [windows-latest, ubuntu-latest]
+        storage: [json, sqlite]
+        # none = chạy riêng 2 test; suite = đồng thời chạy lặp cả bộ test (node --test chạy các tệp song song) làm tải CPU/IO thật như CI
+        load: [none, suite]
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Cài Chromium (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          npx playwright-core install chromium
+          echo "CHROMIUM_PATH=$(node -e "console.log(require('playwright-core').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: Cài Chromium (Ubuntu, như ci.yml)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y poppler-utils xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1
+          npx playwright-core install --with-deps chromium
+          echo "CHROMIUM_PATH=$(node -e "console.log(require('playwright-core').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: Lặp ${{ inputs.runs || '15' }} lượt (${{ matrix.os }}, storage=${{ matrix.storage }}, tải=${{ matrix.load }})
+        env:
+          RUNS: ${{ inputs.runs || '15' }}
+          STORAGE: ${{ matrix.storage }}
+          LOADMODE: ${{ matrix.load }}
+        run: |
+          [ "$STORAGE" = "sqlite" ] && export DGVC_STORAGE=sqlite
+          mkdir -p "$RUNNER_TEMP/flaky"; LOGDIR="$RUNNER_TEMP/flaky"
+          XV=""; [ "$RUNNER_OS" = "Linux" ] && XV="xvfb-run -a"
+          if [ "$LOADMODE" = "suite" ]; then
+            [ "${{ inputs.load }}" = "false" ] && { echo "bỏ qua cấu hình tải"; exit 0; }
+            ( while true; do $XV node --test tests/*.test.js > "$LOGDIR/load.log" 2>&1; done ) &
+            echo "đã chạy nền bộ test đầy đủ làm tải"; sleep 20
+          fi
+          fail=0; : > "$LOGDIR/summary.txt"
+          for i in $(seq 1 "$RUNS"); do
+            for t in ui.contract-prices ui.price-basis ui.stale-context ui.reconcile; do
+              rc=0; $XV node --test "tests/$t.e2e.test.js" > "$LOGDIR/$t.$i.log" 2>&1 || rc=$?
+              if [ "$rc" -eq 0 ]; then r=PASS; else r=FAIL; fail=$((fail+1)); fi
+              echo "lượt $i $t $r" | tee -a "$LOGDIR/summary.txt"
+              [ "$rc" -ne 0 ] && { echo "---- log lượt $i $t ----"; grep -v '^\s*$' "$LOGDIR/$t.$i.log" | head -80; }
+            done
+          done
+          kill $(jobs -p) 2>/dev/null || true; pkill -f "node --test" 2>/dev/null || true
+          echo "TỔNG os=$RUNNER_OS storage=$STORAGE tải=$LOADMODE: $fail lần đỏ / $((RUNS*4)) lần chạy (mỗi test $RUNS lượt)" | tee -a "$LOGDIR/summary.txt"
+          echo "FAILCOUNT=$fail" >> "$LOGDIR/summary.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flaky-${{ matrix.os }}-${{ matrix.storage }}-${{ matrix.load }}
+          path: ${{ runner.temp }}/flaky/
+          if-no-files-found: warn

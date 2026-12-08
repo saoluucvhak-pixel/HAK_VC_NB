@@ -52,3 +52,6 @@
 2. **HAKR1/HAKRA1 Production (`VCNB-D05`, `TC-49, TC-50, TC-56, RC-01..52, RC-56..57`):** Tiếp tục để **OFF** ở bản phát hành theo đúng chỉ đạo chủ sở hữu; mọi kịch bản O04-A đã nghiệm thu ở phạm vi **QA**.
 3. **Ngoài runtime VC_NB (`LC-06..09, LC-25..34, LC-37..41, RC-53..54`):** Thuộc kho dùng chung License Center (`HAK-CapPhep` / `HAK_LICENSE_CENTER_V2.0_RC1.html`); `TC-25, LC-10, LC-11, LC-12` là **N/A** theo phạm vi sản phẩm `com.hakgroup.dgvc`.
 4. **Giới hạn phần cứng & môi trường offline (`TC-18`, `TC-71`, `LC-48`):** Đã chứng minh ngắt ổ ảo OS `subst` và neo mốc phát hiện xóa `clock.hakclk` trong `1.13.0`, nhưng rút USB vật lý và chống snapshot toàn đĩa hệ điều hành offline vẫn là giới hạn bất biến của môi trường không mạng.
+
+## Cập nhật Pre-release nội bộ v1.13.0 (08/12/2026)
+Release chưa tạo (phiên cloud HTTP 403); workflow `publish-prerelease.yml` (PR #89) chờ phê duyệt. Auto Updater: PASS (test 4/4, Latest=v1.12.0). Authenticode/SmartScreen, 21 mục License Center: NOT_RUN (không đổi). Bằng chứng: commit 1a644fe8, run 47979781922, SHA-256 356e3f16…4ee0.

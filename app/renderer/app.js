@@ -75,7 +75,7 @@
     if (now - lastCrashToast > 5000 && D.toast) { lastCrashToast = now; D.toast(`Có lỗi không mong muốn: ${(err && err.message) || err}. Thử lại hoặc tải lại phần mềm (Ctrl+R); nếu lặp lại, báo ADMIN.`, 'err', 9000); }
   };
   window.addEventListener('error', (e) => { if (e.error || e.message) clientFault('error', e.error || e.message); });
-  window.addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && typeof r.code === 'string') return; /* lỗi từ D.api: đã có thông báo riêng */ clientFault('unhandledrejection', r); });
+  window.addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && r.stale) { e.preventDefault(); return; } /* STALE_CONTEXT: người dùng đã chuyển màn/công ty trong lúc lệnh chạy — kết quả không còn dùng, không phải lỗi */ if (r && typeof r.code === 'string') return; /* lỗi từ D.api: đã có thông báo riêng */ clientFault('unhandledrejection', r); });
   D.rid = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   // ───────── DOM + định dạng ─────────
