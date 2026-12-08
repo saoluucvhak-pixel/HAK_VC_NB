@@ -15,7 +15,7 @@
  */
 const STORAGE_MEMBERS = {
   methods: ['requestMap', 'get', 'all', 'find', 'transaction', 'open', 'close', 'compact', 'mountedYears', 'isYearMounted', 'mountRows', 'unmountYear', 'isMountedRow', 'snapshot', 'fingerprint', 'stats'],
-  getters: ['unitCode', 'installCode', 'installId', 'storageKind', 'schemaVersion', 'dataVersion', 'loginSettings', 'archives', 'archivedThrough', 'needsCompaction', 'hasMounted'],
+  getters: ['unitCode', 'installCode', 'installId', 'databaseId', 'storageKind', 'schemaVersion', 'dataVersion', 'loginSettings', 'archives', 'archivedThrough', 'needsCompaction', 'hasMounted'],
   fields: ['root', 'queue'],
 };
 const TX_METHODS = ['insert', 'update', 'remove', 'removeMany', 'restoreRows', 'get', 'all', 'nextId', 'audit', 'setManifest'];

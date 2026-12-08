@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_VC_NB",
+    "baseBranch": "main",
+    "baseSha": "8e5339ed0a2e30d87811e92b44e6aa4b5f61a928",
+    "workBranch": "task/86-v113-checkpoint",
+    "pullRequest": 87,
+    "sourceVersion": "1.12.0",
+    "sourceProductionSha": "ad730af4a01cec33b10b06ad482c2e9933db7e75",
+    "sourceProductionExeSha256": "918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6",
+    "checkpointReferenceSha": "7c62459e6190ca3a16d9576465dae4ea9850e35a",
+    "targetVersion": "1.13.0"
+  },
+  "permissions": {
+    "commit": true,
+    "push": true,
+    "pullRequest": true,
+    "versionBump": true,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "productionRecovery": false
+  },
+  "identity": {
+    "appName": "DGVC - Đơn giá vận chuyển dăm",
+    "productId": "com.hakgroup.dgvc",
+    "appId": "vn.hakgroup.dgvc",
+    "userData": "Electron userData; dgvc-config.json (+ dgvc-config.json.lkg); machine-state.json; dataFolder configurable",
+    "databaseIdStrategy": "Stable UUID databaseId in registry & DB manifest; preflightFolder + canonicalPath + canonicalCompareKey (case-insensitive Windows) + unitCode/MST verification before open/attach/relink"
+  },
+  "runtime": {
+    "stack": "Electron + Node.js + SQLite (node:sqlite) / JsonStore",
+    "versions": {
+      "node": "22+",
+      "electron": "45.3.3"
+    },
+    "platforms": [
+      "Windows x64 (NSIS)",
+      "Linux CI (Ubuntu)"
+    ],
+    "nativeHelpers": [
+      "app/main/native/InstallAuth.cs (CredUI + Windows SID verification, public static CheckLogon)"
+    ]
+  },
+  "storage": {
+    "dataRoots": [
+      "userData/dgvc-config.json (+ dgvc-config.json.lkg)",
+      "userData/machine-state.json",
+      "userData/install-admin.bin (DPAPI)",
+      "userData/recovery-qa/ (.recovery-clock.bin + <accountId>.bin DPAPI)",
+      "%LOCALAPPDATA%/HAK/DGVC/ (license.haklic, clock.hakclk, pending-request, licenses/<mst>/)",
+      "<dataFolder>/ (dgvc.sqlite | tables/, manifest.json, .lock, journal/, .dgvc-restore-journal/, backups/, archive/<year>/, subcontract/)"
+    ],
+    "dbEngine": "SQLite dgvc.sqlite (default) + JsonStore (export/share/legacy fallback)",
+    "schemaVersions": [
+      {
+        "logical": 1,
+        "sqlitePragma": 1,
+        "companyRegistry": 1
+      }
+    ],
+    "registry": "dgvc-config.json companies map with tombstone status/removedAt & LKG",
+    "accountStore": "USERS table; AuthService.js (scrypt N=16384 r=8 p=1, durable lockout, last-admin protection)",
+    "audit": "AUDIT_LOG table",
+    "backup": [
+      "app/main/services/BackupService.js (Manifest V2 SHA-256 + sidecar.json + VACUUM INTO snapshot)",
+      "app/main/repo/RestoreJournal.js (two-phase journal + Windows rmRetry + sidecar rollback)"
+    ],
+    "cacheTempDrafts": [
+      "renderer localStorage (dgvc.theme, dgvc.skin, dgvc.navClosed, dgvc.lastUser)",
+      "D.leaveGuard / D.confirmDraft + D.navEpoch (STALE_CONTEXT guard)",
+      "TaskDrain (autoUpgradeStorage, updateFlow, licenseUpdate, recovery, API/backup)"
+    ],
+    "canonicalPathPolicy": "fs.realpathSync.native + canonicalCompareKey Windows case-insensitive + overlap/junction rejection",
+    "lockPolicy": "Store .lock PID/heartbeat + NSIS .onInit & un.onInit FindWindow + tasklist DGVC.exe check"
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup (V4 Ed25519 + X25519) + O04-A QA contract (HAKR1/HAKRA1)",
+    "issuerPublicFingerprint": "HAK-PublicKey.jwk Ed25519 (verified against official key)",
+    "bindingPolicy": "Strict productId + machineId + MST + company fields sync on bindCompany",
+    "clockPolicy": "Machine-wide encrypted monotonic clock.hakclk (+ .recovery-clock.bin for RecoveryQa) with skew tolerance 120s",
+    "capabilities": {
+      "activation": "implemented (V4)",
+      "renewal": "implemented with transactional rollback (licenseUpdate.js + InstallAdmin step-up)",
+      "recoveryCompany": "HAKR1 QA implemented & verified (O04-A); HAKR1 production OFF (VCNB-D05)",
+      "recoveryInstall": "Contract verified (recovery.shared-contract.test.js); InstallAdmin SID CredUI"
+    },
+    "goldenFixtures": [
+      "app/tests/fixtures/hak-v4/vectors.json",
+      "app/tests/fixtures/hak-recovery/vectors.json",
+      "app/tests/fixtures/hak-admin/HAK-CapPhep.html"
+    ]
+  },
+  "auth": {
+    "installAdmin": "app/main/electron/installAdmin.js + app/main/native/InstallAuth.cs (DPAPI SID, purposes matrix, 2-min TTL single-use grant)",
+    "roles": [
+      "ADMIN",
+      "KE_TOAN (+ optional canUnlock)",
+      "XEM",
+      "SINGLE"
+    ],
+    "kdf": "scrypt N=16384 r=8 p=1",
+    "lockout": "5 failed attempts -> 15 min durable lockout in USERS",
+    "stepUp": "requireInstallAdmin on Windows when enrolled (company.remove, data.changeFolder, data.restore, archive.manage, storage.migrate, period.lock, license.renew, auth.manage)",
+    "endpointPermissions": [
+      "app/main/api/router.js",
+      "shared/api_spec.json"
+    ]
+  },
+  "migration": {
+    "supportedSources": [
+      "JSON legacy -> SQLite (migrateJsonToSqlite + rollback + double-check)"
+    ],
+    "previousProductionInstaller": "DGVC-Setup-1.12.0.exe (v1.12.0, ad730af4a01cec33b10b06ad482c2e9933db7e75, SHA-256 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6)",
+    "journal": "RestoreJournal.js + writeAtomic LKG + checkpoint guard",
+    "rollback": "Automatic rollback on restore phase crash, changeFolder error, migrateStorage commit error, and licenseUpdate bindCompany error"
+  },
+  "build": {
+    "commands": {
+      "test": "cd app && npm test",
+      "electron": "cd app && npm run test:electron",
+      "windows": "cd app && npm run test:electron:win",
+      "dist": "cd app && npm run dist"
+    },
+    "installer": "app/installer/dgvc.nsi (NSIS /WX /INPUTCHARSET UTF8, DGVC-Setup-1.13.0.exe)",
+    "ciWorkflows": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml"
+    ],
+    "qaProductionSeparation": "app/tools/assert-no-qa-policy.js + release.yml strip qa-policy before production build"
+  },
+  "business": {
+    "invariants": [
+      "Preserve transport formulas, rounding rules, Product ID, license binding and closed period snapshots",
+      "Cross-MST .dgvc exchange allowed between partners (DH <-> HAKQN); cross-MST backup restore rejected",
+      "Preserve ADMIN / KE_TOAN / canUnlock / XEM authorization and E_LAST_ADMIN"
+    ],
+    "verifiedSuites": [
+      "npm run verify:seed (TẤT CẢ KHỚP EXCEL)",
+      "tests/acceptance.slice-business.test.js",
+      "tests/calc.knownanswer.test.js",
+      "tests/period.golden.test.js",
+      "tests/compare.excel.test.js",
+      "tests/rent.report.test.js",
+      "tests/misa.invoice.test.js"
+    ]
+  },
+  "checkpoint": {
+    "candidateVersion": "1.13.0",
+    "publish": false,
+    "hakr1Production": "OFF",
+    "report": "HAK_CONFORMANCE_REPORT.md",
+    "matrix": "HAK_ACCEPTANCE_MATRIX.md",
+    "releaseNotes": "docs/PHAT_HANH_1.13.0.md"
+  }
+}

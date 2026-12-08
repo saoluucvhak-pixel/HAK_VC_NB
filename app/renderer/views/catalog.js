@@ -343,7 +343,38 @@
       };
       const reload = async (keep = sel) => { const d = await D.api('contracts.list'); items = d.items; if (keep && !items.some((c) => c.contract_id === keep)) sel = ''; drawList(); syncCrumb(); };
       const isDirty = () => !!cur && w && (JSON.stringify(cur.f.values()) !== cur.snapF || cur.vehTxt.value !== cur.snapV);
-      const askDiscard = () => (!isDirty() ? true : D.confirm({ title: 'Bỏ thay đổi chưa lưu?', message: `Hợp đồng ${cur.code} có thay đổi chưa lưu (thông tin hoặc phạm vi xe). Bỏ các thay đổi này?`, okLabel: 'Bỏ thay đổi', danger: true }).then((x) => !!x)); // không có gì chưa lưu → trả true ngay (không đổi nhịp điều hướng)
+      const savePending = async () => {
+        if (!cur) return true;
+        const formDirty = JSON.stringify(cur.f.values()) !== cur.snapF;
+        const vehDirty = cur.vehTxt.value !== cur.snapV;
+        if (formDirty) {
+          const r = await D.api('contracts.save', { record: { contractId: cur.id, ...cur.f.values() }, rowVersion: cur.rowVersion });
+          if (r.record && r.record.row_version) cur.rowVersion = r.record.row_version;
+          cur.snapF = JSON.stringify(cur.f.values());
+          showReminder(r);
+        }
+        if (vehDirty) {
+          const vehicles = cur.vehTxt.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+            const [plateNo, effectiveFrom, effectiveTo] = l.split(/\t|\s{2,}|,/);
+            return { plateNo, effectiveFrom, effectiveTo };
+          });
+          const r = await D.api('contracts.setVehicles', { contractId: cur.id, vehicles });
+          cur.snapV = cur.vehTxt.value;
+          showReminder(r);
+        }
+        D.toast('Đã lưu thay đổi hợp đồng', 'ok');
+        await D.refreshBoot();
+        await reload();
+        return true;
+      };
+      const askDiscard = () => (!isDirty() ? true : D.confirmDraft({
+        title: 'Bỏ thay đổi chưa lưu?',
+        message: `Hợp đồng ${cur.code} có thay đổi chưa lưu (thông tin hoặc phạm vi xe). Bạn muốn lưu hay bỏ các thay đổi này?`,
+        saveLabel: 'Lưu thay đổi',
+        discardLabel: 'Bỏ thay đổi',
+        cancelLabel: 'Hủy',
+        onSave: savePending,
+      })); // không có gì chưa lưu → trả true ngay (không đổi nhịp điều hướng)
       D.leaveGuard = askDiscard; // rời màn (menu, "Mở kỳ"…) khi còn thay đổi chưa lưu → hỏi trước
       const choose = async (id, t0) => {
         if (id !== sel && !(await askDiscard())) return;
@@ -582,7 +613,7 @@
           kpiStrip,
           tabsEl, ...TABS.map(([k]) => panelEls[k])));
         setTab(TABS.some(([k]) => k === tab) ? tab : 'info');
-        cur = { id: c.contract_id, code: c.contract_code, f, vehTxt, snapF: JSON.stringify(f.values()), snapV: vehTxt.value, setTab };
+        cur = { id: c.contract_id, code: c.contract_code, rowVersion: c.row_version, f, vehTxt, snapF: JSON.stringify(f.values()), snapV: vehTxt.value, setTab };
         // đặt lại phần chưa lưu của thẻ kia SAU khi chụp mốc → vẫn là "chưa lưu"
         if (keep.veh !== undefined) vehTxt.value = keep.veh;
         if (keep.form) for (const [k, v] of Object.entries(keep.form)) { const el = f.inputs[k]; if (!el || el.readOnly || el.disabled) continue; if (el.type === 'checkbox') el.checked = v; else el.value = v; }

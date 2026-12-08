@@ -77,5 +77,143 @@ test('xuất / nhập sổ công ty để chuyển máy: không mang giấy phé
   // trỏ lại: sai đơn vị bị từ chối, đúng thì nhận
   assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'dataQN')), /đơn vị HAKQN.*DH/);
   assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(b.home, 'khong-co')), (e) => e.code === 'NOT_FOUND');
+  const previous = fs.readFileSync(b.ctx.configFile);
+  await a.ctx.store.transaction((tx) => tx.update('DON_VI', 'DH', { tax_code: '0401447476' }));
+  assert.throws(() => b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')), { code: 'LICENSE_COMPANY_MISMATCH' });
+  assert.deepEqual(fs.readFileSync(b.ctx.configFile), previous, 'MST khác không làm đổi cấu hình');
+  await a.ctx.store.transaction((tx) => tx.update('DON_VI', 'DH', { tax_code: '4000858740' }));
   const moved = b.ctx.relinkCompany('4000858740', path.join(a.home, 'dataDH')); assert.equal(moved.exists, true);
+});
+
+test('sổ công ty đọc được cấu hình cũ, ghi phiên bản và từ chối ghi đè cấu hình hỏng', async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-validation-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, 'dgvc-config.json');
+  const target = path.join(home, 'data');
+  const ctx = new AppContext({ configFile: file, defaultStorage: 'json' });
+  assert.deepEqual(ctx.readConfig(), {});
+  fs.writeFileSync(file, JSON.stringify({ dataFolder: target }));
+  ctx.writeConfig(ctx.readConfig());
+  assert.deepEqual(ctx.readConfig(), { dataFolder: target, companyRegistryVersion: 1 });
+  assert.equal(fs.existsSync(`${file}.tmp`), false);
+  for (const invalid of ['{', '[]', '{"companyRegistryVersion":2}', '{"companies":{"123":null}}']) {
+    fs.writeFileSync(file, invalid);
+    assert.throws(() => ctx.companies(), { code: 'VALIDATION_FAILED' });
+    assert.throws(() => ctx.writeConfig({}), { code: 'VALIDATION_FAILED' });
+    await assert.rejects(ctx.init({ dataFolder: target, unitCode: 'DH' }), { code: 'VALIDATION_FAILED' });
+    assert.equal(fs.readFileSync(file, 'utf8'), invalid);
+    assert.equal(fs.existsSync(target), false);
+  }
+});
+
+test('nhập sổ công ty chỉ chấp nhận đúng dạng MST và bảo toàn số 0 đầu', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-mst-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const ctx = new AppContext({ configFile: path.join(home, 'dgvc-config.json') });
+  const document = (...companies) => ({ format: 'dgvc-companies-v1', companies });
+  const row = (mst) => ({ mst, name: 'Công ty kiểm thử', dataFolder: path.join(home, 'data') });
+  const valid = row('0401447476-001');
+  for (const invalid of ['0401447476/001', 'A0401447476-001', '0401 447476-001', 401447476001]) {
+    assert.throws(() => ctx.importCompanies(document(valid, row(invalid))), { code: 'VALIDATION_FAILED' });
+    assert.deepEqual(ctx.companies(), []);
+  }
+  assert.deepEqual(ctx.importCompanies(document(valid)), { added: ['0401447476001'], kept: [] });
+  assert.equal(ctx.exportCompanies().companies[0].mst, '0401447476001');
+});
+
+for (const kind of storageKinds()) {
+  test(`gắn kho khác MST hoặc khác schema bị từ chối trước khi mở Store (${kind})`, async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-preopen-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const source = new AppContext({ configFile: path.join(home, 'source.json'), defaultStorage: kind, licenseCompany: () => C('DH') });
+    const folder = path.join(home, 'source-data');
+    await source.init({ dataFolder: folder, unitCode: 'DH' });
+    source.close();
+    const target = new AppContext({ configFile: path.join(home, 'target.json'), defaultStorage: kind, licenseCompany: () => C('HAKQN') });
+    let opened = false;
+    target.open = () => { opened = true; };
+    await assert.rejects(target.init({ mode: 'ATTACH', dataFolder: folder }), { code: 'LICENSE_COMPANY_MISMATCH' });
+    assert.equal(opened, false);
+    assert.equal(fs.existsSync(target.configFile), false);
+    assert.equal(fs.existsSync(path.join(folder, '.lock')), false);
+
+    if (kind === 'sqlite') {
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(folder, 'dgvc.sqlite'));
+      try { db.exec('PRAGMA user_version=9999'); } finally { db.close(); }
+    } else {
+      const file = path.join(folder, 'manifest.json');
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), schemaVersion: 9999 }));
+    }
+    await assert.rejects(target.init({ mode: 'ATTACH', dataFolder: folder }), { code: 'INTEGRITY_ERROR' });
+    assert.equal(opened, false);
+  });
+}
+
+test('sổ công ty cập nhật loại kho sau nâng cấp JSON→SQLite và quay lại, selectCompany không mở kho JSON cũ đã đóng băng', async (t) => {
+  if (!storageKinds().includes('sqlite')) return t.skip('Không có SQLite');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-up-'));
+  const ADMIN = { username: 'admin', role: 'ADMIN' };
+  const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: 'json', documentsDir: path.join(home, 'docs'), licenseCompany: () => C('DH') });
+  t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+  const f1 = ctx.status().defaultDataFolder;
+  await ctx.init({ dataFolder: f1, unitCode: 'DH' });
+  assert.equal(ctx.store.storageKind, 'json');
+  const mst = C('DH').mstKey;
+  await ctx.migrateStorage({ user: ADMIN });
+  assert.equal(ctx.store.storageKind, 'sqlite');
+  assert.equal(ctx.readConfig().companies[mst].storage, 'sqlite', 'sổ công ty phải ghi sqlite');
+  const ver = ctx.store.dataVersion;
+  ctx.close();
+  ctx.selectCompany(mst);
+  ctx.open(); await ctx.migrated;
+  assert.equal(ctx.store.storageKind, 'sqlite', 'chọn lại công ty phải mở SQLite, không mở kho JSON cũ');
+  assert.equal(ctx.store.dataVersion, ver);
+  await ctx.revertStorage({ user: ADMIN });
+  assert.equal(ctx.readConfig().companies[mst].storage, 'json');
+});
+
+test('trạng thái nâng cấp kho theo từng công ty: A thất bại không làm B bị bỏ qua hay dùng trạng thái của A', async (t) => {
+  if (!storageKinds().includes('sqlite')) return t.skip('Không có SQLite');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-su-'));
+  let current = C('DH');
+  const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: 'json', documentsDir: path.join(home, 'docs'), licenseCompany: () => current });
+  t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+  const mstA = C('DH').mstKey; const mstB = C('HAKQN').mstKey;
+  await ctx.init({ dataFolder: ctx.status().defaultDataFolder, unitCode: 'DH' });
+  current = C('HAKQN'); ctx.detachData();
+  await ctx.init({ dataFolder: ctx.status().defaultDataFolder, unitCode: 'HAKQN' });
+  assert.equal(ctx.storageKind(), 'json');
+  // A: nâng cấp thất bại
+  ctx.close(); current = C('DH'); ctx.selectCompany(mstA); ctx.open();
+  const realMigrate = ctx.migrateStorage.bind(ctx); let calls = 0;
+  ctx.migrateStorage = async (o) => { calls += 1; throw new Error('lỗi giả lập A'); };
+  assert.equal((await ctx.autoUpgradeStorage()).state, 'failed');
+  assert.equal(ctx.readConfig().companies[mstA].storageUpgrade.state, 'failed');
+  assert.equal((await ctx.autoUpgradeStorage()).state, 'skip', 'A không thử lại ở cùng phiên bản');
+  assert.equal(ctx.readConfig().storageUpgrade, undefined, 'không còn cờ toàn cục');
+  // B: vẫn được nâng cấp, không bị cờ thất bại của A chặn
+  ctx.close(); current = C('HAKQN'); ctx.selectCompany(mstB); ctx.open();
+  assert.equal(ctx.readConfig().companies[mstB].storageUpgrade, undefined, 'B chưa có trạng thái nào');
+  ctx.migrateStorage = realMigrate;
+  const rb = await ctx.autoUpgradeStorage();
+  assert.equal(rb.state, 'done', 'B phải được nâng cấp dù A đã thất bại');
+  assert.equal(ctx.storageKind(), 'sqlite');
+  assert.equal(ctx.readConfig().companies[mstB].storageUpgrade.state, 'done');
+  assert.equal(ctx.readConfig().companies[mstA].storageUpgrade.state, 'failed', 'trạng thái của A không bị B ghi đè');
+  // quay lại A: vẫn nhớ đã thất bại, vẫn JSON
+  ctx.close(); current = C('DH'); ctx.selectCompany(mstA); ctx.open();
+  assert.equal(ctx.storageKind(), 'json');
+  assert.equal((await ctx.autoUpgradeStorage()).state, 'skip');
+  assert.equal(calls, 1);
+});
+
+test('cờ nâng cấp kho toàn cục cũ (trước 1.13.0) của công ty có MST không chặn nâng cấp', async (t) => {
+  if (!storageKinds().includes('sqlite')) return t.skip('Không có SQLite');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-reg-su2-'));
+  const ctx = new AppContext({ configFile: path.join(home, 'cfg', 'dgvc-config.json'), defaultStorage: 'json', documentsDir: path.join(home, 'docs'), licenseCompany: () => C('DH') });
+  t.after(() => { ctx.close(); fs.rmSync(home, { recursive: true, force: true }); });
+  await ctx.init({ dataFolder: ctx.status().defaultDataFolder, unitCode: 'DH' });
+  ctx.writeConfig({ ...ctx.readConfig(), storageUpgrade: { state: 'failed', version: require('../package.json').version, at: 'x' } });
+  assert.equal((await ctx.autoUpgradeStorage()).state, 'done');
 });

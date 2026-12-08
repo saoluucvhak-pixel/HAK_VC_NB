@@ -54,7 +54,8 @@
     if (!i.canRestore) { D.modal({ title: 'Không khôi phục được file này', body: h('div', {}, h('p', {}, i.problem), h('p', { class: 'small mono' }, file)), actions: [{ label: 'Đóng', primary: true, run: () => true }] }); return; }
     const reason = await D.confirm({ title: 'Khôi phục từ file', danger: true, reason: true, okLabel: 'Khôi phục',
       message: `File: ${file}\nĐơn vị ${i.unitCode} · phiên bản dữ liệu ${i.dataVersion}${i.createdAt ? ` · lập lúc ${D.dt(i.createdAt)}` : ''} · ${i.storageFormat === 'sqlite' ? 'kho SQLite' : 'kho JSON'}.\n`
-        + (i.needsOtherInstallConfirm ? 'Đây là bản sao lưu của MỘT MÁY KHÁC cùng đơn vị: khôi phục sẽ thay TOÀN BỘ dữ liệu và mã bản cài của máy này. ' : '')
+        + (i.needsOtherInstallConfirm ? 'Bản sao lưu đến từ kho khác cùng đơn vị. Chỉ tiếp tục nếu bạn xác nhận đúng nguồn. ' : '')
+        + (i.manifestVersion === 1 ? 'Bản sao lưu cũ chưa có Manifest V2. Kiểm tra nguồn tệp trước khi xác nhận.\n' : '')
         + (i.subcontractNote ? `${i.subcontractNote}.\n` : '')
         + 'APP sao lưu an toàn hiện trạng trước khi thay.' });
     if (!reason) return;
@@ -479,6 +480,29 @@
             single ? 'Sử dụng tài khoản đăng nhập' : 'Chuyển sang một người sử dụng')) :
             h('p', { class: 'muted' }, 'Đăng nhập bằng tài khoản quản trị hiện có để thay đổi cách sử dụng.')));
 
+        if (admin && window.dgvc?.platform === 'win32') {
+          const token = D.state.token;
+          const status = await window.dgvc.installAdmin.status(token);
+          const password = single ? null : h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mật khẩu quản trị hồ sơ' });
+          const enroll = () => D.modal({
+            title: 'Đăng ký quản trị bản cài',
+            body: h('div', { class: 'stack' },
+              password && h('label', {}, 'Mật khẩu quản trị hồ sơ', password),
+              h('p', {}, 'Xác thực tài khoản Windows hiện tại để đăng ký. Tài khoản này sẽ duyệt thao tác thêm hồ sơ, nhập sổ công ty và tìm lại thư mục dữ liệu.')),
+            actions: [{ label: 'Hủy', run: () => true }, { label: 'Xác thực Windows', primary: true, run: async () => {
+              const value = password?.value || '';
+              if (password) password.value = '';
+              const result = await window.dgvc.installAdmin.enroll(token, value);
+              if (!result.ok) { D.toast(result.message, 'err'); return false; }
+              D.go('settings', { tab: 'login' });
+              return true;
+            } }],
+          });
+          body.append(h('div', { class: 'card stack' }, h('h2', {}, 'Quản trị bản cài'),
+            !status.ok ? h('p', {}, status.message) :
+              status.enrolled ? h('p', {}, 'Đã đăng ký tài khoản Windows.') :
+                h('button', { class: 'btn', onclick: enroll }, 'Đăng ký tài khoản Windows')));
+        }
       } else {
         const i = D.state.boot.install; const hl = await D.api('system.health', {}, { quiet: true }).catch(() => null);
         body.append(h('div', { class: 'card' }, h('table', { class: 't info' }, h('tbody', {}, [['Phiên bản APP', i.appVersion], ['Bản cài', `${i.unitCode} · ${i.unitName}`], ['Mã bản cài', i.installId], ['Thư mục dữ liệu', i.dataFolder], ['schemaVersion', i.schemaVersion], ['dataVersion', i.dataVersion],
@@ -567,8 +591,9 @@
       /** Sửa thông tin pháp lý = ĐỀ NGHỊ CẬP NHẬT TỪ GIẤY PHÉP: HAK sửa ở CapPhep và cấp lại mã HAKA4 + file .haksetup (cùng mã số thuế) → app lấy thông tin mới. */
       const legalUpdate = async (x) => {
         const R = window.dgvc && window.dgvc.licenseUpdate;
+        const tok = () => (window.DGVC && window.DGVC.state && window.DGVC.state.token) || '';
         if (!R) { D.toast('Cập nhật từ giấy phép chỉ có trong bản cài Windows', 'err'); return; }
-        const info = await R.begin();
+        const info = await R.begin(tok());
         if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
         const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
         const say = (t, ok) => { status.textContent = t; status.style.color = ok ? 'var(--ok, #1b6b3a)' : 'var(--bad, #a12020)'; };
@@ -582,15 +607,15 @@
           h('p', { class: 'small muted' }, 'Thông tin pháp lý (đánh dấu *) lấy theo giấy phép HAK. Muốn đổi: nhờ HAK sửa ở CapPhep và cấp lại mã phản hồi + file .haksetup, rồi nạp vào đây. Mã số thuế phải trùng công ty của dữ liệu này.'),
           h('div', { class: 'card', style: { padding: '8px 12px' } }, legalRows.map(([k, v]) => h('div', { class: 'small' }, h('b', {}, `${k}: `), v))),
           h('p', { class: 'small' }, '1. Gửi mã yêu cầu cho HAK và giữ cửa sổ này mở khi chờ phản hồi:'),
-          h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
+          h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(tok()); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
           h('p', { class: 'small muted' }, `Mã máy: ${info.machine}`),
           field('2. Mã phản hồi HAKA4 do HAK cấp', response), h('div', { class: 'row' }, check, load), status) });
         check.onclick = async () => {
-          const r = await R.confirm(response.value);
+          const r = await R.confirm(tok(), response.value);
           if (r.ok) { check.disabled = true; response.readOnly = true; load.disabled = false; load.focus(); say('Mã hợp lệ. Bấm Nạp file .haksetup… và chọn file HAK gửi.', true); } else say(r.message, false);
         };
         load.onclick = async () => {
-          const r = await R.importFile();
+          const r = await R.importFile(tok());
           if (r.ok) { modal.close(); D.toast(r.synced ? `Đã cập nhật thông tin pháp lý theo giấy phép mới:\n${(r.changes || []).join('\n')}` : 'Đã nạp giấy phép mới — thông tin pháp lý không đổi', 'ok', 9000); await D.refreshBoot(); D.go('units', { tab: 'mine' }); } else if (r.message) say(r.message, false);
         };
       };

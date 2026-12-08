@@ -11,6 +11,7 @@
  * SQLite KHÔNG tính tiền: làm tròn, cộng, nhân đều ở engine JS.
  * Chưa làm ở giai đoạn này (có kế hoạch ở GĐ 2): BackupService/changeFolder cho SQLite (hiện chép thô tệp JSON), khóa ngoại SQL, bảng _request, lease thay .lock.
  */
+const { recoverRestore } = require('./RestoreJournal');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -163,7 +164,7 @@ class SqliteStore extends JsonStore {
   }
 
   /** Tạo thư mục dữ liệu mới (rỗng) với kho SQLite. */
-  static create(root, { installCode, unitCode, installId, appVersion = '0.1.0' }) {
+  static create(root, { installCode, unitCode, installId, databaseId = crypto.randomUUID(), appVersion = '0.1.0' }) {
     const dbp = path.join(root, DB_FILE);
     if (fs.existsSync(dbp)) throw new AppError('STORAGE_ERROR', `Thư mục đã có dữ liệu: ${root}`);
     for (const d of ['backups/daily', 'backups/monthly', 'backups/manual', 'exports', 'logs']) fs.mkdirSync(path.join(root, d), { recursive: true });
@@ -172,7 +173,7 @@ class SqliteStore extends JsonStore {
       db.exec('PRAGMA journal_mode=WAL');
       db.exec('BEGIN');
       for (const ddl of buildDdl()) db.exec(ddl);
-      const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+      const manifest = { app: 'DGVC', schemaVersion: SCHEMA.schemaVersion, databaseId, installId: installId || `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
         installCode, unitCode, createdAt: nowIso(), appVersion, dataVersion: 0, lastBackupAt: null, sequences: {}, storage: 'sqlite' };
       db.prepare('INSERT INTO "_meta" ("key","value") VALUES (?,?)').run('manifest', JSON.stringify(manifest));
       db.prepare('INSERT OR REPLACE INTO "_meta" ("key","value") VALUES (?,?)').run('index_sig', crypto.createHash('sha256').update(indexDdl().join('\n')).digest('hex'));
@@ -182,18 +183,19 @@ class SqliteStore extends JsonStore {
     return root;
   }
 
-  open({ takeoverStaleLock = false } = {}) {
+  open({ takeoverStaleLock = false, credentialRecovery = false } = {}) {
     this._acquireLock(takeoverStaleLock);
     try {
+      if (this.dbFile === DB_FILE) recoverRestore(this.root, 'sqlite');
       const dbp = path.join(this.root, this.dbFile);
       if (!fs.existsSync(dbp)) throw new AppError('INTEGRITY_ERROR', `Không có ${this.dbFile} — không phải thư mục dữ liệu DGVC (SQLite)`);
       this.recovered = null;
       const db = new (Db())(dbp); this.db = db;
       db.exec('PRAGMA journal_mode=WAL'); db.exec('PRAGMA synchronous=FULL'); db.exec('PRAGMA busy_timeout=5000');
-      db.exec(REQUEST_DDL);
+      if (!credentialRecovery) db.exec(REQUEST_DDL);
       const uv = db.prepare('PRAGMA user_version').get().user_version;
       if (uv > STORAGE_USER_VERSION) throw new AppError('INTEGRITY_ERROR', `Kho SQLite cấu trúc v${uv}, APP chỉ hỗ trợ đến v${STORAGE_USER_VERSION} — hãy cập nhật APP`);
-      this.schemaChanges = syncSchema(db); // kho tạo bằng bản app cũ: thêm bảng / cột / chỉ mục mới của bản này
+      this.schemaChanges = credentialRecovery ? [] : syncSchema(db); // kho tạo bằng bản app cũ: thêm bảng / cột / chỉ mục mới của bản này
       const chk = db.prepare('PRAGMA quick_check').all();
       if (chk.length !== 1 || chk[0].quick_check !== 'ok') throw new AppError('INTEGRITY_ERROR', 'Kho SQLite hỏng (quick_check) — đề nghị khôi phục bản sao lưu', { files: chk });
       const mrow = db.prepare('SELECT "value" FROM "_meta" WHERE "key"=?').get('manifest');
@@ -208,10 +210,18 @@ class SqliteStore extends JsonStore {
         });
       }
       this._reindex(); this._stmts = {}; this._reqMaps = {};
-      db.prepare('DELETE FROM "_request" WHERE "at" < ?').run(new Date(Date.now() - REQUEST_KEEP_DAYS * 86400000).toISOString());
+      if (!credentialRecovery) db.prepare('DELETE FROM "_request" WHERE "at" < ?').run(new Date(Date.now() - REQUEST_KEEP_DAYS * 86400000).toISOString());
       this.opened = true;
       return this;
     } catch (e) { try { if (this.db) this.db.close(); } catch { /* đã đóng */ } this.db = null; this._releaseLock(); throw e; }
+  }
+
+  checkpoint() {
+    if (!this.db) return;
+    const rows = this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all();
+    if (Array.isArray(rows) && rows.some((r) => Number(r.busy) > 0)) {
+      throw new AppError('STORAGE_ERROR', 'WAL checkpoint còn tiến trình giữ khóa; chưa thể thao tác tệp SQLite an toàn.');
+    }
   }
 
   close() {

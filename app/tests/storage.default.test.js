@@ -51,7 +51,7 @@ test('Nâng cấp tự động bản cài cũ (JSON → SQLite): đối chiếu 
   const f = await ctx.autoUpgradeStorage(); assert.equal(f.state, 'failed'); assert.equal(ctx.storageKind(), 'json'); assert.equal(ctx.store.all('PHIEU_CAN').length, n); assert.match(ctx.storageNotice.message, /Vẫn dùng kho JSON/);
   assert.equal((await ctx.autoUpgradeStorage()).state, 'skip', 'không thử lại ở cùng phiên bản app');
   // gỡ cờ thất bại → nâng cấp thật
-  ctx.migrateStorage = orig; const cfg = ctx.readConfig(); delete cfg.storageUpgrade; ctx.writeConfig(cfg);
+  ctx.migrateStorage = orig; ctx._storageUpgradeRecord(null);
   const u = await ctx.autoUpgradeStorage(); assert.equal(u.state, 'done'); assert.equal(ctx.storageKind(), 'sqlite'); assert.equal(ctx.store.all('PHIEU_CAN').length, n); assert.match(ctx.storageNotice.message, /SQLite/);
   assert.ok(fs.existsSync(path.join(home, 'DATA', 'manifest.json')), 'kho JSON cũ còn nguyên làm dự phòng'); assert.equal((await ctx.autoUpgradeStorage()).state, 'skip');
   ctx.close();

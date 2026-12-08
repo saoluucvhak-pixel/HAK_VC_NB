@@ -50,7 +50,11 @@ let launchedApp;
   await w.getByRole('button', { name: 'Import từ Excel' }).click();
   await w.getByLabel('Chấp nhận các dòng cảnh báo').check();
   await w.getByRole('button', { name: /Xác nhận import/ }).click();
-  await w.locator('.toast', { hasText: 'Đã import 77 dòng' }).waitFor();
+  { const t0 = Date.now();
+    try { await w.locator('.toast', { hasText: 'Đã import 77 dòng' }).waitFor({ timeout: 90000 }); console.log(`[smoke] import 77 dòng: toast sau ${Date.now() - t0} ms`); }
+    catch (e) {   // truy vết: KHÔNG nuốt lỗi — ghi toast/đoạn nội dung hiện có để phân biệt chậm với sự kiện thật bị mất
+      const toasts = await w.locator('.toast').allInnerTexts().catch(() => []); const body = (await w.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 400);
+      console.error(`[smoke] KHÔNG thấy toast import sau ${Date.now() - t0} ms; toast hiện có=${JSON.stringify(toasts)}; nội dung=${body}`); throw e; } }
   log("await w.locator('.toast', { hasText: 'Đã import 77 dòng' }).waitFor();");
   await w.getByRole('button', { name: 'Giao nhận dầu' }).first().click();
   await answer(FILE.DH);

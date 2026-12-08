@@ -30,11 +30,18 @@
   };
   // Ô số nhập sai (NaN) mà gửi đi thì JSON.stringify đổi thành null = trông như ô TRỐNG và có thể lưu im lặng → chặn ngay ở cổng chung, báo rõ ô nào.
   const firstNaN = (o, path = '', depth = 0) => { if (typeof o === 'number') return Number.isNaN(o) ? path : null; if (!o || typeof o !== 'object' || depth > 5) return null; for (const [k, v] of Object.entries(o)) { const r = firstNaN(v, path ? `${path}.${k}` : k, depth + 1); if (r) return r; } return null; };
+  D.navEpoch = 0;
   D.api = async function api(action, payload, { quiet = false } = {}) {
     const badField = firstNaN(payload);
     if (badField) { const e = Object.assign(new Error(`Có ô số nhập sai (${badField.split('.').pop()}): chỉ dùng chữ số, dấu chấm ngăn nghìn và dấu phẩy thập phân. Kiểm tra lại rồi lưu.`), { code: 'VALIDATION_FAILED' }); if (!quiet) D.toast(e.message, 'err', 7000); throw e; }
+    const callEpoch = D.navEpoch;
+    const staleError = () => Object.assign(new Error('Ngữ cảnh hiển thị đã thay đổi.'), { code: 'STALE_CONTEXT', stale: true });
     let res;
-    try { res = await raw(action, payload); } catch (err) { throw ipcFailure(err, quiet); }
+    try { res = await raw(action, payload); } catch (err) {
+      if (D.navEpoch !== callEpoch) throw staleError();
+      throw ipcFailure(err, quiet);
+    }
+    if (D.navEpoch !== callEpoch) throw staleError();
     if (!res || typeof res !== 'object' || typeof res.ok !== 'boolean') throw ipcFailure(new Error('phản hồi không hợp lệ'), quiet);
     if (res && res.meta && Array.isArray(res.meta.archiveMounted)) D.archiveBanner(res.meta.archiveMounted);
     if (!res.ok) {
@@ -108,6 +115,7 @@
     ACTIVE: ['Đang dùng', 'ok'], CLOSED: ['Đã đóng', 'mute'], OPEN: ['Chờ sửa', 'warn'], DONE: ['Đã xong', 'ok'], CONFIRMED: ['Đã xác nhận', 'ok'], LOCKED: ['Đã khóa', 'ok'],
     CARRIER: ['Bên vận chuyển', 'ok'], info: ['', 'info'], warn: ['', 'warn'], ok: ['', 'ok'], err: ['', 'err'], CUSTOMER: ['Bên thuê', 'info'], OTHER: ['Khác', 'mute'], IMPORTED: ['Nhận từ gói', 'info'], LOCAL: ['Tại bản cài', 'mute'] };
   D.tag = (code, text) => { const s = STATUS[code] || [code, 'mute']; return h('span', { class: `tag ${s[1]}` }, text || s[0]); };
+  window.DGVCLsScope.install(D, window);
   // ───────── giao diện sáng / tối & bảng màu (HAK Enterprise Design System: Luxury / Xanh ngọc / Trung tính / Vàng champagne) ─────────
   const THEMES = [['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']];
   const SKINS = [['luxe', 'Luxury · HAK Enterprise'], ['classic', 'Xanh ngọc'], ['neutral', 'Trung tính'], ['champagne', 'Vàng champagne']];
@@ -181,6 +189,37 @@
         if (reason && !inp.value.trim()) { D.toast('Phải nhập lý do', 'err'); return false; }
         done = true; resolve(reason ? inp.value.trim() : true); return true;
       } }], onClose: () => { if (!done) resolve(null); } });
+  });
+  D.confirmDraft = ({ title = 'Bỏ thay đổi chưa lưu?', message, saveLabel = 'Lưu thay đổi', discardLabel = 'Bỏ thay đổi', cancelLabel = 'Hủy', onSave }) => new Promise((resolve) => {
+    let done = false;
+    const actions = [
+      { label: cancelLabel, run: () => { done = true; resolve(false); } },
+      { label: discardLabel, danger: true, run: () => { done = true; resolve(true); } },
+    ];
+    if (typeof onSave === 'function') {
+      actions.push({
+        label: saveLabel,
+        primary: true,
+        run: async () => {
+          try {
+            const saved = await onSave();
+            if (saved === false) return false;
+            done = true;
+            resolve(true);
+            return true;
+          } catch (e) {
+            D.toast(D.errorText(e), 'err');
+            return false;
+          }
+        },
+      });
+    }
+    D.modal({
+      title,
+      body: h('p', { 'data-no-ctrl-enter': '1', style: { whiteSpace: 'pre-line' } }, message),
+      actions,
+      onClose: () => { if (!done) resolve(false); },
+    });
   });
 
   // ───────── form khai báo ─────────
@@ -361,7 +400,7 @@
   D.go = (view, params = {}) => {
     if (view === 'prices') view = 'pricecodes';
     if (VIEW_ALIAS[view]) [view, params] = VIEW_ALIAS[view](params || {});
-    const g = D.leaveGuard; const go = () => { D.leaveGuard = null; state.view = view; state.params = params; render(); };
+    const g = D.leaveGuard; const go = () => { D.navEpoch += 1; D.leaveGuard = null; state.view = view; state.params = params; render(); };
     // về đăng nhập / khởi tạo (hết phiên, đăng xuất): gỡ mọi hộp thoại còn mở — trước đây lớp phủ nằm đè lên màn đăng nhập (rà soát 1.8.2)
     if (['login', 'setup'].includes(view)) for (const ov of document.querySelectorAll('.overlay')) ov.remove();
     if (!g || ['login', 'setup'].includes(view)) { go(); return; }
@@ -443,7 +482,15 @@
     } finally { main.removeAttribute('aria-busy'); }
   }
   D.render = render;
-  D.refreshBoot = async () => { state.boot = await D.api('meta.bootstrap'); const n = state.boot && state.boot.storageNotice; if (n && n.message && state.shownStorageNotice !== n.message) { state.shownStorageNotice = n.message; D.toast(n.message, n.level === 'warn' ? 'err' : 'ok', 14000); } };
+  D.refreshBoot = async () => {
+    const prevDb = state.boot && state.boot.install && state.boot.install.databaseId;
+    const boot = await D.api('meta.bootstrap');
+    if (prevDb && boot && boot.install && boot.install.databaseId && prevDb !== boot.install.databaseId) D.navEpoch += 1;
+    state.boot = boot;
+    if (boot && boot.install) D.setLsScope(boot.install.installId);
+    const n = state.boot && state.boot.storageNotice;
+    if (n && n.message && state.shownStorageNotice !== n.message) { state.shownStorageNotice = n.message; D.toast(n.message, n.level === 'warn' ? 'err' : 'ok', 14000); }
+  };
   D.page = (title, crumb, actions, ...content) => h('div', {}, h('div', { class: 'crumb' }, crumb || ''), h('div', { class: 'head' }, h('h1', { class: 'grow' }, title), h('div', { class: 'btns' }, actions || [])), ...content);
   D.contractOptions = (onlyCarrier = false) => state.boot.contracts.filter((c) => !onlyCarrier || c.role === 'CARRIER').sort((a, b) => (b.is_active === false ? 0 : 1) - (a.is_active === false ? 0 : 1))
     .map((c) => [c.contract_id, `${c.contract_code} · ${c.carrier_unit_code} → ${c.customer_unit_code}${c.role === 'CARRIER' ? '' : ' (bên thuê)'}${c.is_active === false ? ' (ngừng dùng)' : ''}`]);
@@ -491,7 +538,7 @@
         });
         setTimeout(() => inp.focus(), 50);
       },
-      storage: () => { try { return window.localStorage; } catch { return null; } }
+      storage: () => D.scopedStorage()
     });
   }
 
@@ -501,8 +548,8 @@
     const usable = (b) => b && !b.disabled && b.offsetParent !== null;
     const top = [...document.querySelectorAll('.overlay')].pop();
     let b = null;
-    if (top) { // có hộp thoại: chỉ nút chính CỦA hộp trên cùng (hộp xác nhận nguy hiểm không có nút chính → không làm gì)
-      b = [...top.querySelectorAll('[data-hotkey="primary"], .foot button.primary')].find(usable) || null;
+    if (top) { // có hộp thoại: chỉ nút chính CỦA hộp trên cùng (hộp xác nhận / hỏi bỏ nháp → không tự bấm bằng Ctrl+Enter)
+      b = top.querySelector('[data-no-ctrl-enter]') ? null : ([...top.querySelectorAll('[data-hotkey="primary"], .foot button.primary')].find(usable) || null);
     } else {
       const cands = [...document.querySelectorAll('[data-hotkey="primary"]')].filter(usable);
       // ưu tiên nút cùng thẻ / khung / form với ô đang gõ; không đoán được thì chỉ bấm khi trên màn có đúng MỘT nút chính đang hiện
@@ -515,6 +562,13 @@
   window.addEventListener('DOMContentLoaded', async () => {
     const st = await D.api('setup.status', {}, { quiet: true }).catch((e) => ({ error: e }));
     D.state.setup = st;
+    if (st && !st.error) D.setLsScope(st.installId);
+    if (st && st.error) {
+      document.getElementById('root').append(h('div', { class: 'card', style: { maxWidth: '560px', margin: '48px auto' } },
+        h('h2', {}, 'Không mở được cấu hình hoặc dữ liệu'),
+        h('p', {}, st.error.message || 'Lỗi kiểm tra trạng thái hệ thống.')));
+      return;
+    }
     D.go(st.initialized ? 'login' : 'setup');
   });
 })();

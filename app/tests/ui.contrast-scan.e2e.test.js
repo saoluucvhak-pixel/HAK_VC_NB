@@ -17,7 +17,12 @@ const { install, KETOAN, rid } = require('./install');
 const { ExchangeService } = require('../main/services/ExchangeService');
 const { SKINS, measure } = require('./contrast-lib');
 
-const CHROME = process.env.CHROMIUM_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : '');
+const CHROME = process.env.CHROMIUM_PATH || [
+  '/opt/pw-browsers/chromium',
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+].find((p) => p && fs.existsSync(p)) || '';
 const COMBOS = ['light', 'dark'].flatMap((t) => SKINS.map((s) => [t, s]));
 // Các màn chính (đủ kiểu thành phần: thẻ KPI, bảng, ô tìm, thẻ tab, hộp hướng dẫn, viên trạng thái, liên kết, nút nhỏ).
 const VIEWS = [['dashboard'], ['guide'], ['units'], ['vehicles'], ['routes'], ['contracts'], ['forms'], ['pricecodes'], ['tickets'], ['fuel'], ['calc'], ['bkvc'], ['bkct'], ['reports'], ['basis'], ['rentreport'],

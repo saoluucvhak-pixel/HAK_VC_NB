@@ -376,7 +376,7 @@ ep('data.backupNow', 'Dữ liệu', 'Sao lưu ngay toàn bộ thư mục dữ li
 ep('data.listBackups', 'Dữ liệu', 'Danh sách bản sao lưu (ngày / tháng / thủ công)', ADM, [], '{items:[{path, kind, createdAt, sizeBytes, dataVersion}]}')
 ep('data.inspectBackup', 'Dữ liệu', 'Xem trước 1 file sao lưu chọn từ bất kỳ đâu (.zip, hoặc manifest.json của thư mục dữ liệu JSON) trước khi khôi phục: đơn vị, mã bản cài, phiên bản dữ liệu, có khôi phục được không', ADM,
    [('file', 'string', True, 'đường dẫn .zip hoặc manifest.json')],
-   '{storageFormat, unitCode, installId, dataVersion, createdAt, sameInstall, sameUnit, canRestore, problem, needsOtherInstallConfirm, subcontractFiles, archiveFiles, subcontractNote}',
+   '{storageFormat, unitCode, installId, dataVersion, createdAt, manifestVersion, sameInstall, sameUnit, canRestore, problem, needsOtherInstallConfirm, subcontractFiles, archiveFiles, subcontractNote}',
    errors=['INTEGRITY_ERROR', 'NOT_FOUND', 'VALIDATION_FAILED'])
 ep('data.restore', 'Dữ liệu', 'Khôi phục từ 1 bản sao lưu (trong danh sách hoặc chọn file .zip / manifest.json): tự sao lưu hiện trạng trước, thay dữ liệu, mở lại APP. Bản của máy khác cùng đơn vị cần allowOtherInstall', ADM,
    [('file', 'string', True, 'đường dẫn .zip hoặc manifest.json'), ('reason', 'string', True, ''),

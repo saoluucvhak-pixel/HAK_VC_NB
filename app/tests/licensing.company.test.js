@@ -152,11 +152,12 @@ for (const kind of storageKinds()) {
     await assert.rejects(b.ctx.init({ mode: 'ATTACH', dataFolder: a.folder }), (e) => e.code === 'LICENSE_COMPANY_MISMATCH');
     assert.equal(b.ctx.store, null); assert.equal(b.ctx.readConfig().dataFolder, undefined, 'không nhớ thư mục của công ty khác');
     const c = make(t, C('HAKQN')); const r = await c.ctx.init({ mode: 'ATTACH', dataFolder: a.folder }); assert.equal(r.unitCode, 'HAKQN');
+    c.ctx.close();
   });
 
   test(`khôi phục mật khẩu qua router: giấy phép khác công ty bị từ chối kèm lý do (${kind})`, async (t) => {
     const { ctx, folder } = make(t, C('DH'));
-    const host = { peekRecoveryTicket: (v) => { assert.equal(v, 'T'); return { company: current }; }, consumeRecoveryTicket() {} }; let current = C('HAKQN');
+    const host = { withRecoveryTicket: (v, run) => { assert.equal(v, 'T'); return run({ company: current }); } }; let current = C('HAKQN');
     const r = new Router(ctx, { host });
     await data(r, 'setup.init', { unitCode: 'DH', dataFolder: folder, loginMode: 'ACCOUNT', account: { username: 'chu.may', password: 'ChuMay2026' } });
     const bad = await r.handle('auth.resetByLicense', { ticket: 'T', newPassword: 'MatKhauMoi2026' });

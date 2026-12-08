@@ -1,7 +1,7 @@
 {
   "name": "dgvc",
   "productName": "Đơn giá vận chuyển dăm",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "description": "Phần mềm desktop tính đơn giá vận chuyển dăm — thay thế Excel + Power Query (HAK Group)",
   "main": "main/electron/main.js",
@@ -10,8 +10,8 @@
     "verify:seed": "node tools/verify-seed.js",
     "start": "electron .",
     "dev": "node tools/dev-server.js",
-    "test:electron": "xvfb-run -a node tests/electron.smoke.js && xvfb-run -a node tests/licensing.electron.js && xvfb-run -a electron tests/electron.sqlite.main.js --no-sandbox && xvfb-run -a node tests/electron.autoupgrade.js",
-    "test:electron:win": "node tests/electron.smoke.js && node tests/licensing.electron.js && electron tests/electron.sqlite.main.js && node tests/electron.autoupgrade.js",
+    "test:electron": "xvfb-run -a node tests/electron.smoke.js && xvfb-run -a node tests/licensing.electron.js && xvfb-run -a electron tests/electron.sqlite.main.js --no-sandbox && xvfb-run -a node tests/electron.autoupgrade.js && xvfb-run -a node tests/electron.draft-and-drain.js",
+    "test:electron:win": "node tests/electron.smoke.js && node tests/licensing.electron.js && electron tests/electron.sqlite.main.js && node tests/electron.autoupgrade.js && node tests/electron.draft-and-drain.js",
     "compare": "node tools/compare-excel.js",
     "build:catalog": "node tools/build-catalog.js",
     "dist": "electron-builder --win dir --x64 && makensis -V2 /INPUTCHARSET UTF8 installer/dgvc.nsi",
@@ -53,6 +53,9 @@
       "!**/*.test.js"
     ],
     "asar": true,
+    "asarUnpack": [
+      "main/native/**"
+    ],
     "win": {
       "target": [
         {
@@ -86,6 +89,8 @@
     ]
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "glob": "^14.0.8"
   }
 }

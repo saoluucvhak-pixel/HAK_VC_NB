@@ -27,13 +27,17 @@ const ROUTES = {
   // khởi tạo, đăng nhập
   'setup.status': [[PUBLIC], (ctx) => ctx.status()],
   'setup.units': [[PUBLIC], (ctx) => ({ items: ctx.installableUnits() })],
-  'setup.init': [[PUBLIC], (ctx, p) => { if (ctx.store) throw new AppError('FORBIDDEN', 'Bản cài đã khởi tạo'); return ctx.init({ loginMode: 'SINGLE', ...p, user: { username: 'setup' } }); }],
+  'setup.init': [[PUBLIC], (ctx, p) => { if (ctx.store) throw new AppError('FORBIDDEN', 'Bản cài đã khởi tạo'); if (ctx.status().offlineVolume) throw new AppError('VOLUME_OFFLINE', 'Thư mục dữ liệu đã cấu hình không còn truy cập được — cắm lại ổ đĩa hoặc tìm lại thư mục thay vì tạo kho trắng mới'); return ctx.init({ loginMode: 'SINGLE', ...p, user: { username: 'setup' } }); }],
   'auth.openLocal': [[PUBLIC], (ctx) => needStore(ctx).auth.openLocal()],
   'auth.setLoginMode': [null, (ctx, p, s) => ctx.svc.auth.setLoginMode({ ...p, token: s.token })],
   'auth.login': [[PUBLIC], (ctx, p) => needStore(ctx).auth.login(p)],
   'auth.setFirstPassword': [[PUBLIC], (ctx, p) => needStore(ctx).auth.setFirstPassword(p)],
   // phục hồi mật khẩu quản trị bằng giấy phép HAK: ticket một lần do tiến trình main cấp sau khi xác minh HAKA4 + .haksetup (host không có = không hỗ trợ)
-  'auth.resetByLicense': [[PUBLIC], async (ctx, p, s, host) => { const t = host.peekRecoveryTicket(p.ticket); const why = ctx.store && t && t.company ? ctx.companyMismatch(t.company) : null; if (why) throw new AppError('FORBIDDEN', why); const out = await needStore(ctx).auth.resetByLicense(p); host.consumeRecoveryTicket(p.ticket); return out; }],
+  'auth.resetByLicense': [[PUBLIC], (ctx, p, s, host) => host.withRecoveryTicket(p.ticket, ({ company }, onCommit) => {
+    const why = ctx.store && company ? ctx.companyMismatch(company) : null;
+    if (why) throw new AppError('FORBIDDEN', why);
+    return needStore(ctx).auth.resetByLicense(p, onCommit);
+  })],
   'auth.changePassword': [null, (ctx, p, s) => ctx.svc.auth.changePassword({ ...p, token: s.token })],
   'auth.logout': [null, (ctx, p, s) => ctx.svc.auth.logout({ token: s.token })],
   'auth.me': [null, (ctx, p, s) => ({ user: s.user })],
@@ -184,7 +188,8 @@ const ROUTES = {
   'data.restore': [null, async (ctx, p, s) => {
     let r;
     // rà soát 1.8.2: khôi phục lỗi SAU khi đã đóng kho → BackupService đã mở lại kho (bản cũ) cho chính nó; gắn kho đó cho cả app, nếu không mọi thao tác sau báo "Kho dữ liệu chưa mở"
-    try { r = await ctx.svc.backup.restore({ ...p, user: s.user }); } catch (e) { const b = ctx.svc.backup.store; if (b && b !== ctx.store) ctx.replaceStore(b); throw e; }
+    const { file, reason, allowOtherInstall } = p || {};
+    try { r = await ctx.svc.backup.restore({ file, reason, allowOtherInstall: !!allowOtherInstall, user: s.user }); } catch (e) { const b = ctx.svc.backup.store; if (b && b !== ctx.store) ctx.replaceStore(b); throw e; }
     ctx.replaceStore(r.store); return { restoredFrom: r.restoredFrom, safetyBackup: r.safetyBackup, dataVersion: r.dataVersion, subcontractFiles: r.subcontractFiles, archiveFiles: r.archiveFiles }; }],
   'data.inspectBackup': [null, (ctx, p) => ctx.svc.backup.inspect(p)],
   'data.exportJson': [null, (ctx, p, s) => (p.file ? ctx.exportJsonShare({ file: p.file, user: s.user }) : ctx.exportJsonSnapshot({ dest: p.dest, user: s.user }))],
@@ -225,8 +230,23 @@ const ROUTES = {
   }],
 };
 
+const INSTALL_ADMIN_PURPOSES = {
+  'data.changeFolder': 'data.changeFolder',
+  'data.restore': 'data.restore',
+  'archive.archive': 'archive.manage',
+  'archive.reopen': 'archive.manage',
+  'archive.restoreFile': 'archive.manage',
+  'storage.migrate': 'storage.migrate',
+  'storage.revert': 'storage.migrate',
+  'periods.lock': 'period.lock',
+  'periods.unlock': 'period.lock',
+  'periods.reopen': 'period.lock',
+  'auth.setLoginMode': 'auth.manage',
+  'auth.resetByLicense': 'auth.manage',
+};
+
 class Router {
-  constructor(ctx, { host = {}, log = () => {} } = {}) { this.ctx = ctx; this.host = { ...DEFAULT_HOST, ...host }; this.log = log; }
+  constructor(ctx, { host = {}, log = () => {} } = {}) { this.ctx = ctx; this.host = { ...DEFAULT_HOST, ...host }; this.log = log; this.activeRequests = 0; this.restoring = false; }
 
   rolesOf(action) { const r = ROUTES[action]; return r ? (r[0] || specRoles[action] || A) : null; }
 
@@ -234,6 +254,8 @@ class Router {
     const t0 = Date.now(); const requestId = crypto.randomBytes(6).toString('hex');
     const meta = () => ({ requestId, durationMs: Date.now() - t0, dataVersion: this.ctx.store ? this.ctx.store.dataVersion : null,
       archiveMounted: this.ctx.store ? this.ctx.store.mountedYears() : [] });
+    let admitted = false;
+    const restore = action === 'data.restore';
     try {
       const route = ROUTES[action]; if (!route) throw new AppError('NOT_FOUND', `Không có chức năng ${action}`);
       const roles = this.rolesOf(action);
@@ -246,25 +268,45 @@ class Router {
         session = { ...this.ctx.svc.auth.check(token), token };
         if (!roles.includes(session.user.role)) throw new AppError('FORBIDDEN', `Vai trò ${session.user.role} không dùng được chức năng này`);
       }
+      let consumeInstallAdmin = null;
+      const installPurpose = INSTALL_ADMIN_PURPOSES[action];
+      if (installPurpose && typeof this.host.requireInstallAdmin === 'function') {
+        consumeInstallAdmin = await this.host.requireInstallAdmin(installPurpose);
+      }
+      if (this.restoring || (restore && this.activeRequests)) {
+        throw new AppError('DATA_LOCKED', 'Kho đang có tác vụ. Vui lòng thử lại sau.');
+      }
+      if (restore) this.restoring = true;
+      this.activeRequests += 1;
+      admitted = true;
       // bản 1.2.5: tra cứu / báo cáo theo khoảng ngày (hoặc kỳ) chạm năm đã lưu trữ → tự mở năm đó ở chế độ chỉ xem
       if (session && this.ctx.svc.archive && payload && (payload.dateFrom || payload.dateTo || payload.periodId || (payload.params && (payload.params.dateFrom || payload.params.dateTo || payload.params.periodId)))) {
         await this.ctx.svc.archive.ensureFor(payload.params && typeof payload.params === 'object' ? { ...payload, ...payload.params } : payload);
       }
+      if (typeof consumeInstallAdmin === 'function') consumeInstallAdmin(installPurpose);
       const data = await route[1](this.ctx, payload || {}, session, this.host);
       const warnings = (data && Array.isArray(data.warnings)) ? data.warnings : [];
-      if (this.ctx.store && session && !['auth.logout'].includes(action)) this.ctx.svc.backup.autoDaily().catch((e) => this.log('backup', e));
+      if (this.ctx.store && session && action !== 'auth.logout') {
+        const backup = this.ctx.svc.backup;
+        const run = () => backup.autoDaily();
+        (this.host.trackBackground ? this.host.trackBackground('backup.autoDaily', run) : run()).catch((e) => this.log('backup', e));
+      }
       return { ok: true, data: data === undefined ? null : data, error: null, warnings, meta: meta() };
     } catch (e) {
       const code = e.code && typeof e.code === 'string' && !/^E[A-Z]+$/.test(e.code) ? e.code : 'INTERNAL';
       if (code === 'INTERNAL') this.log('error', action, `requestId=${requestId}`, e);
       return { ok: false, data: null, error: { code, message: code === 'INTERNAL' ? `Lỗi hệ thống (mã ${requestId}): ${e.message}` : e.message, details: e.details || null }, warnings: [], meta: meta() };
+    } finally {
+      if (admitted) {
+        this.activeRequests -= 1;
+        if (restore) this.restoring = false;
+      }
     }
   }
 }
 
 const DEFAULT_HOST = {
-  peekRecoveryTicket: () => { throw new AppError('FORBIDDEN', 'Khôi phục bằng giấy phép chỉ có trong bản cài Windows'); },
-  consumeRecoveryTicket: () => { throw new AppError('FORBIDDEN', 'Khôi phục bằng giấy phép chỉ có trong bản cài Windows'); },
+  withRecoveryTicket: () => { throw new AppError('FORBIDDEN', 'Khôi phục bằng giấy phép chỉ có trong bản cài Windows'); },
   openFile: (p) => { if (p && p.path && fs.existsSync(p.path)) return { path: p.path }; return { canceled: true }; },
   openFolder: (p) => (p && p.path ? { path: p.path } : { canceled: true }),
   saveFile: (p) => (p && p.path ? { path: p.path } : { canceled: true }),

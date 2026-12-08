@@ -61,7 +61,7 @@ test('Tệp Thuê vận chuyển trong bản sao lưu bị sửa → INTEGRITY_E
 
 test('Bản sao lưu CŨ (không có sidecar): khôi phục KHÔNG đụng subcontract/ đang có; xem trước nói rõ', async () => {
   const c = await scene(); await c.addBatch('ĐỢT-1'); const bk = await c.bs.backup({ kind: 'manual', user: U });
-  const z = new AdmZip(bk.file); for (const n of entries(bk.file)) if (n === 'sidecar.json' || n.startsWith('subcontract/')) z.deleteFile(n); const old = path.join(tmp('old'), 'cu.zip'); z.writeZip(old);
+  const z = new AdmZip(bk.file); for (const n of entries(bk.file)) if (n === 'backup-manifest-v2.json' || n === 'sidecar.json' || n.startsWith('subcontract/')) z.deleteFile(n); const old = path.join(tmp('old'), 'cu.zip'); z.writeZip(old);
   await c.addBatch('ĐỢT-2'); const files0 = subFiles(c.store.root); const content0 = fs.readFileSync(path.join(c.store.root, 'subcontract', 'batches.json'), 'utf8');
   const i = c.bs.inspect({ file: old }); assert.equal(i.subcontractFiles, null); assert.match(i.subcontractNote, /chưa có dữ liệu Thuê vận chuyển.*giữ nguyên/);
   const r = await c.bs.restore({ file: old, reason: 'thử', user: U }); assert.equal(r.subcontractFiles, null);
@@ -149,7 +149,7 @@ test('Năm lưu trữ: tệp bị sửa → INTEGRITY_ERROR; bản sao lưu cũ 
   const z = new AdmZip(bk.file); z.updateFile(z.getEntry('archive/2025/tables/PHIEU_CAN.json'), Buffer.from('sửa tay')); const bad = path.join(tmp('arc'), 'bad.zip'); z.writeZip(bad);
   assert.throws(() => c.bs.inspect({ file: bad }), (e) => e.code === 'INTEGRITY_ERROR' && /archive\/2025\/tables\/PHIEU_CAN\.json: sai SHA-256/.test(e.message));
   // bản cũ: bỏ sidecar + mọi tệp ngoài kho
-  const zo = new AdmZip(bk.file); for (const n of entries(bk.file)) if (n === 'sidecar.json' || n.startsWith('subcontract/') || n.startsWith('archive/')) zo.deleteFile(n); const old = path.join(tmp('arc'), 'cu.zip'); zo.writeZip(old);
+  const zo = new AdmZip(bk.file); for (const n of entries(bk.file)) if (n === 'backup-manifest-v2.json' || n === 'sidecar.json' || n.startsWith('subcontract/') || n.startsWith('archive/')) zo.deleteFile(n); const old = path.join(tmp('arc'), 'cu.zip'); zo.writeZip(old);
   // lỗi giữa chừng (mở lại kho lỗi lần đầu): thêm đợt + sửa archive SAU sao lưu, khôi phục bản MỚI lỗi → trạng thái trước khôi phục
   await c.addBatch('ĐỢT-2'); fs.writeFileSync(path.join(c.store.root, 'archive/2025/tables/PHIEU_CAN.json'), '[sau sao lưu]');
   const arc0 = walkAll(c.store.root, 'archive'); const sub0 = subFiles(c.store.root); const arcContent0 = fs.readFileSync(path.join(c.store.root, 'archive/2025/tables/PHIEU_CAN.json'), 'utf8');

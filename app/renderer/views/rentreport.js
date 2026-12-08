@@ -7,8 +7,8 @@
   const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const addDay = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return isoOf(new Date(y, m - 1, d + n)); };
   const recentMonths = () => { const now = new Date(); const out = []; for (let i = 0; i < 24; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); out.push({ value: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`, label: `Tháng ${d.getMonth() + 1}/${d.getFullYear()}` }); } return out; };
-  const sfLoad = (id) => { try { const s = JSON.parse(window.localStorage.getItem(`dgvc.sf.last.${id}`) || 'null'); return s && typeof s === 'object' ? D.sf.normalize(s) : null; } catch { return null; } };
-  const sfKeep = (id, s) => { try { window.localStorage.setItem(`dgvc.sf.last.${id}`, JSON.stringify(s)); } catch { /* không lưu được thì bỏ qua */ } };
+  const sfLoad = (id) => { try { const s = JSON.parse(D.ls.get(`dgvc.sf.last.${id}`) || 'null'); return s && typeof s === 'object' ? D.sf.normalize(s) : null; } catch { return null; } };
+  const sfKeep = (id, s) => { try { D.ls.set(`dgvc.sf.last.${id}`, JSON.stringify(s)); } catch { /* không lưu được thì bỏ qua */ } };
   const range = (r) => (r.dateFrom || r.dateTo ? `${D.dmy(r.dateFrom) || '…'} – ${D.dmy(r.dateTo) || '…'}` : '—');
 
   /** Nút chọn nhanh khoảng ngày dữ liệu. */
