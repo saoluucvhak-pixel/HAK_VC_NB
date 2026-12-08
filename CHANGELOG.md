@@ -3,7 +3,7 @@
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
 ## [1.13.0] — Pre-release nội bộ (chưa tạo — chờ phê duyệt)
-- Thêm workflow `publish-prerelease.yml` (PR #89) tạo Pre-release `v1.13.0` từ artifact run `47979781922` (SHA-256 `356e3f16c71af7c04e47b96e5bb95680907a9582d639b6abb9518d89ad2c4ee0`), không Latest, không build lại; Latest giữ `v1.12.0`.
+- Thêm workflow `publish-prerelease.yml` (PR #89) tạo Pre-release `v1.13.0` từ artifact run `48037330386` (SHA-256 `5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb`), không Latest, không build lại; Latest giữ `v1.12.0`.
 - Thêm test Auto Updater: Pre-release không được đề xuất cho máy 1.12.0.
 - Ứng viên #8 (SHA-256 `5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb`, run 48037330386): sửa 4 lỗi dữ liệu không hợp lệ + 6 lỗi bố cục mẫu in + Excel 'lần tính'; 8 advisory dependency → 0; Artifact Attestation; test License Center RC1.
 - Bộ cài chưa ký số Authenticode — chỉ sử dụng nội bộ.
