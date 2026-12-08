@@ -7,9 +7,9 @@ Trạng thái: **chưa ký**. Repo chưa có quy trình ký hay chứng chỉ (`
 2. Máy/luồng ký do người nắm chứng chỉ vận hành, và máy chủ dấu thời gian RFC 3161.
 
 ## Trình tự
-1. Đầu vào cố định: EXE chưa ký SHA-256 `0e2718029305492a6b4929bfee8a0b6bc13c0dec5d13c588b710ccb0999cf981` (Release run 47819464187, artifact 16061955555, mã sản phẩm `55175d6`) — cập nhật lại nếu ứng viên đổi.
+1. Đầu vào cố định: EXE chưa ký SHA-256 `122278c6f567a1ee483794d78f0751fdd6994e58f8ee9a668e4490f816f816af` (Release run 47819464187, artifact 16061955555, mã sản phẩm `55175d6`) — cập nhật lại nếu ứng viên đổi.
 2. Người nắm chứng chỉ ký **đúng tệp này** (không dựng lại, không đổi phiên bản), có dấu thời gian.
-3. Kiểm: `pwsh app/tools/verify-authenticode.ps1 -Path <EXE đã ký> -UnsignedSha256 0e2718029305492a6b4929bfee8a0b6bc13c0dec5d13c588b710ccb0999cf981` — phải trả Valid, có timestamp, SHA-256 sau ký khác trước ký.
+3. Kiểm: `pwsh app/tools/verify-authenticode.ps1 -Path <EXE đã ký> -UnsignedSha256 122278c6f567a1ee483794d78f0751fdd6994e58f8ee9a668e4490f816f816af` — phải trả Valid, có timestamp, SHA-256 sau ký khác trước ký.
 4. Ghi SHA-256 **sau ký** vào hồ sơ O08, `BUILD_INFO`/ghi chú phát hành và tên tệp checksum. **SHA-256 chưa ký không được công bố là hash phát hành cuối.**
 5. Chạy lại tối thiểu trên EXE đã ký: cài silent cô lập, khởi động, hiện màn kích hoạt, `BUILD_INFO` còn `hakr1Production=false` (ký chỉ thêm chữ ký, không đổi mã; mọi thay đổi khác là dừng).
 6. Chỉ sau các bước trên mới tag và publish (O08).

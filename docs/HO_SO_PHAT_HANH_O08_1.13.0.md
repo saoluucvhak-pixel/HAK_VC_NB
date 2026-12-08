@@ -6,11 +6,11 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 | Hạng mục | Giá trị |
 |---|---|
 | PR / Issue | PR #87 (`task/86-v113-checkpoint`) / Issue #86 |
-| SHA mã sản phẩm ứng viên (#4) | `55175d6e2d59a2839371c8a948d69b012fd15d25` (sửa KCS-F1 + chặn "xóa cả hai tệp trạng thái"; commit sau chỉ là test/CI/QA/tài liệu). Các ứng viên trước (`92852eb` EXE f8c1230a…, `23c4c0f` EXE ca5c1dee…, `5a2da76` EXE 01fe785e…) **bị thay thế**, không phát hành |
-| Release run (Setup, publish=false) | `47819464187`, artifact `16061955555` |
+| SHA mã sản phẩm ứng viên (#5) | `480338e582256101c76c28bab9dd7f210cb5201a` (#4 `55175d6` + sàn đồng hồ nhúng 60 s, mã lỗi hiển thị ở cổng kích hoạt; commit sau chỉ là test/CI/QA/tài liệu). Ứng viên #4 (`55175d6`, EXE `0e271802…`) và các ứng viên trước đã bị thay thế |
+| Release run (Setup, publish=false) | `47845682448`, artifact `16071603511` |
 | Preflight run | `47732415563` |
-| EXE SHA-256 (chưa ký) | `0e2718029305492a6b4929bfee8a0b6bc13c0dec5d13c588b710ccb0999cf981` (111358020 byte) |
-| BUILD_INFO | gitSha 55175d6 · signed=false · hakr1Production=false |
+| EXE SHA-256 (chưa ký) | `122278c6f567a1ee483794d78f0751fdd6994e58f8ee9a668e4490f816f816af` (111330590 byte) |
+| BUILD_INFO | gitSha 480338e · signed=false · hakr1Production=false |
 | Hồi quy mã đóng gói (Windows) | run `47738077455`, check-run "QA Final Regression (shipped code)" = success (HEAD `f20c2bc`) |
 
 ## 2. Kết quả
@@ -39,6 +39,16 @@ Trạng thái: **CHỜ PHÊ DUYỆT CỦA CHỦ SỞ HỮU**. Chưa merge, tag, 
 - Lịch sử trung thực: lượt owner-mode trước (run 47828319577) dừng ở công ty C vì giấy phép được cấp khi đó (`_52`) nhiều khả năng mang hồ sơ công ty B (độ dài mã hóa khác `_53`); suy đoán, chưa giải mã được. Lượt này C được cấp đúng và qua. Nếu lỗi lặp lại, harness đã có chẩn đoán setup.status/cấu hình công ty. Các lần dừng ở C ở lượt trước nữa (47780716163) chưa xác định nguyên nhân.
 - KCS độc lập (xem `docs/KCS_SAU_PHAT_HIEN_1.13.0.md`): **TC-71 PASS CÓ ĐIỀU KIỆN**, **TC-30 PASS CÓ ĐIỀU KIỆN**.
 - **Chưa có:** ký Authenticode (cần chứng chỉ + người ký + phê duyệt riêng); 21 mục License Center (đầu mối chưa trả lời, NOT_RUN); gỡ cài đặt chế độ thường (xóa registry/lối tắt) trên EXE thật; giấy phép hết hạn/sai công ty trên EXE thật; chỉnh đồng hồ hệ thống thật.
+
+## 2e. Ứng viên #5 (480338e) — kết quả trên EXE thật
+- **Vì sao dựng lại:** sửa sản phẩm sau yêu cầu nghiệm thu bổ sung — sàn đồng hồ nhúng trong `license.haklic` nâng theo bước 60 s (trước 3600 s), cổng kích hoạt hiển thị mã lỗi (`data-code`), thông báo lỗi khi không cách ly được `machine-state.json`. Kết quả 80/80 trên EXE #4 KHÔNG dùng lại; mọi thử nghiệm chạy lại trên EXE #5.
+- CI trên 480338e: test, test-sqlite, electron, quality, audit đều xanh; Release run `47845682448` (publish=false) thành công, SHA-256 lấy từ log job windows. Cấu hình `.github/qa/final-regression.json` và `production-upgrade.json` ghim EXE #5; hồi quy mã đóng gói ĐẠT; preflight nâng cấp/rollback "neutral" (chưa xác nhận production).
+- Rehearsal (QA build, issuer QA): run 47858286009 = 113/113; run 47884646721 (HEAD 94f88a4) = 113/113. Một lần run 47881453913 (832882b) 111/113: hai ca "ứng dụng không mở trong 60 s" (sau snapshot cục bộ; sau cài lại TC-30 chế độ nghiệm thu) — chưa xác định nguyên nhân (không tái diễn ở hai lần chạy cùng mã sản phẩm), đã thêm chẩn đoán (cửa sổ, mã lỗi) và chờ cửa sổ đầu tiên 45 s. Ghi nhận trung thực là lỗi chưa giải thích; nếu tái diễn trong owner-mode sẽ có chẩn đoán.
+- **Owner-mode trên EXE #5:** run 47949847628, check-run 147093905727, head `94f88a4` (khác 480338e chỉ test/CI/tài liệu; chốt chặn workflow xác nhận mã sản phẩm không đổi), **108/108 PASS** với 7 giấy phép HAK thật (A, B, C, 3 khôi phục TC-71, 1 kích hoạt lại TC-30). Nội dung mới so với EXE #4: (1) mỗi ca khôi phục khẳng định mã lỗi `LICENSE_CLOCK_INVALID`; (2) giấy phép xấu bị từ chối đúng mã (`LICENSE_SIGNATURE` chữ ký/thân bị sửa 1 ký tự, `LICENSE_INVALID` tệp cắt dở, giấy phép cũ → khác mã yêu cầu), tệp mốc không đổi, không vào nghiệp vụ, ở cả 3 kiểu mất trạng thái (xóa clock, hỏng machine-state, xóa cả hai); (3) đồng hồ hệ thống THẬT: lùi 100 s mở bình thường, lùi 300 s khóa `LICENSE_CLOCK_ROLLBACK` không vào nghiệp vụ, trả giờ mở lại, snapshot cục bộ chép lại 3 tệp cũ KHÔNG phát hiện (giới hạn công bố); (4) TC-30 chế độ THƯỜNG: cài `/S` không `/ACCEPTANCE` có registry + 3 lối tắt, `--enroll-install` xin HAK4 mới, gỡ xóa registry + lối tắt + chương trình, dữ liệu 3 công ty và hồ sơ giấy phép được giữ, cài lại mở được, databaseId/tài khoản/dấu vân tay 3 công ty nguyên vẹn.
+- Lịch sử trung thực: run owner 47862156427 bị hủy — yêu cầu cuối `A-enroll` đã đăng nhưng bộ lọc theo dõi của tác tử bỏ sót nên run chờ vô ích (lỗi vận hành, không phải sản phẩm); trong run đó ca lùi 100 s FAIL vì giấy phép owner vừa cấp (<100 s, `issuedAt` = lúc cấp) ⇒ lùi giờ đưa về trước `issuedAt` (`LICENSE_EXPIRED` đúng hành vi), đã sửa harness chờ 150 s.
+- Đo thực tế cửa sổ lùi đồng hồ của sàn nhúng (unit test #17): lợi thế lùi tối đa trên đường khôi phục = 178 s ≤ 60 s (bước sàn) + 120 s (dung sai); hạn giấy phép KHÔNG bị kéo dài (test #19: xóa cả hai tệp + lùi trước hạn vẫn khóa sau hạn).
+- Giới hạn công bố giữ nguyên: không chống snapshot toàn VM/OS; chép lại đồng thời bản cũ clock + license; không có nguồn thời gian ngoài; cửa sổ hẹp ngay sau nâng cấp từ 1.12.0 (chưa có sàn); xóa `license.haklic` cần giấy phép HAK mới.
+- **Chưa có:** KCS độc lập trên HEAD/EXE #5; ký Authenticode; 21 mục License Center (NOT_RUN); thử nghiệm EXE thật với giấy phép hết hạn/khác Product ID/khác MST do chủ sở hữu cấp (hiện bao phủ bằng rehearsal QA-issuer + unit test).
 
 ## 3. Giới hạn công bố
 - TC-30: PASS có điều kiện (KCS độc lập đã rà, xác nhận lại trên EXE #4) — gỡ/cài chạy ở chế độ ACCEPTANCE (không xóa registry/lối tắt), kích hoạt lại chỉ kiểm cho DH, máy QA cách ly.
