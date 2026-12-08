@@ -17,7 +17,7 @@ const { SCHEMA, decodeRows, relOf } = require('../repo/JsonStore');
 const { STORAGE_USER_VERSION } = require('../repo/SqliteStore');
 // Loại kho của bản cài lấy từ cấu hình máy (dgvc-config.json: storage). Mặc định 'json'; chỉ trình di chuyển (migrateStorage) mới đặt 'sqlite'. Không đọc biến môi trường.
 const { AppError } = require('../../shared/errors');
-const { AuthService, ownerAccount } = require('../services/AuthService');
+const { AuthService, ownerAccountAsync } = require('../services/AuthService');
 const { ImportService } = require('../import/ImportService');
 const { ImportTemplates } = require('../import/templates');
 const { PeriodService } = require('../services/PeriodService');
@@ -130,7 +130,9 @@ class AppContext {
    * @param configFile  file cấu hình máy (Electron: <userData>/dgvc-config.json)
    * @param pdfRenderer hàm in PDF (Electron: printToPDF; kiểm thử: Chromium)
    */
-  constructor({ configFile, pdfRenderer = null, catalogFile = CATALOG_FILE, documentsDir = '', defaultStorage = '', licenseCompany = null } = {}) {
+  constructor({ configFile, pdfRenderer = null, catalogFile = CATALOG_FILE, documentsDir = '', defaultStorage = '', licenseCompany = null, log = null } = {}) {
+    // log: hàm ghi nhật ký (main.js truyền vào) — chỉ để đo thời gian từng bước khởi tạo; không bao giờ ghi mật khẩu/mã.
+    this.log = typeof log === 'function' ? log : null;
     // licenseCompany: () => thông tin công ty đã kiểm tra của giấy phép HAK đang dùng (hoặc null = không đối chiếu: chạy dev / test dịch vụ)
     this.licenseCompany = licenseCompany;
     this.configFile = configFile; this.pdfRenderer = pdfRenderer; this.catalogFile = catalogFile;
@@ -671,6 +673,10 @@ class AppContext {
   async init({ mode = 'NEW', dataFolder, unitCode, catalogPackagePath = '', mirrorFolder = '', loginMode, account, user = { username: 'setup' }, fault = null } = {}) {
     if (!dataFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục dữ liệu');
     if (this.store) throw new AppError('VALIDATION_FAILED', 'Bản cài đã khởi tạo');
+    // Đo thời gian từng bước (chẩn đoán máy Windows chậm): tên bước + ms, không kèm dữ liệu nhạy cảm.
+    const t0 = Date.now(); let tLast = t0; const steps = [];
+    const lap = (name) => { const n = Date.now(); steps.push(`${name}=${n - tLast}ms`); tLast = n; };
+    const flush = (outcome) => { try { this.timings = { outcome, totalMs: Date.now() - t0, steps: steps.slice() }; if (this.log) this.log(`setup.init ${mode} ${outcome} total=${Date.now() - t0}ms ${steps.join(' ')}`); } catch { /* chỉ chẩn đoán */ } };
     // Kiểm cấu hình trước khi tạo thư mục hoặc ghi dữ liệu.
     const cfg0 = this.readConfig();
     const lic0 = this._license();
@@ -711,7 +717,9 @@ class AppContext {
     if (loginMode !== undefined && !['SINGLE', 'ACCOUNT'].includes(loginMode)) {
       throw new AppError('VALIDATION_FAILED', 'Chọn cách sử dụng phần mềm');
     }
-    const owner = loginMode === 'ACCOUNT' ? ownerAccount(account || {}, unitCode) : null;
+    const owner = loginMode === 'ACCOUNT' ? await ownerAccountAsync(account || {}, unitCode) : null;
+    lap('bam-mat-khau');
+    if (this.store) throw new AppError('VALIDATION_FAILED', 'Bản cài đã khởi tạo'); // hai lệnh khởi tạo chạy chồng: chỉ một lệnh được qua
     if (hasData) throw new AppError('VALIDATION_FAILED', `Thư mục ${dataFolder} đã có dữ liệu — chọn "Dùng dữ liệu có sẵn" hoặc chọn thư mục khác`);
     this._assertNoFolderConflict(cleanFolder, { ignoreMst: lic0 ? lic0.mstKey : '' }, cfg0);
     const cat = this.catalog().tables;
@@ -732,8 +740,10 @@ class AppContext {
     let store = null;
     try {
       createStorage(dataFolder, { installCode: unitCode, unitCode, installId: `INS-${crypto.randomBytes(5).toString('hex').toUpperCase()}`, appVersion: APP_VERSION }, kindNew);
+      lap('tao-kho');
       await fault?.('after_create');
       store = newStore(dataFolder, {}, kindNew).open();
+      lap('mo-kho-tam');
       const mine = new Set(cat.HOP_DONG.filter((c) => c.carrier_unit_code === unitCode || c.customer_unit_code === unitCode).map((c) => c.contract_id));
       await store.transaction((tx) => {
         for (const t of CATALOG_TABLES) {
@@ -754,17 +764,24 @@ class AppContext {
         if (loginMode) tx.setManifest('loginSettings', { mode: loginMode, username: owner?.username || '' });
         tx.audit('SETUP_INIT', 'DATA', unitCode, null, { unitCode, dataFolder, contracts: [...mine], catalog: path.basename(this.catalogFile) });
       }, { user: user.username });
+      lap('seed-danh-muc');
       await fault?.('after_seed');
       store.close();
       store = null;
       this.writeConfig({ ...this.readConfig(), dataFolder, storage: kindNew });
+      lap('ghi-cau-hinh');
       await fault?.('after_write_config');
       this.open();
+      lap('open');
       await fault?.('after_open');
       await this.migrated;
+      lap('migrated');
       await this.bindCompany({ user });
+      lap('bind-company');
       await fault?.('after_bind');
+      flush('OK');
     } catch (error) {
+      flush(`LOI:${(error && error.code) || 'khong-ro'}`);
       const bg = this.migrated;
       try { if (store) store.close(); } catch { /* đã đóng */ }
       try { this.close(); } catch { /* chưa mở */ }

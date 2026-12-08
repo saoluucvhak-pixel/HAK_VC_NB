@@ -418,7 +418,7 @@ app.whenReady().then(async () => {
       dialog.showMessageBox(win, { type: r.ok ? 'info' : 'warning', title: 'Giấy phép HAK', message: DISPLAY_NAME, detail: `Mã ứng dụng: ${PRODUCT}\nMã máy: ${gate.manager.machine()}\n${r.ok ? `Công ty: ${r.config.TenCty} · MST ${r.config.MST}\n` : ''}${r.ok ? `Hạn dùng đến: ${new Date(r.expiresAt * 1000).toLocaleString('vi-VN')}` : r.message}` });
     } }, { label: 'Kiểm tra bản cập nhật…', click: () => updateFlow({ silent: false }) }, { label: 'Mở thư mục nhật ký', click: () => shell.showItemInFolder(logFile()) }] },
   ]));
-  ctx = new AppContext({ configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir(), licenseCompany: () => gate.company() });
+  ctx = new AppContext({ log, configFile: path.join(app.getPath('userData'), 'dgvc-config.json'), pdfRenderer: electronPdfRenderer(BrowserWindow), documentsDir: documentsDir(), licenseCompany: () => gate.company() });
   try { if (!(await chooseCompany(CHOOSE_COMPANY, expiredRecovery))) { app.exit(0); return; } } catch (e) { log('choose-company', e); dialog.showErrorBox('Không chọn được công ty', e.message); app.exit(1); return; }
   let st = ctx.status();
   if (st.initialized || st.offlineVolume) {

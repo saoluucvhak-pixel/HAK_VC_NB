@@ -18,6 +18,11 @@ const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 const ALGO = 'scrypt:16384:8:1';
 const cfgNum = (store, k, d) => { const r = store.all('CONFIG').find((c) => c.config_key === k); const v = Number(r && r.config_value); return Number.isFinite(v) && v > 0 ? v : d; };
 const hash = (pw, salt) => crypto.scryptSync(pw, Buffer.from(salt, 'hex'), SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }).toString('hex');
+// Bản bất đồng bộ: CÙNG tham số scrypt (N, r, p, keylen, maxmem mặc định) ⇒ cùng byte với `hash` — chạy ở luồng nền, không khóa vòng lặp sự kiện
+// (đăng nhập / đặt mật khẩu / khởi tạo trước đây đứng hình ~vài trăm ms trên máy yếu).
+const hashAsync = (pw, salt) => new Promise((resolve, reject) => {
+  crypto.scrypt(pw, Buffer.from(salt, 'hex'), SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }, (err, key) => (err ? reject(err) : resolve(key.toString('hex'))));
+});
 /** So hai chuỗi hex bằng thời gian không đổi; độ dài khác / hex hỏng (dữ liệu bị sửa tay, khôi phục lỗi) → false thay vì RangeError làm sập đăng nhập. */
 function hexEq(a, b) {
   try { const x = Buffer.from(String(a || ''), 'hex'); const y = Buffer.from(String(b || ''), 'hex'); return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y); } catch { return false; }
@@ -38,17 +43,19 @@ const LOCAL_USERNAME = '.dgvc-local';
 const loginSettings = (store) => store.loginSettings ?? { mode: 'LEGACY' };
 const usernameKey = (value) => String(value || '').trim().toLowerCase();
 
-function ownerAccount({ username, password } = {}, unitCode) {
+function ownerFields({ username, password } = {}) {
   username = usernameKey(username);
   if (username === LOCAL_USERNAME || !/^[a-z0-9._@-]{3,64}$/.test(username)) {
     throw new AppError('VALIDATION_FAILED', 'Tên đăng nhập từ 3–64 ký tự gồm chữ, số hoặc . _ @ -');
   }
   checkStrength(password);
-  const salt = crypto.randomBytes(16).toString('hex');
-  return { username, full_name: username, unit_code: unitCode, role: 'ADMIN', can_unlock: true, is_active: true,
-    password_hash: hash(password, salt), password_salt: salt, password_algo: ALGO, must_change_password: false,
-    failed_attempts: 0, locked_until: '', last_login_at: '', ...NO_CODE };
+  return { username, password, salt: crypto.randomBytes(16).toString('hex') };
 }
+const ownerRecord = (f, unitCode, passwordHash) => ({ username: f.username, full_name: f.username, unit_code: unitCode, role: 'ADMIN', can_unlock: true, is_active: true,
+  password_hash: passwordHash, password_salt: f.salt, password_algo: ALGO, must_change_password: false,
+  failed_attempts: 0, locked_until: '', last_login_at: '', ...NO_CODE });
+function ownerAccount(input, unitCode) { const f = ownerFields(input); return ownerRecord(f, unitCode, hash(f.password, f.salt)); }
+async function ownerAccountAsync(input, unitCode) { const f = ownerFields(input); return ownerRecord(f, unitCode, await hashAsync(f.password, f.salt)); }
 
 class AuthService {
   constructor(store, { now = () => Date.now(), machineState = null } = {}) {
@@ -116,7 +123,7 @@ class AuthService {
     if (!['SINGLE', 'ACCOUNT'].includes(mode)) throw new AppError('VALIDATION_FAILED', 'Chọn cách sử dụng phần mềm');
     const initial = this.check(token).user;
     const requested = usernameKey(username);
-    const owner = mode === 'ACCOUNT' ? ownerAccount({ username, password }, this.store.unitCode) : null;
+    const owner = mode === 'ACCOUNT' ? await ownerAccountAsync({ username, password }, this.store.unitCode) : null;
 
     const error = await this.store.transaction((tx) => {
       const session = this.check(token);
@@ -186,14 +193,16 @@ class AuthService {
 
   usersNeedPassword() { return this.settings().mode === 'LEGACY' ? this.store.find('USERS', (u) => u.is_active && !u.password_hash).map((u) => u.username) : []; }
 
-  _checkCredentials(tx, username, password) {
+  _checkCredentials(tx, username, password, pre = null) {
     const u = tx.get('USERS', username);
     if (!u || !u.is_active) return new AppError('AUTH_FAILED', 'Sai tên đăng nhập hoặc mật khẩu');
     if (u.locked_until && Date.parse(u.locked_until) > this.now()) {
       return new AppError('ACCOUNT_LOCKED', 'Tài khoản đang bị khóa do nhập sai mật khẩu nhiều lần', { lockedUntil: u.locked_until });
     }
     if (!u.password_hash) return new AppError('PASSWORD_NOT_SET', 'Tài khoản chưa có mật khẩu — hãy đặt mật khẩu lần đầu', { username });
-    if (hexEq(hash(String(password || ''), u.password_salt), u.password_hash)) return null;
+    // `pre` = băm đã tính ở luồng nền TRƯỚC giao dịch (cùng muối); muối đã đổi giữa chừng → tính lại đồng bộ cho đúng
+    const given = pre && pre.salt === u.password_salt ? pre.hash : hash(String(password || ''), u.password_salt);
+    if (hexEq(given, u.password_hash)) return null;
     const max = cfgNum(this.store, 'LOGIN_MAX_FAILED', 5);
     const n = (u.failed_attempts || 0) + 1;
     const minutes = cfgNum(this.store, 'LOGIN_LOCK_MINUTES', 15);
@@ -208,12 +217,14 @@ class AuthService {
 
   async login({ username, password }) {
     const name = usernameKey(username);
+    const u0 = this._user(name);
+    const pre = u0 && u0.password_salt && u0.password_hash ? { salt: u0.password_salt, hash: await hashAsync(String(password || ''), u0.password_salt) } : null;
     const out = await this.store.transaction((tx) => {
       const { mode, username: owner } = loginSettings(this.store);
       if (mode !== 'LEGACY' && (mode !== 'ACCOUNT' || owner !== name || !owner)) {
         return { error: new AppError('AUTH_FAILED', 'Sai tên đăng nhập hoặc mật khẩu') };
       }
-      const error = this._checkCredentials(tx, name, password);
+      const error = this._checkCredentials(tx, name, password, pre);
       if (error) return { error };
       const { after: user } = tx.update('USERS', name, { failed_attempts: 0, locked_until: '', last_login_at: tx.now });
       tx.audit('LOGIN', 'USERS', name);
@@ -245,7 +256,7 @@ class AuthService {
   async _checkSetupCode(u, code) {
     const given = String(code || '').trim().toUpperCase();
     const valid = !!(u.setup_code_hash && u.setup_code_salt && given && Date.parse(u.setup_code_expires_at) > this.now()
-      && hexEq(hash(given, u.setup_code_salt), u.setup_code_hash));
+      && hexEq(await hashAsync(given, u.setup_code_salt), u.setup_code_hash));
     if (valid) return;
     const max = cfgNum(this.store, 'LOGIN_MAX_FAILED', 5); const n = (u.failed_attempts || 0) + 1;
     const patch = n >= max ? { failed_attempts: 0, locked_until: new Date(this.now() + cfgNum(this.store, 'LOGIN_LOCK_MINUTES', 15) * 60000).toISOString() } : { failed_attempts: n };
@@ -307,17 +318,18 @@ class AuthService {
   async changePassword({ token, oldPassword, newPassword }) {
     const s = this.check(token); const u = this._user(s.user.username);
     if (!u || s.mode === 'SINGLE') throw new AppError('FORBIDDEN', 'Bản cài đang dùng chế độ một người');
-    if (!hexEq(hash(String(oldPassword || ''), u.password_salt), u.password_hash)) throw new AppError('AUTH_FAILED', 'Mật khẩu cũ không đúng');
+    if (!hexEq(await hashAsync(String(oldPassword || ''), u.password_salt), u.password_hash)) throw new AppError('AUTH_FAILED', 'Mật khẩu cũ không đúng');
     return this._setPassword(u, newPassword, 'CHANGE_PASSWORD', s.mode);
   }
 
   async _setPassword(u, pw, action, mode, onCommit, guard = null) {
     checkStrength(pw);
     const salt = crypto.randomBytes(16).toString('hex');
+    const pwHash = await hashAsync(pw, salt); // tính ở luồng nền TRƯỚC giao dịch; kiểm lại điều kiện + ghi vẫn đồng bộ trong giao dịch (không mở lại cửa race)
     await this.store.transaction((tx) => {
       if (this.settings().mode !== mode) throw new AppError('SESSION_EXPIRED', 'Cách sử dụng đã thay đổi. Hãy đăng nhập lại');
       guard?.();
-      tx.update('USERS', u.username, { password_hash: hash(pw, salt), password_salt: salt, password_algo: ALGO,
+      tx.update('USERS', u.username, { password_hash: pwHash, password_salt: salt, password_algo: ALGO,
         must_change_password: false, failed_attempts: 0, locked_until: '', last_login_at: tx.now, ...NO_CODE },
       { expectedRowVersion: u.row_version });
       tx.audit(action, 'USERS', u.username);
@@ -398,4 +410,4 @@ class AuthService {
 }
 const pick = (o, p) => Object.fromEntries(Object.keys(p).map((k) => [k, o[k]]));
 
-module.exports = { AuthService, checkStrength, ownerAccount, publicUser };
+module.exports = { AuthService, checkStrength, ownerAccount, ownerAccountAsync, publicUser, hashPassword: hash, hashPasswordAsync: hashAsync };
