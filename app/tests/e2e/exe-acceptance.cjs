@@ -90,18 +90,21 @@ async function provide(requestCode, label, unit) {
 let clockShifted = 0;
 function ps(cmd) { return cp.spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: 60000 }); }
 
-/** Độ lệch giờ máy so với giờ máy chủ GitHub (giây, dương = máy chạy nhanh hơn); null nếu không đo được. Chẩn đoán lỗi ROLLBACK do runner chỉnh giờ. */
+/** Độ lệch giờ máy so với giờ máy chủ GitHub (giây, dương = máy chạy nhanh hơn); null nếu không đo được. Đo bằng HEAD https mới (không cache), lấy header Date. */
 function skewVsGithub() {
-  const t0 = Date.now(); const r = cp.spawnSync('gh', ['api', '-i', 'rate_limit'], { encoding: 'utf8', timeout: 20000 });
-  const m = /^date:\s*(.+)$/im.exec(r.stdout || ''); if (!m) return null;
-  const srv = Date.parse(m[1].trim()); if (!Number.isFinite(srv)) return null;
-  return Math.round(((t0 + Date.now()) / 2 - srv) / 1000);
+  const script = "const https=require('https');const t0=Date.now();const q=https.request('https://api.github.com/',{method:'HEAD',headers:{'user-agent':'qa','cache-control':'no-cache'},timeout:15000},(r)=>{const d=Date.parse(r.headers.date||'');const t1=Date.now();console.log(Number.isFinite(d)?String(Math.round(((t0+t1)/2-d)/1000)):'NaN');r.resume();});q.on('error',()=>console.log('NaN'));q.on('timeout',()=>{q.destroy();});q.end();";
+  const r = cp.spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 25000 });
+  const v = parseInt((r.stdout || '').trim(), 10); return Number.isFinite(v) ? v : null;
 }
 
-/** Sau khi trả giờ: đo lại với giờ máy chủ GitHub và hiệu chỉnh phần dư (runner có thể để lại sai lệch sau Set-Date/w32time). Trả về độ lệch còn lại hoặc null. */
+/** Sau khi trả giờ: đo lại với giờ máy chủ GitHub và đặt giờ TUYỆT ĐỐI (không cộng dồn, lặp lại vẫn hội tụ). Không bao giờ chỉnh nếu |lệch| > 1800 s (đo hỏng). Trả về độ lệch còn lại hoặc null. */
 function resyncClock() {
   let s = skewVsGithub();
-  for (let i = 0; i < 4 && s !== null && Math.abs(s) > 2; i += 1) { ps(`Set-Date -Adjust ([TimeSpan]::FromSeconds(${-s})) | Out-Null`); s = skewVsGithub(); }
+  for (let i = 0; i < 3 && s !== null && Math.abs(s) > 2 && Math.abs(s) <= 1800; i += 1) {
+    const target = Date.now() - s * 1000 + 1500;          // 1,5 s cho thời gian khởi PowerShell
+    ps(`Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${target}).LocalDateTime) | Out-Null`);
+    s = skewVsGithub();
+  }
   return s;
 }
 function shiftClock(sec) {
