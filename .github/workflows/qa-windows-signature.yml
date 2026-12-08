@@ -11,13 +11,13 @@ on:
     inputs:
       build_run_id:
         description: 'Run ID đã dựng artifact bộ cài'
-        default: '48030830900'
+        default: '48037330386'
       version:
         description: 'Phiên bản'
         default: '1.13.0'
       expected_sha256:
         description: 'SHA-256 bộ cài kỳ vọng'
-        default: '94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19'
+        default: '5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb'
       verify_attestation:
         description: 'Kiểm attestation (chỉ khi artifact thuộc run có bước attest)'
         type: boolean
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DGVC-Setup-${{ inputs.version || '1.13.0' }}
-          run-id: ${{ inputs.build_run_id || '48030830900' }}
+          run-id: ${{ inputs.build_run_id || '48037330386' }}
           github-token: ${{ github.token }}
           path: rel
       - name: Xác minh SHA-256
@@ -46,7 +46,7 @@ jobs:
           $f = "rel/DGVC-Setup-${{ inputs.version || '1.13.0' }}.exe"
           $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA-256: $h"
-          if ($h -ne '${{ inputs.expected_sha256 || '94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19' }}') { throw "SHA-256 không khớp: $h" }
+          if ($h -ne '${{ inputs.expected_sha256 || '5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb' }}') { throw "SHA-256 không khớp: $h" }
       - name: Get-AuthenticodeSignature (thực tế)
         shell: pwsh
         run: |

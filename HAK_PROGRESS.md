@@ -8,7 +8,7 @@
 | Workflow phát hành có kiểm soát | Đã viết, đang chờ merge | PR #89, `.github/workflows/publish-prerelease.yml` (workflow_dispatch, GITHUB_TOKEN `contents: write` trong job, tái dùng artifact, không build lại) |
 | Pre-release `v1.13.0` | **CHƯA TẠO** | thao tác còn lại của chủ sở hữu: merge PR #89 → Actions → *Publish Pre-release (kiểm soát)* → Run workflow |
 | Auto Updater | PASS (test) | `app/tests/update.updater.test.js` 4/4; `/releases/latest` hiện = `v1.12.0` |
-| Đối tượng (EXE #8) | commit dựng `2bbca19e…`, run `48030830900`, artifact `16156101138`, SHA-256 `94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19` (thay EXE #6 `356e3f16…`) | `docs/KET_QUA_THUC_THI_P0_08-12-2026.md` |
+| Đối tượng (EXE #9) | commit dựng `ca3101c7…`, run `48037330386`, artifact `16159151151`, SHA-256 `5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb` (thay EXE #6 `356e3f16…`) | `docs/KET_QUA_THUC_THI_P0_08-12-2026.md` |
 
 
 Ứng viên phát hành **1.13.0** (`DGVC-Setup-1.13.0.exe`, `publish=false`) trên issue [#86](https://github.com/saoluucvhak-pixel/HAK_VC_NB/issues/86) / nhánh PR [#87](https://github.com/saoluucvhak-pixel/HAK_VC_NB/pull/87), nâng cấp từ baseline production **1.12.0** (`ad730af4a01cec33b10b06ad482c2e9933db7e75`, `SHA-256: 918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`; checkpoint kiểm định `7c62459` `DGVC-Setup-1.12.0.exe` được lưu giữ đối chiếu).

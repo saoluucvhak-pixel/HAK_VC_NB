@@ -1,4 +1,4 @@
-> **Cập nhật 08/12/2026:** bản ứng viên #6 (SHA-256 `356e3f16…4ee0`) đã được THAY bằng ứng viên #8 (SHA-256 `94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19`) vì có sửa lỗi nghiệp vụ/mẫu in và nâng cấp công cụ dựng; không ghi đè bộ cài nào đã phát hành (chưa có Release nào cho 1.13.0).
+> **Cập nhật 08/12/2026:** bản ứng viên #6 (SHA-256 `356e3f16…4ee0`) đã được THAY bằng ứng viên #9 (SHA-256 `5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb`) vì có sửa lỗi nghiệp vụ/mẫu in và nâng cấp công cụ dựng; không ghi đè bộ cài nào đã phát hành (chưa có Release nào cho 1.13.0).
 
 # Gói phát hành NỘI BỘ — DGVC 1.13.0 (bộ cài chưa ký số Authenticode — sử dụng nội bộ)
 
@@ -9,13 +9,13 @@ Căn cứ: điều chỉnh chỉ đạo O08 của chủ sở hữu (08/12/2026):
 ## 1. Đối tượng phát hành
 | Hạng mục | Giá trị |
 |---|---|
-| Bộ cài | `DGVC-Setup-1.13.0.exe` — 111731067 byte |
-| **SHA-256 (hash phát hành, bản chưa ký)** | `94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19` |
+| Bộ cài | `DGVC-Setup-1.13.0.exe` — 111741116 byte |
+| **SHA-256 (hash phát hành, bản chưa ký)** | `5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb` |
 | `app.asar` SHA-256 | xem `BUILD_INFO.json` (`appAsarSha256`) |
-| Nguồn | mã dựng `2bbca19ec63621bbee5620ba6e84ac193612f70c` (nhánh `claude/intelligent-shannon-dlkabn`); workflow `publish-prerelease.yml` chỉ chạy khi mã sản phẩm tại commit `main` đích trùng mã dựng (diff `app/main renderer shared resources package*.json installer` rỗng) |
-| Nguồn gốc artifact | Release run `48030830900` (`publish=false`), artifact `16156101138`, job windows `147194259051` |
+| Nguồn | mã dựng `ca3101c7c5695f6f5a9776c98e05e59887972891` (nhánh `claude/intelligent-shannon-dlkabn`); workflow `publish-prerelease.yml` chỉ chạy khi mã sản phẩm tại commit `main` đích trùng mã dựng (diff `app/main renderer shared resources package*.json installer` rỗng) |
+| Nguồn gốc artifact | Release run `48037330386` (`publish=false`), artifact `16159151151`, job windows `147194259051` |
 | BUILD_INFO | `signed=false`, `hakr1Production=false`, `appId=vn.hakgroup.dgvc`, `product=com.hakgroup.dgvc`, `baselineVersion=1.12.0` |
-| Attestation | **CÓ** — GitHub Artifact Attestation (SLSA provenance v1) do `release.yml` run 48030830900 tạo cho đúng bộ cài; `gh attestation verify` trên Windows Runner: exit 0, subject SHA-256 khớp, commit nguồn `2bbca19…`, log Rekor (run `qa-windows-signature` 48034208545) |
+| Attestation | **CÓ** — GitHub Artifact Attestation (SLSA provenance v1) do `release.yml` run 48037330386 tạo cho đúng bộ cài; `gh attestation verify` trên Windows Runner: exit 0, subject SHA-256 khớp, commit nguồn `ca3101c…`, log Rekor (run `qa-windows-signature` 48034208545) |
 
 Hash trên là hash của chính tệp được phát hành (không có bước ký sau). Nếu sau này ký Authenticode thì tệp ký là **một tệp khác** với SHA-256 khác (xem `docs/QUY_TRINH_KY_AUTHENTICODE_1.13.0.md`).
 
@@ -41,7 +41,7 @@ Tiêu chuẩn Group Master V3.3 / Development Master V1.0 **không nằm trong c
 2. **Đối chiếu SHA-256 trước khi chạy:**
    ```powershell
    (Get-FileHash .\DGVC-Setup-1.13.0.exe -Algorithm SHA256).Hash.ToLower()
-   # phải bằng: 94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19
+   # phải bằng: 5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb
    ```
    Khác một ký tự → **dừng, không cài**, báo quản trị.
 3. Sao lưu dữ liệu trước khi cài đè (Hệ thống → Sao lưu). Cài đè lên 1.12.0 giữ dữ liệu, tài khoản, `license.haklic`.
@@ -49,7 +49,7 @@ Tiêu chuẩn Group Master V3.3 / Development Master V1.0 **không nằm trong c
 5. Mở lần đầu: kích hoạt theo HAK v4 (HAK4 → HAKA4 → `.haksetup`). Cài lại luôn tạo HAK4 mới (chính sách cấp phép giữ nguyên).
 
 ## 4. Phương án rollback
-- Lỗi sau cài 1.13.0: cài lại `DGVC-Setup-1.12.0.exe` (SHA-256 `918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`); dữ liệu, `license.haklic` và bản sao lưu đã tạo được giữ (đã kiểm: cài đè từ bộ cài 1.12.0 thật, gỡ và cài lại giữ dữ liệu — bước production-candidate trong release run 48030830900 và preflight nâng cấp run 47983687777; ca nâng cấp trên hồ sơ production đã kích hoạt thật vẫn BLOCKED).
+- Lỗi sau cài 1.13.0: cài lại `DGVC-Setup-1.12.0.exe` (SHA-256 `918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6`); dữ liệu, `license.haklic` và bản sao lưu đã tạo được giữ (đã kiểm: cài đè từ bộ cài 1.12.0 thật, gỡ và cài lại giữ dữ liệu — bước production-candidate trong release run 48037330386 và preflight nâng cấp run 47983687777; ca nâng cấp trên hồ sơ production đã kích hoạt thật vẫn BLOCKED).
 - Khôi phục dữ liệu từ bản sao lưu trước khi cài (`Hệ thống → Sao lưu/Khôi phục`, có kiểm SHA-256, tự tạo bản an toàn).
 - Với bản đã phát hành trên GitHub: chuyển bản lỗi sang *pre-release*/draft hoặc xóa — bộ tự cập nhật đọc `/releases/latest` và bỏ qua draft/pre-release (`app/main/update/updater.js:35`) — để máy chưa nâng cấp không kéo bản lỗi; giữ nguyên `v1.12.0`.
 
@@ -62,12 +62,12 @@ Tiêu chuẩn Group Master V3.3 / Development Master V1.0 **không nằm trong c
 - HAKR1/HAKRA1 production **TẮT**. Không đổi Product ID, App ID, khóa công khai, chính sách cấp phép.
 
 ## 6. Thủ tục tạo GitHub Release — ĐÚNG tệp đã nghiệm thu (không dựng lại)
-**Không** chạy `release.yml` với `publish=true`: workflow dựng lại và sinh tệp khác (BUILD_INFO có `builtAtUtc`), SHA-256 sẽ khác bản đã nghiệm thu. Tạo release từ artifact `16156101138`:
+**Không** chạy `release.yml` với `publish=true`: workflow dựng lại và sinh tệp khác (BUILD_INFO có `builtAtUtc`), SHA-256 sẽ khác bản đã nghiệm thu. Tạo release từ artifact `16159151151`:
 ```bash
 # chạy từ GỐC repo HAK_VC_NB
 R=saoluucvhak-pixel/HAK_VC_NB
-gh run download 48030830900 -R $R -n DGVC-Setup-1.13.0 -D rel
-echo "94e1f8c304f1fd96c372789313c8025ff072b04cac7963c96702f588bf6a1c19  rel/DGVC-Setup-1.13.0.exe" | sha256sum -c -
+gh run download 48037330386 -R $R -n DGVC-Setup-1.13.0 -D rel
+echo "5628cffceb5bc66ad29c22fdd8d5a2cd2ef3cd95fdbbf9363f4c32fcf30423fb  rel/DGVC-Setup-1.13.0.exe" | sha256sum -c -
 gh release create v1.13.0 -R $R rel/DGVC-Setup-1.13.0.exe rel/DGVC-Setup-1.13.0.exe.sha256 rel/SHA256SUMS.txt rel/BUILD_INFO.json \
   --target 885d24633b56873bec20f0b4be4781cf2726e80f --title "DGVC 1.13.0 — Bản thử nghiệm nội bộ, chưa ký số" \
   --notes-file docs/PHAT_HANH_NOI_BO_1.13.0.md --prerelease      # PRE-RELEASE (chủ sở hữu quyết định 08/12/2026): KHÔNG bỏ --prerelease, KHÔNG --latest
