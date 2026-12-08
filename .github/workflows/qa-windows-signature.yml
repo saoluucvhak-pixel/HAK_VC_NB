@@ -67,7 +67,9 @@ jobs:
           $st = Get-Command signtool.exe -ErrorAction SilentlyContinue
           if (-not $st) { $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object FullName -match 'x64' | Select-Object -First 1 }
           if ($st) { $stPath = if ($st.Source) { $st.Source } else { $st.FullName }; & $stPath verify /pa /v $f 2>&1 | Tee-Object -FilePath signtool-result.txt; "signtool exit: $LASTEXITCODE" | Add-Content signtool-result.txt } else { 'signtool không có trên runner' | Tee-Object -FilePath signtool-result.txt }
+          $global:LASTEXITCODE = 0   # signtool trả mã lỗi khi bộ cài chưa ký: đó là KẾT QUẢ cần ghi, không phải lỗi workflow
           'Kết luận: đây là kết quả KIỂM CHỮ KÝ; SmartScreen/reputation chưa được kiểm (cần Windows Desktop).' | Tee-Object -FilePath signature-note.txt
+          exit 0
       - name: Kiểm attestation (nếu được chọn)
         if: ${{ inputs.verify_attestation == true }}
         shell: pwsh
