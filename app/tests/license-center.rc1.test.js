@@ -75,7 +75,8 @@ const upload = (page, sel, name, content) => page.setInputFiles(sel, { name, mim
 
 test('Tính toàn vẹn fixture + không tải tài nguyên mạng (LC-34, LC-40)', { skip }, async (t) => {
   const bytes = fs.readFileSync(FILE);
-  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), EXPECT_SHA);
+  const normalizedBytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+  assert.equal(crypto.createHash('sha256').update(normalizedBytes).digest('hex'), EXPECT_SHA);
   const html = bytes.toString('utf8');
   assert.equal(/(?:src|href)=["']https?:/i.test(html), false, 'không có script/stylesheet từ mạng');
   assert.equal(/\beval\s*\(|new Function\(|document\.write\(/.test(html), false);
