@@ -2,7 +2,8 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
-## [1.13.1] — Ổn định hóa (chưa phát hành)
+## [1.13.1] — Stable nội bộ (09/12/2026)
+- Phát hành: commit `b624ed1`, Release run `48242454226`, SHA-256 `0ced563b0ff4161b91f765b55cb6cda238930d162cbf51300da9034d1a592e0a`, https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.13.1 (chưa ký Authenticode).
 - Giao diện: lệnh ghi qua `D.api` không còn bị nuốt khi gặp STALE_CONTEXT (có thông báo và làm mới); bỏ nội suy chuỗi lỗi vào `innerHTML` (reconcile, work, reports).
 - Hợp đồng: kiểm trùng mã không phân biệt hoa/thường khi tạo hoặc đổi mã; bản ghi cũ giữ nguyên mã vẫn sửa được.
 - `setup.init`: băm mật khẩu scrypt bất đồng bộ, ghi nhật ký thời gian từng bước.
