@@ -40,6 +40,16 @@ async function open(ctx) {
   await page.goto(pathToFileURL(FILE).href);
   return page;
 }
+// Chromium chuyển localStorage sang tiến trình lưu trữ BẤT ĐỒNG BỘ; reload ngay khi máy bận có thể vẫn đọc bản cũ (nguyên nhân flake LC-29).
+// Không dùng sleep cứng: tải lại tới khi trạng thái lưu trữ ĐÃ ĐƯỢC ÁP DỤNG (tối đa ~15 s), rồi mới kiểm giá trị mong đợi.
+async function reloadUntil(page, key, wantPresent) {
+  for (let i = 0; i < 60; i += 1) {
+    await page.reload();
+    const present = await page.evaluate((k) => localStorage.getItem(k) !== null, key);
+    if (present === wantPresent) return;
+    await page.waitForTimeout(250);
+  }
+}
 async function initVault(page, pw = PW) {
   await page.click('#issuerDetails summary');
   await page.fill('#newIssuerPassword', pw); await page.fill('#repeatIssuerPassword', pw);
@@ -52,8 +62,12 @@ async function issue(page, { pw = PW, wire = request(), note = 'kiểm thử', c
   await page.fill('#requestCode', wire); await page.fill('#issueNote', note);
   if (confirm) await page.check('#issueConfirm');
   await page.evaluate((v) => { document.getElementById('unlockIssuerPassword').value = v; }, pw);
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: wait }).catch(() => null), page.click('#issueForm button[type=submit]')]);
-  await page.waitForFunction(() => !document.querySelector('#issueForm button[type=submit]').disabled);
+  // Không đoán thời gian: máy bận thì mở khóa PBKDF2 có thể chậm hơn `wait`. Tín hiệu hoàn tất là nút gửi bật lại (xử lý đồng bộ đặt disabled
+  // ngay khi click); sự kiện tải về được phát TRƯỚC khi nút bật lại nên chỉ cần thêm một khoảng ngắn cho độ trễ chuyển sự kiện.
+  const dlP = page.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+  await page.click('#issueForm button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('#issueForm button[type=submit]').disabled, null, { timeout: 60000 });
+  const dl = await Promise.race([dlP, new Promise((r) => setTimeout(() => r(null), wait))]);
   return { dl, status: await page.textContent('#issueStatus'), reply: await page.inputValue('#replyCode'), wire };
 }
 const ledger = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('hak-issuance-ledger-v2-rc1') || '[]'));
@@ -77,9 +91,9 @@ test('Tính toàn vẹn fixture + không tải tài nguyên mạng (LC-34, LC-40
 test('LC-29/LC-40: mất storage → KHÔNG tự sinh khóa mới; mở lại giữ khóa khi storage còn', { skip }, async (t) => {
   const ctx = await launch(t); const page = await open(ctx);
   const vault = await initVault(page);
-  await page.reload();
+  await reloadUntil(page, 'hak-ed25519-issuer-v1', true);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')).publicKey.x), vault.publicKey.x, 'reload giữ khóa');
-  await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.evaluate(() => localStorage.clear()); await reloadUntil(page, 'hak-ed25519-issuer-v1', false);
   assert.equal(await page.evaluate(() => localStorage.getItem('hak-ed25519-issuer-v1')), null, 'không âm thầm tạo khóa');
   assert.match(await page.textContent('#issuerStatus'), /Tạo khóa một lần hoặc nạp bản sao/);
   await fillCompany(page);
@@ -96,7 +110,7 @@ test('LC-25/LC-26/RC-53: mỗi lần ký/xuất khóa cần mật khẩu lại; 
   const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 2000 }).catch(() => null), page.click('#issueForm button[type=submit]')]);
   assert.equal(dl2, null); assert.match(await page.textContent('#issueStatus'), /Nhập mật khẩu mở khóa HAK/);
   // reload rồi ký lại: vẫn cần mật khẩu
-  await page.reload(); await fillCompany(page);
+  await reloadUntil(page, 'hak-ed25519-issuer-v1', true); await fillCompany(page);
   r = await issue(page, { pw: '' }); assert.equal(r.dl, null); assert.match(r.status, /Nhập mật khẩu/);
   r = await issue(page, { pw: 'SaiMatKhau-99999' }); assert.equal(r.dl, null); assert.match(r.status, /Sai mật khẩu/); assert.equal(r.reply, '');
   const before = (await ledger(page)).length;
@@ -106,9 +120,10 @@ test('LC-25/LC-26/RC-53: mỗi lần ký/xuất khóa cần mật khẩu lại; 
   assert.equal(dl3, null); assert.match(await page.textContent('#issuerStatus'), /Nhập mật khẩu mở khóa HAK/);
   await page.fill('#unlockIssuerPassword', 'SaiMatKhau-99999');
   const [dl4] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }).catch(() => null), page.click('#exportIssuer')]);
+  await page.waitForFunction(() => /Sai mật khẩu/.test(document.getElementById('issuerStatus').textContent), null, { timeout: 60000 }); // máy bận: PBKDF2 chậm hơn 3 s
   assert.equal(dl4, null); assert.match(await page.textContent('#issuerStatus'), /Sai mật khẩu/);
   await page.fill('#unlockIssuerPassword', PW);
-  const [dl5] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#exportIssuer')]);
+  const [dl5] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#exportIssuer')]);
   assert.ok(dl5);
   assert.equal(await ledger(page).then((a) => a.length), before, 'ký lỗi không để lại bản ghi');
   // RC-53: phần Khôi phục là BLOCKED, không có ô nhập/nút phát hành
@@ -206,18 +221,20 @@ test('LC-30/RC-54: sổ phát hành ghi trước (prepared→generated); lỗi g
   const n = (await ledger(page)).length;
   const bad = await issue(page); assert.equal(bad.dl, null); assert.equal(bad.reply, ''); assert.doesNotMatch(bad.status, /Đã cấp cho/); assert.equal((await ledger(page)).length, n);
   // sổ hỏng → không cấp phép
-  await page.reload(); await fillCompany(page);
-  await page.evaluate(() => localStorage.setItem('hak-issuance-ledger-v2-rc1', '[{"id":1}]')); await page.reload(); await fillCompany(page);
+  await reloadUntil(page, 'hak-ed25519-issuer-v1', true); await fillCompany(page);
+  await page.evaluate(() => localStorage.setItem('hak-issuance-ledger-v2-rc1', '[{"id":1}]')); await reloadUntil(page, 'hak-issuance-ledger-v2-rc1', true); await fillCompany(page);
   assert.match(await page.textContent('#historyStatus'), /Sổ phát hành hỏng/);
   const bad2 = await issue(page); assert.equal(bad2.dl, null); assert.equal(bad2.reply, ''); assert.match(bad2.status, /Sổ phát hành hỏng/);
 });
 
 test('LC-31: hai tab cấp đồng thời không ghi đè lịch sử', { skip }, async (t) => {
   const ctx = await launch(t); const a = await open(ctx); await initVault(a); await fillCompany(a);
-  const b = await open(ctx); await fillCompany(b);
+  const b = await open(ctx); await reloadUntil(b, 'hak-ed25519-issuer-v1', true); await fillCompany(b); // tab mới có thể chưa thấy khóa vừa ghi từ tab a
   assert.equal(await a.evaluate(() => Boolean(navigator.locks)), true, 'navigator.locks có mặt');
   const [ra, rb] = await Promise.all([issue(a, { wire: request(), wait: 15000 }), issue(b, { wire: request(), wait: 15000 })]);
   assert.ok(ra.dl && rb.dl, `${ra.status} | ${rb.status}`);
+  // localStorage giữa hai tab đồng bộ BẤT ĐỒNG BỘ: chờ tab a thấy đủ 2 bản ghi đã ở trạng thái 'generated' rồi mới kiểm.
+  await a.waitForFunction(() => { const h = JSON.parse(localStorage.getItem('hak-issuance-ledger-v2-rc1') || '[]'); return h.length === 2 && h.every((r) => r.state === 'generated'); }, null, { timeout: 30000 });
   const hist = await ledger(a); assert.equal(hist.length, 2); assert.equal(new Set(hist.map((h) => h.id)).size, 2); assert.ok(hist.every((h) => h.state === 'generated'));
 });
 

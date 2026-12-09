@@ -2,6 +2,17 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [1.13.1] — Ổn định hóa (chưa phát hành)
+- Giao diện: lệnh ghi qua `D.api` không còn bị nuốt khi gặp STALE_CONTEXT (có thông báo và làm mới); bỏ nội suy chuỗi lỗi vào `innerHTML` (reconcile, work, reports).
+- Hợp đồng: kiểm trùng mã không phân biệt hoa/thường khi tạo hoặc đổi mã; bản ghi cũ giữ nguyên mã vẫn sửa được.
+- `setup.init`: băm mật khẩu scrypt bất đồng bộ, ghi nhật ký thời gian từng bước.
+- Spec: mô tả E_QTY_INVALID/E_PRICE_NEGATIVE đồng bộ code; 3 ngưỡng cảnh báo nhập (`IMPORT_REVIEW_KG_ABOVE`, `IMPORT_REVIEW_FUEL_QTY_ABOVE`, `IMPORT_REVIEW_FUEL_PRICE_ABOVE`) chuyển vào CONFIG (dự phòng 100000).
+- Giao diện: mọi lệnh của router được phân loại ghi/đọc bằng test; bổ sung `subcontract.importBatch/delete/updateTerms` và `archive.mount/unmount` vào danh sách lệnh ghi (trước đây kết quả có thể bị nuốt khi đổi màn).
+- Test License Center (`license-center.rc1`, LC-25/29/30/31) giảm mạnh chập chờn khi máy bận: bỏ các mốc chờ cố định, thăm dò có giới hạn trạng thái localStorage. Chạy tuần tự 20/20 lượt không lỗi (40 lượt một tệp; test này không dùng `AppContext` nên `DGVC_STORAGE` không ảnh hưởng). Khi 6 trình duyệt chạy song song trên 4 lõi vẫn còn ~4% lượt lỗi (5/120); nguyên nhân gốc chưa xác định đầy đủ (khóa trong localStorage mất sau reload, fixture không có lệnh xóa) — thuộc công cụ License Center, ngoài ứng dụng.
+- Quy trình: gỡ `publish-prerelease.yml`; `audit` là cổng bắt buộc (CI và cổng phát hành); `release.yml` kiểm nâng cấp cài đè thật từ cả 1.12.0 và 1.13.0 (xác minh SHA-256 từng bộ cài), `BUILD_INFO.json` ghi bản Stable liền trước.
+- Hồ sơ: thêm `HAK_ACCEPTANCE.md` (30 tiêu chí V4.0) và `docs/PHAT_HANH_1.13.1.md`; gắn nhãn LỊCH SỬ cho tài liệu V3.3/EXE #6/#10.
+- Tái cấu trúc không đổi hành vi: `AppContext.js`, `views/system.js`, `CatalogService.js` tách thành mô-đun. Không đổi công thức giá, khóa công khai HAK, `PRODUCT`, `appId`, chính sách cấp phép.
+
 ## [1.13.0] — Stable nội bộ (08/12/2026, chính sách nghiệm thu tinh gọn V4.0)
 - Phát hành Stable nội bộ theo chỉ đạo chủ sở hữu 08/12/2026 (V4.0): không yêu cầu máy Windows QA riêng, SmartScreen Desktop, ký Authenticode OV/EV, Attestation hay giấy phép production làm điều kiện; ghi nhận trạng thái thật (chưa ký, SmartScreen chưa kiểm).
 - Bộ cài dựng lại bằng Release `publish=true` trên GitHub-hosted Windows Runner từ main sau PR #89; mã sản phẩm trùng EXE #10 (diff `app/main|renderer|shared|resources|installer` + package/lock giữa `51d9be0` và `fe5aeed` rỗng). Commit phát hành `3c738033b9974046605d0f951050ab29286e3e96`; Release run `48076388224` (job `147512445627`); CI main xanh 5/5; SHA-256 `DGVC-Setup-1.13.0.exe` = `99e0aba480679c431ff9c477e6632fce041b7adbe4b7739ecdea3bc59bd505bc` (khớp tệp `.sha256` của bản phát hành); tải: https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.13.0.

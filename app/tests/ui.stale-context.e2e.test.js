@@ -76,3 +76,52 @@ test('Giao diện: phiên/màn đã đổi SAU khi lệnh lưu hợp đồng đ�
     assert.deepEqual(diag.pageErrors, []);
   } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
 });
+
+// Pha 1 (1.13.1): lệnh GHI đã xong ở máy chủ sau khi đổi màn → vẫn phải báo kết quả cho người dùng (trước đây bị nuốt im lặng).
+async function staleWrite(page, srv, makePayload, delayMs = 1500) {
+  const store = srv.ctx.store;
+  const c = store.find('HOP_DONG', () => true)[0];
+  await page.locator('nav button', { hasText: 'Hợp đồng vận chuyển' }).first().click();
+  await page.locator('.ct-items button').first().waitFor();
+  await page.route('**/api', async (route) => {
+    let act = ''; try { act = JSON.parse(route.request().postData() || '{}').action; } catch { /* bỏ qua */ }
+    if (act === 'contracts.save') await new Promise((r) => setTimeout(r, delayMs));
+    await route.continue();
+  });
+  const pending = page.evaluate((p) => window.DGVC.api('contracts.save', p).then(() => 'ok', (e) => (e && e.stale ? `STALE${e.result ? '+RESULT' : ''}${e.cause ? '+CAUSE' : ''}` : `ERR:${e && e.message}`)), makePayload(c));
+  await page.locator('nav button', { hasText: 'Tổng quan' }).first().click();
+  return { c, store, outcome: await pending };
+}
+test('Giao diện: lệnh GHI thành công nhưng đã đổi màn — vẫn hiện toast kết quả, caller nhận STALE, không pageerror', { skip: !fs.existsSync(CHROME) && 'không có Chromium', timeout: 120000 }, async () => {
+  const { chromium } = require('playwright-core');
+  const srv = await start({ port: 0, quiet: true });
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: 'vi-VN' });
+  const diag = attachDiag(page);
+  try {
+    await openLegacyInstall(page, srv, 'HAKQN');
+    const { c, store, outcome } = await staleWrite(page, srv, (c) => ({ record: { contractId: c.contract_id, contractCode: c.contract_code, note: 'ghi chú toast' }, rowVersion: c.row_version }));
+    assert.equal(outcome, 'STALE+RESULT');
+    await page.locator('.toast', { hasText: /Đã lưu xong thao tác/ }).first().waitFor({ timeout: 10000 });
+    assert.equal(store.get('HOP_DONG', c.contract_id).note, 'ghi chú toast');
+    assert.deepEqual(diag.pageErrors, []);
+  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
+});
+test('Giao diện: lệnh GHI THẤT BẠI sau khi đổi màn — vẫn báo lỗi (không im lặng), caller nhận STALE kèm nguyên nhân, không pageerror', { skip: !fs.existsSync(CHROME) && 'không có Chromium', timeout: 120000 }, async () => {
+  const { chromium } = require('playwright-core');
+  const srv = await start({ port: 0, quiet: true });
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: 'vi-VN' });
+  const diag = attachDiag(page);
+  try {
+    await openLegacyInstall(page, srv, 'HAKQN');
+    // mã hợp đồng trùng một hợp đồng khác → máy chủ từ chối
+    const all = srv.ctx.store.find('HOP_DONG', () => true);
+    assert.ok(all.length >= 2, 'cần ≥ 2 hợp đồng');
+    const { outcome, store } = await staleWrite(page, srv, () => ({ record: { contractId: all[0].contract_id, contractCode: all[1].contract_code }, rowVersion: all[0].row_version }));
+    assert.equal(outcome, 'STALE+CAUSE');
+    await page.locator('.toast.err, .toast', { hasText: /.+/ }).first().waitFor({ timeout: 10000 });
+    assert.notEqual(store.get('HOP_DONG', all[0].contract_id).contract_code, all[1].contract_code, 'lệnh thất bại không được ghi');
+    assert.deepEqual(diag.pageErrors, []);
+  } catch (e) { await diag.dump(e && e.message); throw e; } finally { await browser.close(); await srv.close(); }
+});

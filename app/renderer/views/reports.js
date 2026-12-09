@@ -52,7 +52,7 @@
         tabs.append(...DOCS.map(([key, t]) => h('button', { role: 'tab', 'aria-selected': String(key === doc), onclick: () => show(key) }, t)));
         if (!pid) return;
         try { frame.srcdoc = (await D.api('reports.html', { report: doc, params: { periodId: pid } }, { quiet: true })).html; }
-        catch (e) { frame.srcdoc = `<p style="font-family:sans-serif;padding:24px;color:#6b7a8c">${D.errorText(e)}</p>`; }
+        catch (e) { frame.srcdoc = `<p style="font-family:sans-serif;padding:24px;color:#6b7a8c">${String(D.errorText(e)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</p>`; }
       };
       const docCard = () => h('div', {}, h('div', { class: 'sep' }), h('h2', {}, 'Chứng từ kèm theo'),
         ...DOCS.slice(1).map(([key, t]) => h('div', { style: { marginBottom: '10px' } }, h('div', { class: 'b', style: { fontWeight: 600, marginBottom: '4px' } }, t),

@@ -1,3 +1,5 @@
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 > **Cập nhật 08/12/2026:** bản ứng viên #6 (SHA-256 `356e3f16…4ee0`) đã được THAY bằng ứng viên #10 (SHA-256 `bcc1788c8f35acbe25af71252e6cacefdf7f9f17e2501c1d6d0143bdab83b8bf`) vì có sửa lỗi nghiệp vụ/mẫu in và nâng cấp công cụ dựng; không ghi đè bộ cài nào đã phát hành (chưa có Release nào cho 1.13.0).
 
 # Gói phát hành NỘI BỘ — DGVC 1.13.0 (bộ cài chưa ký số Authenticode — sử dụng nội bộ)

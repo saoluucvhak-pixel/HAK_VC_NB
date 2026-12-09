@@ -52,3 +52,26 @@ test('Hợp đồng nhập nhầm chưa dùng: sửa mã + bên thuê, rồi xó
   const again = newStore(dir).open(); assert.equal(again.get('HOP_DONG', id), null); again.close();
   void rid;
 });
+
+test('Trùng mã hợp đồng không phân biệt hoa/thường (Pha 1, 1.13.1): hồ sơ cũ lưu chữ thường vẫn chặn tạo mã viết hoa; hai mã cũ chỉ khác hoa/thường vẫn sửa được ghi chú', async () => {
+  const { store } = await install('DH', { withData: false });
+  const m = new MasterDataService(store);
+  const base = { carrierUnitCode: 'DH', customerUnitCode: 'HAK', effectiveFrom: '2026-10-01' };
+  // hồ sơ cũ: mã lưu chữ thường (đường nhập trước 1.13.0 không viết hoa) — chèn thẳng vào kho
+  const seed = (id, code) => store.transaction((tx) => tx.insert('HOP_DONG', { contract_id: id, contract_code: code, carrier_unit_code: 'DH', customer_unit_code: 'HAK', effective_from: '2026-10-01', is_active: true }), { user: 'k' });
+  await seed('HD-legacy-a', 'hd-a');
+  await assert.rejects(m.saveContract({ create: true, record: { ...base, contractCode: 'HD-A' }, user: ADMIN }), (e) => e.code === 'VALIDATION_FAILED' && /đã dùng/.test(e.message));
+  await assert.rejects(m.saveContract({ create: true, record: { ...base, contractCode: 'hd-a' }, user: ADMIN }), (e) => e.code === 'VALIDATION_FAILED');
+  // hai hồ sơ cũ trùng nhau chỉ khác hoa/thường: sửa trường khác (ghi chú) KHÔNG bị chặn
+  await seed('HD-legacy-b1', 'hd-b'); await seed('HD-legacy-b2', 'HD-B');
+  for (const id of ['HD-legacy-b1', 'HD-legacy-b2']) {
+    const c = store.get('HOP_DONG', id);
+    await m.saveContract({ record: { contractId: id, contractCode: c.contract_code, note: `sửa ${id}` }, rowVersion: c.row_version, user: ADMIN });
+    assert.equal(store.get('HOP_DONG', id).note, `sửa ${id}`);
+  }
+  // ĐỔI mã của hồ sơ khác sang mã đã có (khác hoa/thường) thì bị chặn
+  const other = await m.saveContract({ create: true, record: { ...base, contractCode: 'HD-C' }, user: ADMIN });
+  const oc = store.get('HOP_DONG', other.record.contract_id);
+  await assert.rejects(m.saveContract({ record: { contractId: oc.contract_id, contractCode: 'hd-a' }, rowVersion: oc.row_version, user: ADMIN }), (e) => e.code === 'VALIDATION_FAILED');
+  store.close();
+});

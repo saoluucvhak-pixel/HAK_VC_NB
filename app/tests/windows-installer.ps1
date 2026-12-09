@@ -3,7 +3,8 @@
   [Parameter(Mandatory=$true)][string]$PreviousInstaller,
   [Parameter(Mandatory=$true)][string]$TestRoot,
   [switch]$Isolated,
-  [switch]$ProductionCheck
+  [switch]$ProductionCheck,
+  [string]$PreviousVersion = '1.12.0'   # phiên bản của -PreviousInstaller khi kiểm bản production (1.12.0 hoặc 1.13.0)
 )
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
@@ -111,7 +112,7 @@ try {
     'DGVC production install canary' | Set-Content -LiteralPath $canary
     $before = (Get-FileHash -LiteralPath $canary -Algorithm SHA256).Hash
     Install-TestApp $PreviousInstaller
-    Check-ProductionApp '1.12.0'
+    Check-ProductionApp $PreviousVersion
     Install-TestApp $Installer
     $candidateAsar = Join-Path (Split-Path -Parent $Installer) 'win-unpacked/resources/app.asar'
     $installedAsar = Join-Path $installDir 'resources/app.asar'

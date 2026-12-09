@@ -1,5 +1,7 @@
 # Tiến độ DGVC — Ứng viên V1.13.0 (PR #87)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 ## Cập nhật 08/12/2026 — Pre-release nội bộ v1.13.0
 
 | Hạng mục | Trạng thái | Bằng chứng |

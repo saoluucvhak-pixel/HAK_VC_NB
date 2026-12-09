@@ -107,9 +107,8 @@ jobs:
           path: reports/
 
   audit:
-    # cảnh báo lỗ hổng thư viện (dependencies chạy trong bản cài); không chặn merge khi có cảnh báo mới ngoài ý muốn
+    # Chặn khi dependency production có lỗ hổng mức high/critical (không âm thầm bỏ qua).
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: app
@@ -119,3 +118,4 @@ jobs:
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high   # toàn bộ cây (cả dev) cũng không được còn lỗ hổng high/critical

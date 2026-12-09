@@ -423,7 +423,13 @@ class MasterDataService {
             if (pc.status !== 'ACTIVE' && !(prev && prev.price_code === c.price_code)) bad.push(`Mã đơn giá ${c.price_code} đã đóng — không gán cho hợp đồng`);
           }
         }
-        const dup = this.store.find('HOP_DONG', (x) => x.contract_code === c.contract_code && x.contract_id !== c.contract_id);
+        // Trùng mã KHÔNG phân biệt hoa/thường — chỉ áp khi TẠO MỚI hoặc ĐỔI mã (so sánh đã chuẩn hóa): hồ sơ cũ đang có hai mã chỉ khác hoa/thường
+        // (vd 'hd-b' và 'HD-B') vẫn sửa được ghi chú/trường khác. Trùng đúng từng ký tự thì luôn bị chặn như trước.
+        const normCode = (v) => String(v || '').trim().toUpperCase();
+        const prevContract = this.store.get('HOP_DONG', c.contract_id);
+        const codeUnchanged = !!prevContract && normCode(prevContract.contract_code) === normCode(c.contract_code);
+        const dup = this.store.find('HOP_DONG', (x) => x.contract_id !== c.contract_id
+          && (x.contract_code === c.contract_code || (!codeUnchanged && normCode(x.contract_code) === normCode(c.contract_code))));
         if (dup.length) bad.push(`Mã hợp đồng ${c.contract_code} đã dùng`);
         for (const k of ['carrier_signers_json', 'customer_signers_json']) { try { const v = JSON.parse(c[k] || '[]'); if (!Array.isArray(v)) throw 0; } catch { bad.push(`${k} phải là danh sách [{title, name}]`); } }
         if (bad.length) throw new AppError('VALIDATION_FAILED', bad.join('; '), { errors: bad });

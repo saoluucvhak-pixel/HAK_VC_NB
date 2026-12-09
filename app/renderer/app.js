@@ -31,28 +31,42 @@
   // Ô số nhập sai (NaN) mà gửi đi thì JSON.stringify đổi thành null = trông như ô TRỐNG và có thể lưu im lặng → chặn ngay ở cổng chung, báo rõ ô nào.
   const firstNaN = (o, path = '', depth = 0) => { if (typeof o === 'number') return Number.isNaN(o) ? path : null; if (!o || typeof o !== 'object' || depth > 5) return null; for (const [k, v] of Object.entries(o)) { const r = firstNaN(v, path ? `${path}.${k}` : k, depth + 1); if (r) return r; } return null; };
   D.navEpoch = 0;
-  D.api = async function api(action, payload, { quiet = false } = {}) {
+  // Lệnh GHI: nếu người dùng chuyển màn/công ty trong lúc lệnh chạy, kết quả vẫn phải được báo (thành công/cảnh báo/lỗi) rồi mới ném STALE_CONTEXT
+  // để nơi gọi không vẽ lên màn cũ. Lệnh ĐỌC: bỏ im lặng như trước. kind:'write'|'read' ghi đè danh sách; successText = lời báo thành công riêng của lệnh.
+  D.api = async function api(action, payload, { quiet = false, kind, successText } = {}) {
     const badField = firstNaN(payload);
     if (badField) { const e = Object.assign(new Error(`Có ô số nhập sai (${badField.split('.').pop()}): chỉ dùng chữ số, dấu chấm ngăn nghìn và dấu phẩy thập phân. Kiểm tra lại rồi lưu.`), { code: 'VALIDATION_FAILED' }); if (!quiet) D.toast(e.message, 'err', 7000); throw e; }
     const callEpoch = D.navEpoch;
-    const staleError = () => Object.assign(new Error('Ngữ cảnh hiển thị đã thay đổi.'), { code: 'STALE_CONTEXT', stale: true });
+    const isWrite = window.DGVC_WRITE ? window.DGVC_WRITE.isWriteAction(action, kind) : kind === 'write';
+    const staleError = (extra) => Object.assign(new Error('Ngữ cảnh hiển thị đã thay đổi.'), { code: 'STALE_CONTEXT', stale: true }, extra);
     let res;
     try { res = await raw(action, payload); } catch (err) {
-      if (D.navEpoch !== callEpoch) throw staleError();
-      throw ipcFailure(err, quiet);
+      const e = ipcFailureError(err);
+      if (D.navEpoch !== callEpoch) { if (isWrite && !quiet) D.toast(`${e.message} Kết quả lệnh ghi chưa rõ — kiểm tra lại dữ liệu.`, 'err', 9000); throw staleError({ cause: e }); }
+      if (!quiet) D.toast(e.message, 'err', 9000);
+      throw e;
     }
-    if (D.navEpoch !== callEpoch) throw staleError();
-    if (!res || typeof res !== 'object' || typeof res.ok !== 'boolean') throw ipcFailure(new Error('phản hồi không hợp lệ'), quiet);
+    const stale = D.navEpoch !== callEpoch;
+    if (stale && !isWrite) throw staleError();
+    if (!res || typeof res !== 'object' || typeof res.ok !== 'boolean') throw (stale ? staleError({ cause: ipcFailure(new Error('phản hồi không hợp lệ'), quiet) }) : ipcFailure(new Error('phản hồi không hợp lệ'), quiet));
     if (res && res.meta && Array.isArray(res.meta.archiveMounted)) D.archiveBanner(res.meta.archiveMounted);
     if (!res.ok) {
       const e = Object.assign(new Error(res.error.message), res.error);
-      if (e.code === 'SESSION_EXPIRED' && action !== 'auth.me') { state.token = ''; D.toast(e.message, 'err'); D.go('login'); }
+      if (!stale && e.code === 'SESSION_EXPIRED' && action !== 'auth.me') { state.token = ''; D.toast(e.message, 'err'); D.go('login'); }
       if (!quiet) D.toast(errorText(e), 'err');
+      if (stale) throw staleError({ cause: e });
       throw e;
     }
     for (const w of res.warnings || []) D.toast(w.message, w.level === 'WARNING' ? 'err' : 'info', 7000);
+    if (stale) {
+      if (!quiet) D.toast(successText || 'Đã lưu xong thao tác (màn hình đã chuyển trước khi hoàn tất).', 'info', 6000);
+      throw staleError({ result: res.data });
+    }
     return res.data;
   };
+  function ipcFailureError(err) {
+    return Object.assign(new Error(`Không liên lạc được với phần xử lý dữ liệu (${(err && err.message) || err}). Thử tải lại phần mềm (Ctrl+R); nếu lỗi lặp lại, báo ADMIN kèm file nhật ký.`), { code: 'IPC_FAILED' });
+  }
   // không liên lạc được với phần xử lý dữ liệu (IPC / mạng thử nghiệm hỏng): báo rõ thay vì im lặng
   function ipcFailure(err, quiet) {
     const e = Object.assign(new Error(`Không liên lạc được với phần xử lý dữ liệu (${(err && err.message) || err}). Thử tải lại phần mềm (Ctrl+R); nếu lỗi lặp lại, báo ADMIN kèm file nhật ký.`), { code: 'IPC_FAILED' });

@@ -491,7 +491,7 @@
           ));
 
         } catch (err) {
-          out.innerHTML = `<p class="err-box">${D.errorText(err)}</p>`;
+          out.replaceChildren(h('p', { class: 'err-box' }, D.errorText(err)));
         }
       };
 
