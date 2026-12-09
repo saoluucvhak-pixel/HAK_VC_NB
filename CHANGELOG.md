@@ -2,6 +2,13 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [1.13.1] — Ổn định hóa (chưa phát hành)
+- Giao diện: lệnh ghi qua `D.api` không còn bị nuốt khi gặp STALE_CONTEXT (có thông báo và làm mới); bỏ nội suy chuỗi lỗi vào `innerHTML` (reconcile, work, reports).
+- Hợp đồng: kiểm trùng mã không phân biệt hoa/thường khi tạo hoặc đổi mã; bản ghi cũ giữ nguyên mã vẫn sửa được.
+- `setup.init`: băm mật khẩu scrypt bất đồng bộ, ghi nhật ký thời gian từng bước.
+- Spec: mô tả E_QTY_INVALID/E_PRICE_NEGATIVE đồng bộ code; 3 ngưỡng cảnh báo nhập (`KG_REVIEW_ABOVE`, `FUEL_QTY_REVIEW_ABOVE`, `FUEL_PRICE_REVIEW_ABOVE`) chuyển vào CONFIG (dự phòng 100000).
+- Tái cấu trúc không đổi hành vi: `AppContext.js`, `views/system.js`, `CatalogService.js` tách thành mô-đun. Không đổi công thức giá, khóa công khai HAK, `PRODUCT`, `appId`, chính sách cấp phép.
+
 ## [1.13.0] — Stable nội bộ (08/12/2026, chính sách nghiệm thu tinh gọn V4.0)
 - Phát hành Stable nội bộ theo chỉ đạo chủ sở hữu 08/12/2026 (V4.0): không yêu cầu máy Windows QA riêng, SmartScreen Desktop, ký Authenticode OV/EV, Attestation hay giấy phép production làm điều kiện; ghi nhận trạng thái thật (chưa ký, SmartScreen chưa kiểm).
 - Bộ cài dựng lại bằng Release `publish=true` trên GitHub-hosted Windows Runner từ main sau PR #89; mã sản phẩm trùng EXE #10 (diff `app/main|renderer|shared|resources|installer` + package/lock giữa `51d9be0` và `fe5aeed` rỗng). Commit phát hành `3c738033b9974046605d0f951050ab29286e3e96`; Release run `48076388224` (job `147512445627`); CI main xanh 5/5; SHA-256 `DGVC-Setup-1.13.0.exe` = `99e0aba480679c431ff9c477e6632fce041b7adbe4b7739ecdea3bc59bd505bc` (khớp tệp `.sha256` của bản phát hành); tải: https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.13.0.
