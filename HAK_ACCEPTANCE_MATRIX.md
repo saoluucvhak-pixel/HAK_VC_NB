@@ -1,5 +1,7 @@
 # Ma trận nghiệm thu DGVC — V1.13.0 (Đầy đủ 210 tiêu chí riêng biệt V3.3)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 210 tiêu chí được tách riêng **từng ID độc lập** (`72 TC + 48 LC + 30 VCNB + 60 RC = 210`, không gộp nhóm), giữ nguyên ID và kỳ vọng từ [checklist gốc tại dea73f55](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/dea73f55c73e47409db50e122d91e8c1b8482fdb/docs/standards/06_VC_NB/HAK_VC_NB_ACCEPTANCE_CHECKLIST.md). Chi tiết bằng chứng kỹ thuật tại [hồ sơ nghiệm thu](HAK_CONFORMANCE_REPORT.md) và [tiến độ 1.13.0](HAK_PROGRESS.md).
 
 ## 0. Chính sách nghiệm thu tinh gọn V4.0 — áp dụng cho 1.13.0 (chỉ đạo chủ sở hữu, 08/12/2026)

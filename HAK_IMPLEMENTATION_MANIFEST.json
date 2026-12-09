@@ -172,5 +172,6 @@
     "updaterTest": "app/tests/update.updater.test.js (4/4): pre-release không được đề xuất cho máy 1.12.0",
     "attestation": "SLSA provenance v1 — gh attestation verify OK (run 48034208545)",
     "authenticode": "NotSigned (Get-AuthenticodeSignature, run 48034208545)"
-  }
+  },
+  "historicalNote": "[LỊCH SỬ — ĐÃ THAY BỞI HAK_ACCEPTANCE.md VÀ docs/PHAT_HANH_1.13.1.md] Manifest của các đợt V3.3 / EXE #6, #10; không dùng SHA-256 trong tệp này để triển khai."
 }

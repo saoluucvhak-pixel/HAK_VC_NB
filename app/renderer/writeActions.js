@@ -5,6 +5,8 @@
 (function (root) {
   const WRITE_ACTIONS = [
     'archive.archive',
+    'archive.mount',
+    'archive.unmount',
     'archive.reopen',
     'archive.restoreFile',
     'auth.changePassword',
@@ -56,6 +58,9 @@
     'setup.init',
     'storage.migrate',
     'storage.revert',
+    'subcontract.delete',
+    'subcontract.importBatch',
+    'subcontract.updateTerms',
     'sync.markDone',
     'tickets.ackFlags',
     'tickets.bulkUpdateDescriptive',

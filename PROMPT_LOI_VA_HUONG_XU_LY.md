@@ -1,5 +1,7 @@
 # BÁO CÁO TOÀN DIỆN: CÁC NỘI DUNG ĐÃ TEST, DANH SÁCH LỖI VÀ PROMPT HƯỚNG XỬ LÝ (DGVC v1.8.2)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 > **Dự án:** DGVC — Đơn giá vận chuyển dăm gỗ (HAK Group)  
 > **Thư mục dự án:** `D:\PROJECT_IT\VCNB_OFFLINE`  
 > **Môi trường:** Windows 11 x64, Node.js v24.21.0, Electron 45.3.3, Google Chrome 142.x  

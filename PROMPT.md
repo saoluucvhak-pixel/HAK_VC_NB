@@ -1,5 +1,7 @@
 # BÁO CÁO KIỂM THỬ VÀ ĐỀ XUẤT NÂNG CẤP HỆ THỐNG DGVC (v1.8.2)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 > **Dự án:** DGVC — Phần mềm Đơn giá vận chuyển dăm gỗ (HAK Group)  
 > **Kho nguồn:** [https://github.com/saoluucvhak-pixel/HAK_VC_NB](https://github.com/saoluucvhak-pixel/HAK_VC_NB)  
 > **Thư mục lưu trữ:** `D:\PROJECT_IT\VCNB_OFFLINE`  

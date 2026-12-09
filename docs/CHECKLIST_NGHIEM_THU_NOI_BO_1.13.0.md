@@ -1,5 +1,7 @@
 # Checklist nghiệm thu nội bộ — DGVC 1.13.0 (Pre-release, chưa ký số)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 Chỉ triển khai trên máy do chủ sở hữu/quản trị chỉ định. Không đưa giấy phép, khóa, mã HAK4/HAKA4 hoặc dữ liệu doanh nghiệp thật lên GitHub hay vào báo cáo.
 
 | # | Bước | Cách kiểm | Kết quả (PASS/FAIL/NOT_RUN) | Ghi chú/bằng chứng |

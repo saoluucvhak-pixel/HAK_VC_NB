@@ -1,5 +1,7 @@
 # Hồ sơ nghiệm thu DGVC V1.13.0 (PR #87)
 
+> **[LỊCH SỬ — ĐÃ THAY BỞI `HAK_ACCEPTANCE.md` VÀ `docs/PHAT_HANH_1.13.1.md`]** Tài liệu này thuộc các đợt V3.3 / ứng viên EXE #6, #10 và chỉ giữ để tham chiếu. Không dùng SHA-256 hoặc kết luận trong đây để triển khai; số hiệu hiện hành nằm ở `HAK_ACCEPTANCE.md`, `CHANGELOG.md` và Release của GitHub.
+
 Đối chiếu toàn bộ bộ tiêu chuẩn HAK ghim tại [dea73f55](https://github.com/saoluucvhak-pixel/HAK_VC_NB/tree/dea73f55c73e47409db50e122d91e8c1b8482fdb/docs/standards) và chỉ đạo hoàn thiện **V1.13.0** (`VCNB-D01..D06`).
 
 ## 1. Bảng kiểm kê cấu trúc dữ liệu & Ownership (G0)
