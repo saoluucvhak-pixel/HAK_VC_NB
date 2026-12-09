@@ -2,7 +2,7 @@
 
 Nguồn kiểm: nhánh PR #92, commit `58ac625`; CI `48234688923` (5/5 xanh, `test` chạy `skipped 0`); Release (Windows) `publish=false` run `48234678000` (xanh; dựng NSIS `/WX`, nghiệm thu cài mới + nâng cấp từ 1.3.2, cài đè production từ 1.12.0 và 1.13.0, `assert-no-qa-policy` đạt). Chạy cục bộ: JSON 767/762 pass/0 fail/5 skip; SQLite 767/759/0/8; `verify:seed` = "TẤT CẢ KHỚP EXCEL"; `npm audit` = 0; Electron (xvfb) đạt. Trạng thái: `PASS` / `FAIL` / `N/A` / `NOT_RUN`.
 
-**Thông tin bộ cài ban hành (điền sau khi phát hành, từ Release): xem mục cuối.**
+**Thông tin bộ cài ban hành: xem mục cuối.**
 
 | TC | Trạng thái | Bằng chứng | Giới hạn |
 |---|---|---|---|
@@ -41,4 +41,11 @@ Nguồn kiểm: nhánh PR #92, commit `58ac625`; CI `48234688923` (5/5 xanh, `te
 - NOT_RUN: ký Authenticode, SmartScreen trên Desktop, giấy phép production thật trong CI, 21 mục License Center, Artifact Attestation bắt buộc (V4.0 không yêu cầu; bước chứng thực vẫn chạy trong workflow).
 
 ## Bộ cài phát hành
-(Điền sau khi chạy Release `publish=true`: phiên bản, commit, Run ID, link, SHA-256, kích thước.)
+- Phiên bản: **1.13.1** (Stable nội bộ, chưa ký Authenticode)
+- Commit nguồn: `b624ed1cdb8bf6d1022d3f3413c4bdbb13cda028` (merge PR #92)
+- CI trên commit: run `48238498085` (5/5 xanh; job `audit` kẹt trạng thái `in_progress` phía GitHub nên đã chạy lại một lần, kết quả `success`)
+- Release (Windows) `publish=true`: run `48242454226` (lần đầu `48240814507` bị cổng CI chặn do lỗi trạng thái `audit` nói trên; không phát hành gì)
+- Bộ cài: https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v1.13.1/DGVC-Setup-1.13.1.exe — 111.764.636 byte
+- SHA-256: `0ced563b0ff4161b91f765b55cb6cda238930d162cbf51300da9034d1a592e0a` (khớp tệp `.sha256` trong log dựng và `digest` do GitHub tính cho tài liệu đính kèm)
+- Ứng viên `publish=false` trước đó (run `48234678000`, SHA-256 `3c0943ec…1157`) là bản dựng khác, KHÔNG phải bản phát hành.
+- Kiểm bộ cài tải về: NOT_RUN (máy chủ blob của GitHub bị chặn trong phiên); đối chiếu bằng `digest` của GitHub.
