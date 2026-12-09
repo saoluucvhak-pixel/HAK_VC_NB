@@ -14,174 +14,20 @@
  * Giá (PRICE_HISTORY): phiên bản — không sửa bản đã kích hoạt; tạo bản DRAFT → xem trước ĐG_HĐ → kích hoạt (tự đóng bản trước = ngày mới − 1).
  * Bản cài nào cũng sửa được danh mục (chốt 25/09/2026 — không riêng HAKQN); mỗi lần sửa → nhắc sửa giống ở các nhà máy còn lại (SYNC_REMINDER).
  */
-const E = require('../engine');
-const { AppError, businessError } = require('../../shared/errors');
-const PRICE_METHOD_LABEL = { CO_DINH: 'Đơn giá cố định', THEO_DAU: 'Đơn giá điều chỉnh dầu', HON_HOP: 'Hỗn hợp (cần tách mã)' };
-const MIXED_WARNING = 'Mã có cả dòng cố định và điều chỉnh dầu (tạo ở bản cũ) — tách thành 2 mã';
-const lineMethod = (p) => (p.price_method === 'CO_DINH' ? 'CO_DINH' : 'THEO_DAU'); // dòng giá cũ cột rỗng = theo giá dầu
-const { remindTx } = require('./SyncReminderService');
-
-const ROUTE_FIELDS = ['route_code', 'route_name', 'distance_km', 'trip_distance_km', 'from_place', 'to_place', 'uom', 'catalog_unit_code', 'note', 'catalog_date'];
-const localToday = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-const ROUTE_CALC_FIELDS = ['distance_km', 'trip_distance_km', 'uom'];
-const PRICE_FIELDS = ['route_code', 'contract_id', 'effective_from', 'base_price_excl_vat', 'base_price_source', 'price_per_km', 'new_price', 'fuel_price_excl_vat', 'fuel_norm_l_per_km',
-  'avg_load_ton', 'avg_volume_m3', 'source_note', 'price_method', 'fixed_price', 'price_code', 'contract_price', 'calc_basis'];
-const isBasis = (v) => v === 'TAN' || v === 'M3';
-/** ĐVT mặc định của dòng MỚI = ĐVT của tuyến (TAN | M3); dòng cũ (cột trống) giữ cách tính cũ. */
-/** Dòng THEO GIÁ DẦU tính theo m³: KL_TB để trống → ghi 0 (cột bắt buộc của bảng giá, không dùng khi tính). */
-const zeroLoad = (p) => { if (p.price_method !== 'CO_DINH' && p.calc_basis === 'M3' && !(Number(p.avg_load_ton) > 0)) p.avg_load_ton = 0; return p; };
-const defaultBasis = (route) => (route && route.uom === 'M3' ? 'M3' : 'TAN');
-const snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-const toSnake = (o = {}) => Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
-const canUnlock = (u) => u && (u.role === 'ADMIN' || u.canUnlock);
-const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
-const numOrEmpty = (v) => (v === '' || v === null || v === undefined ? '' : Number(v));
-/** Tiền dạng chuỗi (gõ tay / API): "150.000" = 150000 (dấu ngăn cách nghìn kiểu Việt — Number("150.000") sẽ ra 150, sai 1.000 lần); "150,5" = 150,5; số thật giữ nguyên. */
-const moneyOrEmpty = (v) => {
-  if (typeof v !== 'string') return numOrEmpty(v);
-  const s = v.trim().replace(/\s/g, ''); if (!s) return '';
-  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, ''));
-  if (/^\d+([.,]\d+)?$/.test(s)) return Number(s.replace(',', '.'));
-  return NaN;
-};
-const MONEY_FIELDS = ['base_price_excl_vat', 'price_per_km', 'new_price', 'fuel_price_excl_vat', 'fixed_price', 'contract_price'];
-
-// Hình thức giá (danh mục HINH_THUC_GIA): mô tả theo mã hình thức; công thức chỉ để hiển thị, KHÔNG tham gia tính giá
-const FORM_METHODS = ['CO_DINH', 'THEO_DAU'];
-const FORM_SEED_DATE = '2000-01-01';
-const FORM_DEFAULTS = {
-  CO_DINH: { name: 'Đơn giá cố định', formula: 'Đơn giá vận chuyển = đơn giá cố định (đ/tấn hoặc đ/m³) ghi ở từng tuyến; không tính chênh lệch dầu, không làm tròn lại.' },
-  THEO_DAU: { name: 'Đơn giá điều chỉnh theo giá dầu', formula: 'Đơn giá ký hợp đồng = làm tròn[(đơn giá mới × khối lượng TB − giá dầu × định mức × cự ly chuyến) ÷ khối lượng TB]; đơn giá vận chuyển của kỳ = đơn giá ký hợp đồng + chênh lệch dầu (định mức − thực tế) × giá dầu ÷ tổng tấn, làm tròn theo cấu hình.' },
-};
-const isVoidForm = (f) => f.status === 'CLOSED' && !!f.effective_to && f.effective_to < f.catalog_date; // dòng đã gỡ (xem removeForm)
-const formIdOf = (method, date) => `HT-${method === 'CO_DINH' ? 'CD' : 'TD'}-${String(date).replace(/-/g, '')}`;
-const numOrNull = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
-
-/** Dòng giá đã GỠ (không xóa cứng để gói trao đổi mang được trạng thái): đóng với hiệu lực kết thúc trước ngày bắt đầu → không khớp ngày nào. */
-const isVoidLine = (x) => x.status === 'CLOSED' && !!x.effective_to && x.effective_to < x.effective_from;
+const { E, AppError, businessError, PRICE_METHOD_LABEL, lineMethod, remindTx, localToday, PRICE_FIELDS, isBasis, zeroLoad, defaultBasis, toSnake, addDays, isDate, numOrEmpty, moneyOrEmpty, MONEY_FIELDS, FORM_METHODS, numOrNull, isVoidLine } = require('./catalog/shared');
+const { ROUTE_FIELDS, ROUTE_CALC_FIELDS, FORM_DEFAULTS, FORM_SEED_DATE, MIXED_WARNING, formIdOf, isVoidForm } = require('./catalog/shared');
+const { routeMethods } = require('./catalog/routeMethods');
+const { formMethods } = require('./catalog/formMethods');
 
 class CatalogService {
   constructor(store) { this.store = store; }
-
   _cfg() { return E.buildConfig(this.store.all('CONFIG')); }
-  /** Các kỳ (chưa hủy) có dùng tuyến. */
-  _periodsUsingRoute(routeCode) {
-    const ids = new Set(this.store.find('TRANSPORT_CALCULATION', (c) => c.route_code === routeCode && c.is_current).map((c) => c.period_id));
-    return [...ids].map((id) => this.store.get('KY_TINH', id)).filter((p) => p && p.status !== 'HUY');
-  }
-
-  // ─────────────────────────── TUYẾN ───────────────────────────
-  listRoutes({ q = '', includeInactive = false } = {}) {
-    const k = q.trim().toLowerCase();
-    const items = this.store.find('TUYEN_VC', (r) => (includeInactive || r.is_active) && (!k || `${r.route_code} ${r.route_name} ${r.from_place || ''} ${r.to_place || ''}`.toLowerCase().includes(k)))
-      .sort((a, b) => a.route_code.localeCompare(b.route_code, 'vi', { numeric: true }))
-      .map((r) => ({ ...r, catalogDate: r.catalog_date || String(r.updated_at || r.created_at || '').slice(0, 10), usedInPeriods: this._periodsUsingRoute(r.route_code).length, activePrice: this._activePrice(r.route_code, '', null) }));
-    return { items, total: items.length };
-  }
-
-  _validateRoute(r) {
-    const bad = [];
-    if (!r.route_code || !/^[A-Z0-9][A-Z0-9._-]{1,19}$/.test(r.route_code)) bad.push('Mã tuyến chỉ gồm chữ HOA, số, dấu . _ - (vd VC.016)');
-    if (!r.route_name || !String(r.route_name).trim()) bad.push('Thiếu tên tuyến');
-    if (!(r.distance_km > 0)) bad.push(`Cự ly phải > 0 (đang là ${r.distance_km})`);
-    if (!(r.trip_distance_km > 0)) bad.push(`Cự ly chuyến phải > 0 (đang là ${r.trip_distance_km})`);
-    if (!['TAN', 'M3'].includes(r.uom)) bad.push('ĐVT tính giá phải là TAN hoặc M3');
-    if (r.catalog_unit_code && !this.store.get('DON_VI', r.catalog_unit_code)) bad.push(`Đơn vị ${r.catalog_unit_code} không có trong danh mục`);
-    if (bad.length) throw new AppError('VALIDATION_FAILED', bad.join('; '), { errors: bad });
-  }
-
-  /** Mã tuyến gợi ý kế tiếp: VC. + (số lớn nhất dạng VC.nnn + 1), 3 chữ số. Chỉ gợi ý — sửa được trước khi lưu; trùng mã khi lưu → DUPLICATE (không ghi đè). */
-  nextRouteCode() {
-    let max = 0; for (const r of this.store.all('TUYEN_VC')) { const m = /^VC\.(\d+)$/.exec(r.route_code || ''); if (m) max = Math.max(max, Number(m[1])); }
-    return { routeCode: `VC.${String(max + 1).padStart(3, '0')}` };
-  }
-
-  async saveRoute({ record, rowVersion, reason = '', create = false, user }) {
-    const inp = toSnake(record);
-    for (const k of Object.keys(inp)) if (!ROUTE_FIELDS.includes(k)) delete inp[k];
-    for (const k of ['route_code', 'uom']) if (typeof inp[k] === 'string') inp[k] = inp[k].trim().toUpperCase();
-    for (const k of ['route_name', 'from_place', 'to_place', 'note']) if (typeof inp[k] === 'string') inp[k] = inp[k].replace(/\s+/g, ' ').trim();
-    for (const k of ['distance_km', 'trip_distance_km']) if (k in inp) inp[k] = numOrEmpty(inp[k]);
-    if ('catalog_date' in inp) { inp.catalog_date = String(inp.catalog_date || '').trim(); if (inp.catalog_date && !isDate(inp.catalog_date)) throw new AppError('VALIDATION_FAILED', 'Ngày cập nhật phải dạng yyyy-MM-dd'); }
-    const old = inp.route_code ? this.store.get('TUYEN_VC', inp.route_code) : null;
-    const warnings = [];
-    if (create && old) throw new AppError('DUPLICATE', `Mã tuyến ${inp.route_code} đã có (${old.route_name}) — chọn mã khác hoặc mở tuyến đó để sửa`);
-    if (!create && !old) throw new AppError('NOT_FOUND', `Không có tuyến ${inp.route_code} — muốn thêm tuyến mới thì chọn "Thêm tuyến"`);
-
-    if (!old) { // ── thêm tuyến mới
-      const rec = { uom: 'TAN', from_place: '', to_place: '', catalog_unit_code: this.store.unitCode, note: '', ...inp, is_active: true };
-      if (!rec.catalog_date) rec.catalog_date = localToday(); // ngày cập nhật mặc định = ngày hệ thống
-      if (rec.trip_distance_km === '' || rec.trip_distance_km === undefined) rec.trip_distance_km = rec.distance_km * 2; // chuyến = đi + về
-      this._validateRoute(rec);
-      const dup = this.store.find('TUYEN_VC', (r) => r.route_name.toLowerCase() === rec.route_name.toLowerCase() && r.uom === rec.uom && r.is_active);
-      if (dup.length) warnings.push({ code: 'W_ROUTE_NAME_DUP', level: 'WARNING', message: `Đã có tuyến cùng tên và ĐVT: ${dup.map((r) => r.route_code).join(', ')}` });
-      const created = await this.store.transaction((tx) => {
-        const r = tx.insert('TUYEN_VC', rec);
-        tx.audit('CREATE', 'TUYEN_VC', r.route_code, null, r, { reason });
-        const w = remindTx(tx, this.store, { entity: 'TUYEN_VC', entityId: r.route_code, action: 'CREATE', summary: `Thêm tuyến ${r.route_code} — ${r.route_name} (${r.distance_km} km, chuyến ${r.trip_distance_km} km, ${r.uom})` });
-        if (w) warnings.push(w);
-        return r;
-      }, { user: user.username });
-      return { record: created, created: true, affectedPeriods: [], warnings };
-    }
-
-    // ── sửa tuyến
-    if (rowVersion === undefined) throw new AppError('VALIDATION_FAILED', 'Sửa tuyến phải gửi rowVersion');
-    const patch = {};
-    for (const k of ROUTE_FIELDS) if (k in inp && k !== 'route_code' && inp[k] !== old[k]) patch[k] = inp[k];
-    if (!Object.keys(patch).length) return { record: old, created: false, affectedPeriods: [], warnings };
-    const next = { ...old, ...patch };
-    this._validateRoute(next);
-    const calcChanged = ROUTE_CALC_FIELDS.filter((k) => k in patch);
-    const periods = calcChanged.length ? this._periodsUsingRoute(old.route_code) : [];
-    const hard = periods.filter((p) => p.status !== 'NHAP');
-    if (hard.length) {
-      if (!canUnlock(user)) {
-        throw businessError('E_ROUTE_IN_CONFIRMED', `Tuyến ${old.route_code} đã dùng ở ${hard.length} kỳ đã xác nhận/khóa (${hard.map((p) => p.period_code).join(', ')}) — `
-          + `chỉ ADMIN hoặc người có quyền mở khóa được sửa ${calcChanged.join(', ')}`, { periods: hard.map((p) => p.period_code) });
-      }
-      if (!reason) throw new AppError('VALIDATION_FAILED', 'Tuyến đã dùng ở kỳ đã xác nhận/khóa — phải nhập lý do');
-      warnings.push({ code: 'W_ROUTE_CHANGED_AFTER_CONFIRM', level: 'WARNING',
-        message: `${hard.length} kỳ đã xác nhận/khóa giữ nguyên kết quả đã lưu; nếu trả về nháp và tính lại sẽ dùng cự ly mới` });
-    }
-    const drafts = periods.filter((p) => p.status === 'NHAP').map((p) => p.period_id);
-    const out = await this.store.transaction((tx) => {
-      // có sửa nội dung → ngày cập nhật = ngày chỉnh sửa gần nhất (điền tay thì giữ ngày đã điền); ngày tự gán không đưa vào bản vá của nhật ký
-      const { before, after } = tx.update('TUYEN_VC', old.route_code, patch.catalog_date ? patch : { ...patch, catalog_date: localToday() }, { expectedRowVersion: rowVersion });
-      for (const pid of drafts) tx.update('KY_TINH', pid, { needs_recalc: true });
-      tx.audit('UPDATE', 'TUYEN_VC', old.route_code, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason });
-      const w = remindTx(tx, this.store, { entity: 'TUYEN_VC', entityId: old.route_code, action: 'UPDATE',
-        summary: `Sửa tuyến ${old.route_code}: ${Object.keys(patch).map((k) => `${k} ${before[k] === '' ? '(trống)' : before[k]} → ${patch[k] === '' ? '(trống)' : patch[k]}`).join('; ')}` });
-      if (w) warnings.push(w);
-      return after;
-    }, { user: user.username });
-    return { record: out, created: false, affectedPeriods: drafts, warnings };
-  }
-
-  async setRouteActive({ routeCode, active, rowVersion, reason = '', user }) {
-    const r = this.store.get('TUYEN_VC', routeCode);
-    if (!r) throw new AppError('NOT_FOUND', `Không có tuyến ${routeCode}`);
-    if (!active) {
-      const drafts = this._periodsUsingRoute(routeCode).filter((p) => p.status === 'NHAP');
-      if (drafts.length) throw businessError('E_IN_USE', `Tuyến ${routeCode} đang dùng ở kỳ nháp ${drafts.map((p) => p.period_code).join(', ')} — xác nhận hoặc hủy kỳ trước`);
-    }
-    const out = await this.store.transaction((tx) => {
-      const { after } = tx.update('TUYEN_VC', routeCode, { is_active: !!active }, { expectedRowVersion: rowVersion });
-      tx.audit('SET_ACTIVE', 'TUYEN_VC', routeCode, { is_active: r.is_active }, { is_active: !!active }, { reason });
-      const w = remindTx(tx, this.store, { entity: 'TUYEN_VC', entityId: routeCode, action: 'SET_ACTIVE', summary: `${active ? 'Dùng lại' : 'Ngừng dùng'} tuyến ${routeCode} — ${r.route_name}` });
-      return { after, w };
-    }, { user: user.username });
-    return { record: out.after, warnings: out.w ? [out.w] : [] };
-  }
-
   // ─────────────────────────── GIÁ ───────────────────────────
   _activePrice(routeCode, contractId, date, priceCode = '') {
     const d = date || new Date().toISOString().slice(0, 10);
     return this.store.find('PRICE_HISTORY', (p) => p.route_code === routeCode && (p.price_code || '') === (priceCode || '') && (p.contract_id || '') === (contractId || '') && p.status !== 'DRAFT'
       && p.effective_from <= d && (!p.effective_to || p.effective_to >= d)).sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1))[0] || null;
   }
-
   listPrices({ routeCode = '', contractId, status = '', priceCode = '' } = {}) {
     const cfg = this._cfg();
     const isDefaultTd = priceCode === 'PT-TD';
@@ -197,7 +43,6 @@ class CatalogService {
       .map((p) => { const r = this.store.get('TUYEN_VC', p.route_code); return { ...p, contractPrice: r ? E.computeContractPrice(r, p, cfg).contractPrice : null }; });
     return { items, total: items.length };
   }
-
   _validatePrice(p, route, { forSave = true } = {}) {
     const bad = [];
     if (forSave && p.base_price_excl_vat !== '' && p.base_price_excl_vat !== undefined && !String(p.base_price_source || '').trim()) bad.push('Có đơn giá tham khảo thì phải ghi nguồn tham khảo (file / bảng / cột / ngày)');
@@ -248,7 +93,6 @@ class CatalogService {
     if ('price_code' in p) p.price_code = String(p.price_code || '').trim().toUpperCase();
     return p;
   }
-
   /** Tầng A cho 1 bộ tham số — không lưu. */
   previewPrice({ record }) {
     const legacy = !!(record && record.legacyBasis === true); // đang sửa dòng cũ chưa có ĐVT riêng: xem trước theo cách cũ
@@ -260,7 +104,6 @@ class CatalogService {
     const cur = this._activePrice(p.route_code, p.contract_id, p.effective_from, p.price_code);
     return { ...a, current: cur ? { priceId: cur.price_id, contractPrice: E.computeContractPrice(route, cur, this._cfg()).contractPrice } : null };
   }
-
   /** Dựng bản ghi phiên bản giá NHÁP (kiểm hợp lệ + chống điền lùi ngày) — chưa ghi. Dùng chung createPriceVersion và addCodeLine (gộp giao dịch). */
   /** Thêm dòng giá; nếu cùng (tuyến, hợp đồng, mã, ngày hiệu lực) có dòng ĐÃ XÓA (đóng, hiệu lực kết thúc trước ngày bắt đầu) thì dùng lại chính dòng đó (khóa duy nhất không cho hai dòng trùng) — bên nhận gói trao đổi nhận bản cập nhật. */
   _insertOrRevive(tx, rec) {
@@ -286,9 +129,7 @@ class CatalogService {
       price_id: `PR-${p.route_code}${p.contract_id ? `-${p.contract_id}` : ''}${p.price_code ? `-${p.price_code}` : ''}-v${version}`, version_no: version, effective_to: '', status: 'DRAFT', is_used: false };
     return { rec, route };
   }
-
   async createPriceVersion({ record, user }) { return this._createVersion(record, user, false); }
-
   async _createVersion(record, user, keepBasis) {
     const { rec, route } = this._buildPriceVersion(record, { keepBasis });
     this._assertLineMatchesCode(rec); // rà soát 1.8.2: dòng thuộc mã đơn giá phải đúng hình thức của mã (trước đây chỉ kiểm ở sửa nháp / áp dụng)
@@ -299,14 +140,12 @@ class CatalogService {
     }, { user: user.username });
     return { record: out, contractPrice: E.computeContractPrice(route, out, this._cfg()).contractPrice, warnings: [] };
   }
-
   _assertLineMatchesCode(line) {
     if (!line.price_code) return; // giá chung / giá riêng hợp đồng: không ràng buộc
     const c = this.store.get('MA_DON_GIA', line.price_code); if (!c) return;
     const method = this._codeMethod(c); const lm = lineMethod(line);
     if (method !== lm) throw this._methodMismatch(c.price_code, method, lm);
   }
-
   async updatePriceDraft({ priceId, record, rowVersion, user }) {
     const old = this.store.get('PRICE_HISTORY', priceId);
     if (!old) throw new AppError('NOT_FOUND', `Không có phiên bản giá ${priceId}`);
@@ -323,7 +162,6 @@ class CatalogService {
     }, { user: user.username });
     return { record: out, contractPrice: E.computeContractPrice(route, out, this._cfg()).contractPrice };
   }
-
   /** Kiểm chốt chặn khi áp dụng dòng giá d (đã dựng): phiên bản cũ phải kết thúc trước ngày mới; kỳ đã xác nhận/khóa không đổi giá sau lưng. Dùng chung activatePrice và addContractPrice. */
   _activationPlan(d) {
     const priceId = d.price_id;
@@ -341,7 +179,6 @@ class CatalogService {
     const drafts = hit.filter((p) => p.status === 'NHAP').map((p) => p.period_id);
     return { prev, drafts, to: addDays(d.effective_from, -1) };
   }
-
   async activatePrice({ priceId, rowVersion, user }) {
     const d = this.store.get('PRICE_HISTORY', priceId);
     if (!d) throw new AppError('NOT_FOUND', `Không có phiên bản giá ${priceId}`);
@@ -359,7 +196,6 @@ class CatalogService {
       return { activated: after, closed, affectedPeriods: drafts, warnings: w ? [w] : [] };
     }, { user: user.username });
   }
-
   /**
    * Hợp đồng: từng tuyến đang có giá kèm NGUỒN GIÁ tại ngày hôm nay — chọn bằng chính selectPriceVersion của engine (mã gán cho hợp đồng > giá riêng hợp đồng > giá chung).
    * source: CODE (dòng của mã) | CONTRACT (giá riêng hợp đồng) | GENERAL (giá chung, cách cũ). CHỈ ĐỌC — không đổi cách tính giá.
@@ -400,7 +236,6 @@ class CatalogService {
   // ─────────────────────── ĐƠN GIÁ CỦA HỢP ĐỒNG (cách đơn giản) ───────────────────────
   // Hợp đồng không "gán mã": chỉ THÊM ĐƠN GIÁ — chọn tuyến → chọn dòng đơn giá của tuyến (thuộc PT-CD / PT-TD), hoặc chọn dòng đơn giá trước → tuyến tự xác định.
   // Đơn giá được chọn = một dòng giá RIÊNG của hợp đồng (PRICE_HISTORY có contract_id, price_code rỗng) sao chép từ dòng nguồn; engine đã ưu tiên giá riêng nên không đổi cách tính.
-
   /** Dòng đơn giá "dùng chung" có thể chọn cho hợp đồng: thuộc PT-CD / PT-TD (kể cả giá chung cũ chưa gắn mã), không phải giá riêng của một hợp đồng. */
   _isSharedLine(p) { return !p.contract_id && (!p.price_code || p.price_code === 'PT-CD' || p.price_code === 'PT-TD'); }
   _lineCode(p) { return p.price_code || (p.contract_id ? '' : (p.price_method === 'CO_DINH' ? 'PT-CD' : 'PT-TD')); }
@@ -415,7 +250,6 @@ class CatalogService {
       contractPrice: amount, fixedPrice: m === 'CO_DINH' ? Number(p.fixed_price) : null, effectiveFrom: p.effective_from, status: p.status, ...extra };
   }
   _needContract(contractId) { const c = this.store.get('HOP_DONG', contractId); if (!c) throw new AppError('NOT_FOUND', `Không có hợp đồng ${contractId}`); return c; }
-
   /**
    * Từng tuyến của hợp đồng với dòng đơn giá ĐANG ÁP DỤNG (hôm nay) — đúng dòng engine chọn (dùng contractRouteSources → selectPriceVersion, không tính lại).
    * source: HOP_DONG (giá riêng của hợp đồng) | PHUONG_THUC (dòng của PT-CD/PT-TD hoặc mã gán cho hợp đồng) | CHUNG (giá chung cũ). Chỉ đọc.
@@ -429,7 +263,6 @@ class CatalogService {
     });
     return { items, total: items.length };
   }
-
   /** Dòng đơn giá có thể chọn cho hợp đồng. priceId → đúng dòng đó (kèm routeCode của nó); routeCode → mọi dòng ACTIVE của tuyến thuộc PT-CD/PT-TD; không truyền → mọi dòng ACTIVE như vậy. Chỉ đọc. */
   contractPriceChoices({ contractId, routeCode = '', priceId = '' } = {}) {
     this._needContract(contractId); const cfg = this._cfg();
@@ -447,7 +280,6 @@ class CatalogService {
     const items = lines.map((p) => this._priceItem(p, cfg, flag(p)));
     return { items, total: items.length, routeCode: priceId && items[0] ? items[0].routeCode : routeCode };
   }
-
   /**
    * Thêm đơn giá cho hợp đồng: sao chép dòng nguồn (priceId, thuộc PT-CD/PT-TD, đang ACTIVE) thành dòng giá RIÊNG của hợp đồng, áp dụng ngay — MỘT giao dịch.
    * Giữ hình thức (CO_DINH / THEO_DAU) của nguồn; tuyến lấy từ nguồn (routeCode truyền vào mà khác → VALIDATION_FAILED).
@@ -495,7 +327,6 @@ class CatalogService {
     if (sel.price && sel.price.price_id !== out.r.price_id) warnings.push({ code: 'W_CONTRACT_PRICE_NOT_PREFERRED', level: 'WARNING', message: `Hợp đồng đang dùng mã đơn giá ${c.price_code} nên tuyến ${rec.route_code} vẫn tính theo ${sel.price.price_id} — đơn giá vừa thêm chưa được ưu tiên` });
     return { record: out.r, contractPrice: this._lineAmount(route, out.r, this._cfg()), closed: out.closed, affectedPeriods: draftPeriods, warnings };
   }
-
   /**
    * Gỡ đơn giá RIÊNG của hợp đồng (chưa dùng ở kỳ nào): xóa dòng; nếu nó đã đóng bản riêng trước đó thì mở lại bản trước. Đã dùng (kỳ đã xác nhận/khóa) → từ chối, thêm đơn giá mới thay vì xóa.
    * Chỉ gỡ được bản MỚI NHẤT của tuyến (tránh để hở lịch sử).
@@ -523,7 +354,6 @@ class CatalogService {
     }, { user: user.username });
     return { removed: priceId, routeCode: p.route_code, reopened: before.map((x) => x.price_id), affectedPeriods: drafts, warnings: w ? [w] : [] };
   }
-
   /**
    * Xóa dòng đơn giá DÙNG CHUNG (không phải giá riêng của hợp đồng) ở Danh mục Đơn giá.
    * Nháp → xóa hẳn (nháp không truyền sang nhà máy khác). Đã kích hoạt nhưng chưa dùng ở kỳ nào → ĐÓNG dòng (hiệu lực kết thúc trước ngày bắt đầu, như removeContractPrice)
@@ -552,7 +382,6 @@ class CatalogService {
     }, { user: user.username });
     return { removed: priceId, routeCode: p.route_code, wasDraft: p.status === 'DRAFT', reopened: before.map((x) => x.price_id), affectedPeriods: drafts, warnings: w ? [w] : [] };
   }
-
   /** Thống kê CHỈ ĐỌC giao nhận dầu của hợp đồng theo tuyến (bỏ dòng đã xóa). Không có thao tác ghi — dầu nhập ở màn Giao nhận dầu. */
   contractFuelStats({ contractId }) {
     this._needContract(contractId);
@@ -579,112 +408,6 @@ class CatalogService {
   // Hợp đồng không chọn mã → giá chung / giá riêng hợp đồng chạy NGUYÊN NHƯ CŨ (xem engine/period.js selectPriceVersion).
 
   /** Hình thức của mã. Cột rỗng (mã 1.5.x) → suy từ các dòng: không dòng/toàn cố định → CO_DINH; toàn khác → THEO_DAU; lẫn cả hai → HON_HOP. */
-
-  _formRows(methodCode = '') {
-    return this.store.all('HINH_THUC_GIA').filter((f) => !isVoidForm(f) && (!methodCode || f.method_code === methodCode))
-      .sort((a, b) => (a.method_code < b.method_code ? -1 : a.method_code > b.method_code ? 1 : a.catalog_date < b.catalog_date ? 1 : a.catalog_date > b.catalog_date ? -1 : 0));
-  }
-  /** Hình thức có hiệu lực tại một ngày (null nếu kho chưa có dòng nào cho mã). Ngày trước dòng sớm nhất → dòng sớm nhất. */
-  _formAt(methodCode, date, rows = this._formRows(methodCode)) {
-    const list = rows.filter((f) => f.method_code === methodCode);
-    return list.find((f) => f.catalog_date <= date && (!f.effective_to || f.effective_to >= date)) || (list.length && date < list[list.length - 1].catalog_date ? list[list.length - 1] : null);
-  }
-  _formText(methodCode, f) {
-    const d = FORM_DEFAULTS[methodCode] || { name: methodCode, formula: '' };
-    return { formId: f ? f.form_id : '', formName: (f && f.form_name) || d.name, formulaText: (f && f.formula_text) || d.formula };
-  }
-  _linesOfForms() { return this.store.find('PRICE_HISTORY', (p) => !isVoidLine(p)); }
-  _formView(f, lines) {
-    const rows = this._formRows(f.method_code); const mine = lines.filter((p) => lineMethod(p) === f.method_code && (this._formAt(f.method_code, p.effective_from, rows) || {}).form_id === f.form_id);
-    return { formId: f.form_id, methodCode: f.method_code, methodLabel: PRICE_METHOD_LABEL[f.method_code], formName: f.form_name, formulaText: f.formula_text || '', catalogDate: f.catalog_date, effectiveTo: f.effective_to || '', status: f.status,
-      priceLineCount: mine.length, activeLineCount: mine.filter((p) => p.status === 'ACTIVE').length, note: f.note || '', rowVersion: f.row_version };
-  }
-  _needForm(formId) {
-    const f = this.store.get('HINH_THUC_GIA', formId);
-    if (!f || isVoidForm(f)) throw new AppError('NOT_FOUND', `Không có hình thức giá ${formId}`);
-    return f;
-  }
-
-  listForms({ includeClosed = true, methodCode = '' } = {}) {
-    const lines = this._linesOfForms();
-    const items = this._formRows(methodCode).filter((f) => includeClosed || f.status === 'ACTIVE').map((f) => this._formView(f, lines));
-    return { items, total: items.length };
-  }
-
-  getForm({ formId }) {
-    const f = this._needForm(formId); const lines = this._linesOfForms(); const rows = this._formRows(f.method_code);
-    const mine = lines.filter((p) => lineMethod(p) === f.method_code && (this._formAt(f.method_code, p.effective_from, rows) || {}).form_id === f.form_id);
-    return { record: this._formView(f, lines), lines: this._catalogItems(mine) };
-  }
-
-  /** Thêm hình thức mới (create) hoặc sửa mô tả / ghi chú (rowVersion). Mã hình thức + ngày cập nhật không đổi được khi sửa. */
-  async saveForm({ record = {}, rowVersion, create = false, user }) {
-    const r = toSnake(record);
-    if (create) await this.ensureDefaultForms(user);
-    return this.store.transaction((tx) => {
-      const all = tx.all('HINH_THUC_GIA'); const w = [];
-      if (!create) {
-        if (!Number.isInteger(rowVersion)) throw new AppError('VALIDATION_FAILED', 'Thiếu rowVersion (phiên bản bản ghi đang sửa) — tải lại dữ liệu rồi thao tác lại', { field: 'rowVersion' });
-        const old = all.find((f) => f.form_id === r.form_id);
-        if (!old || isVoidForm(old)) throw new AppError('NOT_FOUND', `Không có hình thức giá ${r.form_id || ''}`.trim());
-        if (r.method_code && r.method_code !== old.method_code) throw new AppError('VALIDATION_FAILED', 'Không đổi mã hình thức của dòng đã có — thêm dòng mới cho mã hình thức khác');
-        if (r.catalog_date && r.catalog_date !== old.catalog_date) throw new AppError('VALIDATION_FAILED', 'Không đổi ngày cập nhật của dòng đã có — thêm dòng mới với ngày cập nhật mới');
-        const patch = {};
-        if (r.form_name !== undefined) { const n = String(r.form_name).trim(); if (!n) throw new AppError('VALIDATION_FAILED', 'Nhập tên hình thức giá'); patch.form_name = n; }
-        if (r.formula_text !== undefined) patch.formula_text = String(r.formula_text).trim() || FORM_DEFAULTS[old.method_code].formula;
-        if (r.note !== undefined) patch.note = String(r.note).trim();
-        const { before, after } = tx.update('HINH_THUC_GIA', old.form_id, patch, { expectedRowVersion: rowVersion });
-        tx.audit('FORM_UPDATE', 'HINH_THUC_GIA', old.form_id, before, after);
-        const m = remindTx(tx, this.store, { entity: 'HINH_THUC_GIA', entityId: old.form_id, action: 'UPDATE', summary: `Sửa hình thức giá ${old.form_id} — ${after.form_name}` });
-        if (m) w.push(m);
-        return { record: this._formViewTx(after, tx), closed: [], warnings: w };
-      }
-      const method = r.method_code;
-      if (!FORM_METHODS.includes(method)) throw new AppError('VALIDATION_FAILED', 'Chọn mã hình thức giá hợp lệ: Đơn giá cố định (CO_DINH) hoặc Đơn giá điều chỉnh theo giá dầu (THEO_DAU)', { field: 'methodCode' });
-      const date = r.catalog_date || localToday();
-      if (!isDate(date)) throw new AppError('VALIDATION_FAILED', 'Ngày cập nhật phải đúng dạng yyyy-MM-dd', { field: 'catalogDate' });
-      const mine = all.filter((f) => f.method_code === method && !isVoidForm(f)).sort((a, b) => (a.catalog_date < b.catalog_date ? 1 : -1));
-      const cur = mine[0] || null;
-      if (cur && date <= cur.catalog_date) throw new AppError('VALIDATION_FAILED', `Ngày cập nhật ${date} phải SAU ngày của dòng đang hiệu lực (${cur.catalog_date}) — không điền lùi ngày; muốn đổi nội dung dòng đang hiệu lực thì sửa dòng đó`, { field: 'catalogDate' });
-      const d = FORM_DEFAULTS[method]; const id = formIdOf(method, date);
-      const content = { form_name: String(r.form_name || '').trim() || d.name, formula_text: String(r.formula_text || '').trim() || d.formula, note: String(r.note || '').trim(), status: 'ACTIVE', effective_to: '' };
-      const closed = [];
-      if (cur) {
-        const { before, after } = tx.update('HINH_THUC_GIA', cur.form_id, { effective_to: addDays(date, -1), status: 'CLOSED' });
-        tx.audit('FORM_CLOSE', 'HINH_THUC_GIA', cur.form_id, before, after, { reason: `Có hình thức mới ngày ${date} cùng mã ${method}` }); closed.push(cur.form_id);
-      }
-      const dead = all.find((f) => f.form_id === id); // dòng đã gỡ cùng mã + ngày: dùng lại (khóa duy nhất mã + ngày)
-      let row;
-      if (dead) { row = tx.update('HINH_THUC_GIA', id, { method_code: method, catalog_date: date, ...content }).after; tx.audit('FORM_CREATE', 'HINH_THUC_GIA', id, dead, row, { reason: 'Thêm lại dòng đã gỡ' }); }
-      else { row = tx.insert('HINH_THUC_GIA', { form_id: id, method_code: method, catalog_date: date, ...content }); tx.audit('FORM_CREATE', 'HINH_THUC_GIA', id, null, row); }
-      const m = remindTx(tx, this.store, { entity: 'HINH_THUC_GIA', entityId: id, action: 'CREATE', summary: `Thêm hình thức giá ${id} — ${row.form_name} (từ ${date})` });
-      if (m) w.push(m);
-      return { record: this._formViewTx(row, tx), closed, warnings: w };
-    }, { user: user.username });
-  }
-  _formViewTx(f, tx) { void tx; return this._formView(f, this._linesOfForms()); }
-
-  /** Xóa hình thức = đóng dòng (hiệu lực kết thúc trước ngày bắt đầu) và mở lại dòng trước. Chỉ bản MỚI NHẤT của mã, chưa có đơn giá nào dùng, và không phải dòng duy nhất của mã. */
-  async removeForm({ formId, user }) {
-    this._needForm(formId);
-    return this.store.transaction((tx) => {
-      const f = tx.get('HINH_THUC_GIA', formId); const rows = tx.all('HINH_THUC_GIA').filter((x) => x.method_code === f.method_code && !isVoidForm(x));
-      if (rows.some((x) => x.catalog_date > f.catalog_date)) throw businessError('E_FORM_NOT_LATEST', `Hình thức ${formId} không phải dòng mới nhất của mã ${f.method_code} — xóa dòng mới nhất trước`);
-      const sorted = rows.sort((a, b) => (a.catalog_date < b.catalog_date ? 1 : -1));
-      const used = this._linesOfForms().filter((p) => lineMethod(p) === f.method_code && (this._formAt(f.method_code, p.effective_from, sorted) || {}).form_id === formId);
-      if (used.length) throw businessError('E_FORM_IN_USE', `Hình thức ${formId} đang có ${used.length} đơn giá dùng (tính theo ngày hiệu lực của đơn giá) — không xóa. Muốn đổi cách mô tả thì sửa dòng này hoặc thêm dòng hình thức mới (ngày cập nhật mới); thêm / sửa / xóa đơn giá ở Danh mục › Đơn giá`, { lineCount: used.length, priceIds: used.slice(0, 20).map((p) => p.price_id) });
-      if (rows.length < 2) throw businessError('E_FORM_LAST', `Hình thức ${formId} là dòng duy nhất của mã ${f.method_code} — hệ thống luôn cần một dòng cho mỗi mã hình thức; hãy thêm dòng mới (ngày cập nhật mới) hoặc sửa mô tả`);
-      const prev = sorted[1] && sorted[1].effective_to === addDays(f.catalog_date, -1) ? sorted[1] : null;
-      const reopened = [];
-      if (prev) { tx.update('HINH_THUC_GIA', prev.form_id, { effective_to: '', status: 'ACTIVE' }); reopened.push(prev.form_id); }
-      // không xóa cứng: gói Danh mục chỉ cập nhật/thêm → đóng dòng với hiệu lực kết thúc trước ngày bắt đầu để máy nhận cũng thôi dùng
-      const { before, after } = tx.update('HINH_THUC_GIA', formId, { status: 'CLOSED', effective_to: addDays(f.catalog_date, -1) });
-      tx.audit('FORM_REMOVE', 'HINH_THUC_GIA', formId, before, { ...after, reopened }, { reason: 'Gỡ hình thức giá chưa có đơn giá dùng' });
-      const m = remindTx(tx, this.store, { entity: 'HINH_THUC_GIA', entityId: formId, action: 'REMOVE', summary: `Gỡ hình thức giá ${formId} — ${f.form_name}` });
-      return { removed: formId, methodCode: f.method_code, reopened, warnings: m ? [m] : [] };
-    }, { user: user.username });
-  }
-
   // ─────────────────────── DANH MỤC ĐƠN GIÁ (phẳng) ───────────────────────
   _catalogItems(lines) {
     const cfg = this._cfg(); const rows = this._formRows();
@@ -699,7 +422,6 @@ class CatalogService {
         effectiveFrom: p.effective_from, effectiveTo: p.effective_to || '', status: p.status, isUsed: !!p.is_used, versionNo: p.version_no, rowVersion: p.row_version };
     }).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : a.effectiveFrom > b.effectiveFrom ? -1 : 0) || a.routeCode.localeCompare(b.routeCode, 'vi', { numeric: true }) || (a.priceId < b.priceId ? -1 : 1));
   }
-
   /** Danh mục đơn giá phẳng (chỉ đọc): mọi dòng đơn giá (giá chung, giá của mã, giá riêng hợp đồng; trừ dòng đã gỡ) kèm hình thức có hiệu lực tại ngày hiệu lực của dòng. */
   priceCatalog({ routeCode = '', methodCode = '', status = '' } = {}) {
     if (methodCode && !FORM_METHODS.includes(methodCode)) throw new AppError('VALIDATION_FAILED', 'Mã hình thức không hợp lệ (CO_DINH | THEO_DAU)');
@@ -707,7 +429,6 @@ class CatalogService {
     const items = this._catalogItems(lines);
     return { items, total: items.length };
   }
-
   /** Đơn giá của một tuyến (kèm hình thức có hiệu lực). Chỉ đọc. */
   routePriceLines({ routeCode }) {
     const r = this.store.get('TUYEN_VC', routeCode); if (!r) throw new AppError('NOT_FOUND', `Không có tuyến ${routeCode}`);
@@ -716,6 +437,8 @@ class CatalogService {
   }
 }
 
+// Gộp nhóm phương thức đã tách (cùng prototype → chữ ký và `this` không đổi).
+Object.assign(CatalogService.prototype, routeMethods, formMethods);
 Object.assign(CatalogService.prototype, require('./CatalogPriceCodes')({ AppError, E, FORM_DEFAULTS, FORM_METHODS, FORM_SEED_DATE, MIXED_WARNING, PRICE_FIELDS, PRICE_METHOD_LABEL, formIdOf, isVoidForm, lineMethod, remindTx, toSnake }));
 
 module.exports = { CatalogService, ROUTE_FIELDS, ROUTE_CALC_FIELDS };
