@@ -8,7 +8,7 @@ Nguồn kiểm: nhánh PR #92, commit `58ac625`; CI `48234688923` (5/5 xanh, `te
 |---|---|---|---|
 | TC01 Chức năng nghiệp vụ | PASS | Bộ test nghiệp vụ (`app.e2e`, `acceptance.*`, `import.e2e`…) trong CI `test`/`test-sqlite` | — |
 | TC02 Công thức | PASS | `calc.knownanswer`, `verify:seed` khớp Excel; công thức không đổi | — |
-| TC03 Nhập/sửa/xóa | PASS | `contract.edit`, `tickets.*`, `fuel.*`, `ui.write-actions` | — |
+| TC03 Nhập/sửa/xóa | PASS | `contract.edit`, `period.*`, `fuel.*`, `ui.write-actions` | — |
 | TC04 Dữ liệu sai/trùng | PASS | `contract.edit` (trùng mã không phân biệt hoa/thường), `business.legacy-and-thresholds` | — |
 | TC05 Báo cáo/đối chiếu | PASS | `compare.excel`, `reconcile.*`, `verify:seed` | — |
 | TC06 Nhập xuất định dạng | PASS | `excel.roundtrip`, `import.*`, `exchange.*` | — |
@@ -19,9 +19,9 @@ Nguồn kiểm: nhánh PR #92, commit `58ac625`; CI `48234688923` (5/5 xanh, `te
 | TC11 Phân quyền | PASS | `auth.*` (đăng nhập, khóa, bảo vệ ADMIN cuối) | — |
 | TC12 Sao lưu | PASS | `backup.lifecycle`, `backup.restorefile` | — |
 | TC13 Khôi phục | PASS | `backup.restore-journal`, `backup.restorefile` | — |
-| TC14 Không mất dữ liệu khi nâng cấp | PASS | `upgrade-features`, `hinhthuc.upgrade`, Release run `48234678000`: nâng cấp 1.3.2/1.12.0/1.13.0 giữ canary + dữ liệu | Dữ liệu thử, không phải dữ liệu thật |
+| TC14 Không mất dữ liệu khi nâng cấp | PASS | `upgrade-features`, `hinhthuc.upgrade`, Release run `48234678000`: nâng cấp 1.3.2/1.12.0/1.13.0 giữ canary + dữ liệu | Giữ dữ liệu nghiệp vụ được kiểm ở nâng cấp từ 1.3.2; từ 1.12.0/1.13.0 chỉ kiểm tệp canary, phiên bản, khóa ASAR, cổng kích hoạt, gỡ/cài lại. **Dữ liệu + giấy phép production kích hoạt khi nâng cấp: BLOCKED/NOT_RUN** (cần giấy phép thử từ issuer trên máy Windows cô lập) |
 | TC15 Phục hồi khi nâng cấp lỗi | PASS | `electron.autoupgrade`, `backup.restore-journal`, rollback trong `windows-installer.ps1` | — |
-| TC16 Rủi ro bảo mật | PASS | `renderer.no-unsafe-html` (quét tĩnh toàn renderer), `npm audit` 0, quét `quality` | Không có pentest ngoài |
+| TC16 Rủi ro bảo mật | PASS | `renderer.no-unsafe-html` (quét tĩnh toàn renderer), `npm audit` 0, quét `quality`; không có `.haksetup`/`.hakkey`/`qa-policy.json` trong repo (vectơ tĩnh `tests/fixtures/hak-v4/vectors.json` là khóa thử, không phải khóa production) | Không có pentest ngoài |
 | TC17 Cấp phép offline | PASS | `licensing.*` | — |
 | TC18 Kích hoạt hợp lệ | PASS | `licensing.protocol`, `licensing.electron` | Khóa QA cách ly |
 | TC19 Từ chối giả/hết hạn | PASS | `licensing.company`, `licensing.clock-and-renewal` | — |
@@ -30,12 +30,12 @@ Nguồn kiểm: nhánh PR #92, commit `58ac625`; CI `48234688923` (5/5 xanh, `te
 | TC22 QA tự động cách ly | PASS | Bản QA dựng riêng có `qa-policy.json`; bản phát hành dựng lại sau khi xóa (`assert-no-qa-policy`) | — |
 | TC23 Tạo bộ cài | PASS | Release run `48234678000` (NSIS `/WX`); bộ cài chính thức: xem mục cuối | — |
 | TC24 Cài/khởi động/gỡ | PASS | `windows-installer.ps1` trên GitHub-hosted Windows | Runner, không phải máy Desktop riêng |
-| TC25 Nâng cấp | PASS | Cài đè từ 1.3.2, 1.12.0 (`918c6cb0…`) và 1.13.0 (`99e0aba4…`) — Release run `48234678000` | — |
+| TC25 Nâng cấp | PASS | Cài đè từ 1.3.2 (có dữ liệu), 1.12.0 (`918c6cb0…`) và 1.13.0 (`99e0aba4…`) — Release run `48234678000` | Như TC14: bản 1.12.0/1.13.0 không kiểm dữ liệu/giấy phép production thật |
 | TC26 Không lỗi nghiêm trọng | PASS | 0 fail JSON/SQLite; rà soát độc lập ghi ở báo cáo cuối | — |
 | TC27 Giao diện | PASS | `ui.*`, `units.tabs.e2e`, `vehicle.menu.e2e`, `ui.contrast-scan` | Không có thử nghiệm người dùng thật |
-| TC28 Kiểm thử bắt buộc | PASS | CI 5/5 xanh; `license-center.rc1` ổn định (0/20 lỗi JSON, 0/20 SQLite chạy tuần tự) | Dưới tải CPU gấp 1,5 lần (6 trình duyệt/4 lõi) còn ~4% lượt lỗi do localStorage Chromium — chỉ ảnh hưởng test, không ảnh hưởng sản phẩm |
+| TC28 Kiểm thử bắt buộc | PASS | CI 5/5 xanh; `license-center.rc1`: 40/40 lượt chạy tuần tự không lỗi (một tệp; không phụ thuộc kho dữ liệu) | Khi chạy song song 6 trình duyệt/4 lõi còn ~4% lượt lỗi (5/120); nguyên nhân gốc chưa xác định đầy đủ (khóa localStorage mất sau reload; fixture không có lệnh xóa). Test thuộc License Center, ngoài ứng dụng; CI đã xanh |
 | TC29 Phiên bản, SHA-256, commit | PASS | `BUILD_INFO.json`, `.sha256` đính kèm Release (xem mục cuối) | — |
-| TC30 Kiểm tra độc lập, bàn giao | PASS (có điều kiện) | Rà soát độc lập read-only của agent; không phải chữ ký KCS của người | Chờ chủ sở hữu xác nhận trên máy Windows nội bộ (10 phút, `docs/PHAT_HANH_1.13.1.md`) |
+| TC30 Kiểm tra độc lập, bàn giao | PASS (có điều kiện) | Rà soát read-only trên diff `origin/main...HEAD` bởi một lượt kiểm riêng của agent (không phải chữ ký KCS của người); kiểm tra bộ cài tải về từ Release: xem mục cuối | Chờ chủ sở hữu xác nhận trên máy Windows nội bộ (10 phút, `docs/PHAT_HANH_1.13.1.md`) |
 
 ## Ngoài phạm vi / NOT_RUN (trung thực)
 - NOT_RUN: ký Authenticode, SmartScreen trên Desktop, giấy phép production thật trong CI, 21 mục License Center, Artifact Attestation bắt buộc (V4.0 không yêu cầu; bước chứng thực vẫn chạy trong workflow).

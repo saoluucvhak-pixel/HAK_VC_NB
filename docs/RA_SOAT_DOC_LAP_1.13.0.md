@@ -8,7 +8,7 @@ Không phải chữ ký KCS của người. Phạm vi: diff `d0329b8..HEAD` mã 
 | Giới hạn kỹ thuật 10.000 ký tự áp cả trường không đổi | Trước đây giới hạn là 2.000 nên dữ liệu cũ không thể dài hơn 10.000 → không chặn oan | Đóng; test `business.legacy-and-thresholds` kiểm 2.500 và 20.000 ký tự |
 | STALE_CONTEXT bị nuốt cả khi lệnh ghi đã thành công | Rủi ro giao diện (không thấy toast), không phải rủi ro dữ liệu; có AUDIT_LOG | **Đã đóng ở 1.13.1**: lệnh ghi qua `D.api` không còn bị nuốt khi STALE_CONTEXT; có thông báo và làm mới (test `ui.write-actions`, `ui.stale-context.e2e`) |
 | Excel căn cứ giá không còn chú dẫn ô nhập | Theo chỉ đạo: hướng dẫn nhập phải ở mẫu nhập riêng, không nằm trên bản ký | Mở: tạo mẫu nhập riêng nếu đối tác cần |
-| Ngưỡng cảnh báo 100.000 là giá trị tạm | Đúng | **Đã chuyển vào CONFIG ở 1.13.1** (`KG_REVIEW_ABOVE`, `FUEL_QTY_REVIEW_ABOVE`, `FUEL_PRICE_REVIEW_ABOVE`, mặc định 100000); giá trị vẫn cần chủ sản phẩm xác nhận, không chặn |
+| Ngưỡng cảnh báo 100.000 là giá trị tạm | Đúng | **Đã chuyển vào CONFIG ở 1.13.1** (`IMPORT_REVIEW_KG_ABOVE`, `IMPORT_REVIEW_FUEL_QTY_ABOVE`, `IMPORT_REVIEW_FUEL_PRICE_ABOVE`, mặc định 100000; khóa thiếu trong dữ liệu cũ hiện như hàng ảo ở `config.list` và được tạo khi `config.save`); giá trị vẫn cần chủ sản phẩm xác nhận, không chặn |
 | Mô tả E_QTY_INVALID/E_PRICE_NEGATIVE trong spec lệch nhẹ với code | Chỉ lệch mô tả | **Đã đóng ở 1.13.1**: mô tả trong `shared/errors` → `api_spec` đồng bộ với code (test `spec.issues-sync`) |
 | Thiếu test mã cũ / trùng hoa-thường / trường dài | Test mã cũ và trường dài **đã có** (`business.legacy-and-thresholds`, 5 ca; báo cáo viết trước khi test vào nhánh); trùng hoa-thường **đã bổ sung ở 1.13.1** | Đã đóng |
 
