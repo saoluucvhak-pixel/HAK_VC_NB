@@ -7,6 +7,10 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 - Hợp đồng: kiểm trùng mã không phân biệt hoa/thường khi tạo hoặc đổi mã; bản ghi cũ giữ nguyên mã vẫn sửa được.
 - `setup.init`: băm mật khẩu scrypt bất đồng bộ, ghi nhật ký thời gian từng bước.
 - Spec: mô tả E_QTY_INVALID/E_PRICE_NEGATIVE đồng bộ code; 3 ngưỡng cảnh báo nhập (`KG_REVIEW_ABOVE`, `FUEL_QTY_REVIEW_ABOVE`, `FUEL_PRICE_REVIEW_ABOVE`) chuyển vào CONFIG (dự phòng 100000).
+- Giao diện: mọi lệnh của router được phân loại ghi/đọc bằng test; bổ sung `subcontract.importBatch/delete/updateTerms` và `archive.mount/unmount` vào danh sách lệnh ghi (trước đây kết quả có thể bị nuốt khi đổi màn).
+- Test License Center (`license-center.rc1`, LC-25/29/30/31) hết chập chờn khi máy bận: bỏ các mốc chờ cố định, chờ trạng thái localStorage được áp dụng; kiểm 120+ lượt chạy song song 6 trình duyệt.
+- Quy trình: gỡ `publish-prerelease.yml`; `audit` là cổng bắt buộc (CI và cổng phát hành); `release.yml` kiểm nâng cấp cài đè thật từ cả 1.12.0 và 1.13.0 (xác minh SHA-256 từng bộ cài), `BUILD_INFO.json` ghi bản Stable liền trước.
+- Hồ sơ: thêm `HAK_ACCEPTANCE.md` (30 tiêu chí V4.0) và `docs/PHAT_HANH_1.13.1.md`; gắn nhãn LỊCH SỬ cho tài liệu V3.3/EXE #6/#10.
 - Tái cấu trúc không đổi hành vi: `AppContext.js`, `views/system.js`, `CatalogService.js` tách thành mô-đun. Không đổi công thức giá, khóa công khai HAK, `PRODUCT`, `appId`, chính sách cấp phép.
 
 ## [1.13.0] — Stable nội bộ (08/12/2026, chính sách nghiệm thu tinh gọn V4.0)
