@@ -127,7 +127,7 @@ class QueryService {
       for (const code of t.validation_flags.split(';').filter(Boolean)) items.push({ code, level: 'WARNING', entity: 'PHIEU_CAN', id: t.ticket_id, label: `Phiếu ${t.ticket_no} · ${t.plate_no} · ${t.weigh1_date}` });
     }
     for (const r of this.store.find('GIAO_NHAN_DAU', (x) => !x.is_deleted && x.validation_flags && !x.flags_ack && (!contractId || x.contract_id === contractId) && inRange(x.receive_date, dateFrom, dateTo))) {
-      for (const code of r.validation_flags.split(';').filter(Boolean)) items.push({ code, level: 'WARNING', entity: 'GIAO_NHAN_DAU', id: r.receipt_id, label: `Dầu ${r.receipt_id} · ${r.fuel_vehicle_code} · ${r.receive_date}` });
+      for (const code of r.validation_flags.split(';').filter(Boolean)) items.push({ code, level: 'WARNING', entity: 'GIAO_NHAN_DAU', id: r.receipt_id, contractId: r.contract_id, label: `Dầu ${r.receipt_id} · ${r.fuel_vehicle_code} · ${r.receive_date}` });
     }
     const byCode = {}; for (const i of items) byCode[i.code] = (byCode[i.code] || 0) + 1;
     return { items, total: items.length, byCode, messages: Object.fromEntries(Object.keys(byCode).map((c) => [c, (E.ISSUE && E.ISSUE[c] ? E.ISSUE[c][1] : c)])) };

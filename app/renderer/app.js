@@ -52,6 +52,7 @@
     if (res && res.meta && Array.isArray(res.meta.archiveMounted)) D.archiveBanner(res.meta.archiveMounted);
     if (!res.ok) {
       const e = Object.assign(new Error(res.error.message), res.error);
+      if (D.isLocked && D.isLocked() && e.code === 'SESSION_EXPIRED') throw e; // đang khóa màn hình: giữ nguyên màn đang mở, mở khóa xong sẽ có phiên mới — không đá về đăng nhập, không báo lỗi chồng lên màn khóa
       if (!stale && e.code === 'SESSION_EXPIRED' && action !== 'auth.me') { state.token = ''; D.toast(e.message, 'err'); D.go('login'); }
       if (!quiet) D.toast(errorText(e), 'err');
       if (stale) throw staleError({ cause: e });
@@ -260,8 +261,10 @@
   const exactFmt = new Intl.NumberFormat('vi-VN', { useGrouping: true, minimumFractionDigits: 0, maximumFractionDigits: 6 });
   D.vnExact = (x) => (x === '' || x === null || x === undefined || Number.isNaN(Number(x)) ? '' : exactFmt.format(Number(x)));
   /** Đọc số kiểu vi-VN trong ô form: ',' là thập phân, '.' là ngăn nghìn khi đúng nhóm 3 chữ số (150.000), còn lại '.' là thập phân (0.4). Rỗng → ''; chữ lạ → NaN. */
-  D.parseVn = (v, money = false) => {
-    const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return '';
+  D.parseVn = (v, money = false, negative = false) => {
+    let s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return '';
+    if (negative && s[0] === '-') { const r = s.length > 1 ? D.parseVn(s.slice(1), money, false) : NaN; return typeof r === 'number' && !Number.isNaN(r) ? (r === 0 ? 0 : -r) : NaN; } // ô cho phép số âm (vd bù trừ dầu -100): dấu trừ chỉ ở đầu
+    if (/^\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '').replace('.', ','); // kiểu quốc tế 1,234.56 (dấu phẩy ngăn nghìn đứng TRƯỚC dấu chấm thập phân) = 1234,56 — không nhập nhằng với kiểu Việt
     if (money && /^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, '')); // ô tiền: ',' + đúng 3 chữ số = ngăn nghìn (150,000 → 150000), như D.parseMoney cũ; thập phân khi rõ ràng (1,5)
     if (!money && /^0+\.\d+$/.test(s)) return Number(s); // ô thập phân: "0.400" = 0,4 (nhóm nghìn không bao giờ đứng sau một số 0 đơn lẻ; cùng kết quả với gõ từng ký tự)
     if (/^\d+(\.\d{3})*(,\d+)?$/.test(s) && /^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
@@ -269,9 +272,11 @@
     return NaN;
   };
   /** Định dạng số đang gõ: nghìn '.', thập phân ','. Ô tiền: '.' luôn là ngăn nghìn. Ô số thập phân: '.' cuối nhóm không đủ 3 chữ số = dấu thập phân (gõ 0.4 → 0,4). */
-  D.liveNumber = (s, decimal) => {
+  D.liveNumber = (s, decimal, negative = false) => {
     s = String(s).replace(/[^\d.,-]/g, ''); let ip; let fp = null;
-    if (s.includes('-')) return s; // dấu trừ: không ô số nào dùng số âm → giữ nguyên để báo "nhập sai" (trước đây bị bỏ im lặng, đổi dấu mà không báo)
+    if (negative && s[0] === '-') return `-${D.liveNumber(s.slice(1), decimal)}`; // ô cho phép số âm: dấu trừ đầu chuỗi giữ nguyên, phần còn lại định dạng như số dương
+    if (s.includes('-')) return s;
+    if (/^\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '').replace('.', ','); // dán kiểu quốc tế 1,234.56 → 1234,56 (trước đây bị đọc nhầm thành 1,23456) // dấu trừ: không ô số nào dùng số âm → giữ nguyên để báo "nhập sai" (trước đây bị bỏ im lặng, đổi dấu mà không báo)
     if (!decimal && /^\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replace(/,/g, ''); // ô tiền: dán 1,234,567 (kiểu en-US) = 1.234.567, không phải 1,234567
     const ci = s.indexOf(',');
     const grouped = (t) => /^\d{1,3}(\.\d{3})+$/.test(t);
@@ -285,43 +290,85 @@
     if (fp !== null && ip === '') ip = '0';
     return fp === null ? ip : `${ip},${fp}`;
   };
-  const attachLiveNumber = (inp, decimal) => { const mark = () => inp.setAttribute('aria-invalid', Number.isNaN(D.parseVn(inp.value, !decimal)) ? 'true' : 'false'); inp.addEventListener('blur', () => { const n = D.parseVn(inp.value, !decimal); if (typeof n === 'number' && Number.isFinite(n)) inp.value = D.vnExact(n); mark(); }); inp.addEventListener('input', () => {
+  const attachLiveNumber = (inp, decimal, negative = false) => { const mark = () => inp.setAttribute('aria-invalid', Number.isNaN(D.parseVn(inp.value, !decimal, negative)) ? 'true' : 'false'); inp.addEventListener('blur', () => { const n = D.parseVn(inp.value, !decimal, negative); if (typeof n === 'number' && Number.isFinite(n)) inp.value = D.vnExact(n); mark(); }); inp.addEventListener('input', () => {
     const before = inp.value; const caret = inp.selectionStart == null ? before.length : inp.selectionStart;
-    const next = D.liveNumber(before, decimal);
+    const next = D.liveNumber(before, decimal, negative);
     let sig = (before.slice(0, caret).match(/[\d,]/g) || []).length;
     if (before[caret - 1] === '.' && (next.match(/,/g) || []).length > (before.match(/,/g) || []).length) sig += 1; // vừa gõ '.' và nó thành dấu thập phân ',' → con trỏ nằm SAU dấu phẩy (gõ giữa chuỗi)
     if (next === before) { mark(); return; }
-    inp.value = next; mark(); let n = 0; let pos = next.length; if (caret >= before.length) pos = next.length; /* đang gõ ở cuối ô: con trỏ luôn ở cuối (gõ 0.4 → 0,4) */ else if (sig === 0) pos = 0; else for (let i = 0; i < next.length; i++) { if (/[\d,]/.test(next[i])) n++; if (n === sig) { pos = i + 1; break; } }
+    inp.value = next; mark(); let n = 0; let pos = next.length; if (caret >= before.length) pos = next.length; /* đang gõ ở cuối ô: con trỏ luôn ở cuối (gõ 0.4 → 0,4) */ else if (sig === 0) pos = negative && next[0] === '-' && caret > 0 ? 1 : 0; else for (let i = 0; i < next.length; i++) { if (/[\d,]/.test(next[i])) n++; if (n === sig) { pos = i + 1; break; } }
     try { inp.setSelectionRange(pos, pos); } catch { /* ô không hỗ trợ đặt con trỏ */ }
   }); };
+  /** Ô số của form: type 'number' (nay đọc kiểu Việt/quốc tế như ô tiền / thập phân, KHÔNG dùng <input type=number> vì "18.000" bị hiểu là 18), money, decimal. */
+  const isNumField = (f) => !!(f.money || f.decimal || f.type === 'number');
+  /** Ô số cho phép số âm: type 'number' (như trước đây — vd lít bù trừ -100) hoặc f.negative; ô tiền / thập phân giữ nguyên (không âm). */
+  const allowsNeg = (f) => !!(f.negative || (f.type === 'number' && !f.money && !f.decimal));
+  let errSeq = 0;
   D.form = (fields, values = {}) => {
-    const inputs = {};
+    const inputs = {}; const errEls = {}; const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
     const el = h('div', { class: 'form' }, fields.map((f) => {
       let inp;
       if (f.type === 'select') inp = h('select', { disabled: f.readonly }, (typeof f.options === 'function' ? f.options() : f.options).map(([v, t]) => h('option', { value: v, selected: String(values[f.key] ?? '') === String(v) }, t)));
       else if (f.type === 'textarea') { inp = h('textarea', { rows: f.rows || 3, readonly: f.readonly }); inp.value = values[f.key] ?? ''; }
       else if (f.type === 'check') { inp = h('input', { type: 'checkbox', checked: !!values[f.key], disabled: f.readonly }); return h('label', { class: `check ${f.full ? 'field full' : ''}` }, inp, f.label); }
-      else if (f.money || f.decimal) {
-        inp = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: values[f.key] === '' || values[f.key] === undefined || values[f.key] === null ? '' : D.vnExact(values[f.key]), readonly: f.readonly, placeholder: f.placeholder || (f.money ? 'vd 150.000' : 'vd 12,5') });
-        if (!f.readonly) attachLiveNumber(inp, !!f.decimal);
+      else if (isNumField(f)) {
+        const dec = !f.money; const neg = allowsNeg(f);
+        inp = h('input', { type: 'text', inputmode: neg ? 'text' : 'decimal', autocomplete: 'off', value: values[f.key] === '' || values[f.key] === undefined || values[f.key] === null ? '' : D.vnExact(values[f.key]), readonly: f.readonly, placeholder: f.placeholder || (f.money ? 'vd 150.000' : 'vd 12,5') });
+        if (!f.readonly) attachLiveNumber(inp, dec, neg);
       }
-      else inp = h('input', { type: f.type || 'text', value: values[f.key] ?? '', step: f.step || (f.type === 'number' ? 'any' : null), readonly: f.readonly, placeholder: f.placeholder || '' });
+      else inp = h('input', { type: f.type || 'text', value: values[f.key] ?? '', step: f.step || null, readonly: f.readonly, placeholder: f.placeholder || '' });
       inputs[f.key] = inp;
-      return h('label', { class: `field ${f.full ? 'full' : ''}` }, h('span', {}, f.label + (f.required ? ' *' : '')), inp, f.unitPick && !f.readonly ? unitPicker(inp) : null, f.hint ? h('span', { class: 'hint' }, f.hint) : null);
+      const err = errEls[f.key] = h('span', { class: 'field-err', id: `ferr-${++errSeq}`, role: 'alert', hidden: true });
+      return h('label', { class: `field ${f.full ? 'full' : ''}` }, h('span', {}, f.label + (f.required ? ' *' : '')), inp, f.unitPick && !f.readonly ? unitPicker(inp) : null, f.hint ? h('span', { class: 'hint' }, f.hint) : null, err);
     }).map((node, i) => { const f = fields[i]; if (f.type === 'check') inputs[f.key] = node.querySelector('input'); return node; }));
-    el.values = () => Object.fromEntries(fields.map((f) => {
-      const i = inputs[f.key]; if (f.type === 'check') return [f.key, i.checked];
-      const v = i.value; if (f.money || f.decimal) return [f.key, D.parseVn(v, !!f.money)]; if (f.type === 'number') return [f.key, v === '' ? '' : Number(v)]; return [f.key, v];
-    }));
+    const valueOf = (f) => {
+      const i = inputs[f.key]; if (f.type === 'check') return i.checked;
+      const v = i.value; if (isNumField(f)) return D.parseVn(v, !!f.money, allowsNeg(f)); return v;
+    };
+    el.values = () => Object.fromEntries(fields.map((f) => [f.key, valueOf(f)]));
     el.inputs = inputs;
+    // lỗi nội tuyến dưới từng ô (aria-invalid + thông báo đỏ), không chỉ toast
+    const msgOf = (f) => {
+      if (f.readonly || f.type === 'check') return '';
+      const v = valueOf(f);
+      if (isNumField(f) && typeof v === 'number' && Number.isNaN(v)) return 'Số nhập sai — chỉ dùng chữ số, dấu chấm ngăn nghìn, dấu phẩy thập phân (vd 18.000 hoặc 12,5)';
+      if (f.required && (v === '' || v === null || v === undefined)) return 'Chưa nhập';
+      return '';
+    };
+    const showErr = (key, msg) => {
+      const i = inputs[key]; const e = errEls[key]; if (!i || !e) return;
+      e.textContent = msg || ''; e.hidden = !msg;
+      if (msg) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); }
+      else { i.setAttribute('aria-invalid', 'false'); if (i.getAttribute('aria-describedby') === e.id) i.removeAttribute('aria-describedby'); }
+    };
+    el.setError = showErr;
+    /** Kiểm toàn form: hiện lỗi dưới từng ô, focus ô lỗi đầu tiên; trả danh sách [{key,label,message}] (rỗng = hợp lệ). */
+    el.validate = () => {
+      const bad = [];
+      for (const f of fields) { const m = msgOf(f); showErr(f.key, m); if (m) bad.push({ key: f.key, label: f.label, message: m }); }
+      if (bad.length) { const i = inputs[bad[0].key]; if (i && i.focus) i.focus(); }
+      return bad;
+    };
+    for (const f of fields) {
+      const i = inputs[f.key]; if (f.type === 'check' || f.readonly) continue;
+      const again = () => { if (!errEls[f.key].hidden) showErr(f.key, msgOf(f)); }; // đang báo lỗi: sửa xong thì tự hết
+      i.addEventListener('input', again); i.addEventListener('change', again);
+      if (isNumField(f)) i.addEventListener('blur', () => showErr(f.key, i.value.trim() && Number.isNaN(valueOf(f)) ? msgOf(f) : ''));
+    }
+    const snap = JSON.stringify(el.values());
+    /** Đã sửa so với lúc mở form (so giá trị, không tính gõ rồi trả lại như cũ). */
+    el.isDirty = () => JSON.stringify(el.values()) !== snap;
     return el;
   };
   D.formModal = ({ title, fields, values, submit, wide }) => {
     const f = D.form(fields, values);
     D.modal({ title, body: f, wide, actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu', primary: true, run: async () => {
-      const v = f.values(); const miss = fields.filter((x) => x.required && (v[x.key] === '' || v[x.key] === null)).map((x) => x.label);
-      if (miss.length) { D.toast(`Chưa nhập: ${miss.join(', ')}`, 'err'); return false; }
-      await submit(v); return true;
+      const bad = f.validate();
+      if (bad.length) {
+        const miss = bad.filter((x) => x.message === 'Chưa nhập').map((x) => x.label); const wrong = bad.filter((x) => x.message !== 'Chưa nhập').map((x) => x.label);
+        D.toast([miss.length ? `Chưa nhập: ${miss.join(', ')}` : '', wrong.length ? `Số nhập sai: ${wrong.join(', ')}` : ''].filter(Boolean).join(' · '), 'err'); return false;
+      }
+      await submit(f.values()); return true;
     } }] });
   };
 
@@ -444,6 +491,70 @@
       bar.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('.filters input:not([type=checkbox]):not([type=button])')) { e.preventDefault(); apply.click(); } });
     }
   };
+
+
+  // ───────── Khóa màn hình khi không thao tác (chế độ có tài khoản: ACCOUNT và bản cài cũ LEGACY; chế độ một người dùng SINGLE không khóa) ─────────
+  // Không chuột / phím quá SESSION_IDLE_MINUTES → phủ màn hình, đòi mật khẩu của tài khoản đang đăng nhập. KHÔNG đổi màn đang mở, không đóng hộp thoại / form đang gõ,
+  // không đổi công ty: mở khóa = đăng nhập lại (phiên mới) rồi gỡ lớp phủ. Khi người dùng còn thao tác, định kỳ gọi auth.me để phiên phía máy chủ không hết hạn trước khi màn hình khóa.
+  let lockEl = null; let lastActive = Date.now(); let lastPing = Date.now(); let lockedInert = []; let lockOpener = null;
+  D.isLocked = () => !!lockEl;
+  const idleMs = () => { const m = Number(state.boot && state.boot.config && state.boot.config.SESSION_IDLE_MINUTES); return (Number.isFinite(m) && m > 0 ? m : 60) * 60000; };
+  const lockable = () => !!(state.boot && state.boot.loginMode !== 'SINGLE' && state.token && !['login', 'setup'].includes(state.view));
+  const unlockUi = () => {
+    for (const n of lockedInert) { n.inert = false; n.removeAttribute('aria-hidden'); }
+    lockedInert = [];
+    if (lockEl) { lockEl.remove(); lockEl = null; }
+    lastActive = Date.now(); lastPing = Date.now();
+    if (lockOpener && lockOpener.isConnected && lockOpener.focus) lockOpener.focus(); lockOpener = null; // trả focus về ô đang gõ dở
+  };
+  D.lockScreen = () => {
+    if (lockEl || !lockable()) return false;
+    lockOpener = document.activeElement;
+    const user = state.boot.user || {}; const minutes = Math.round((idleMs() / 60000) * 100) / 100;
+    const pw = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mật khẩu', 'data-testid': 'idle-lock-password', required: true });
+    const err = h('p', { class: 'field-err', role: 'alert', hidden: true });
+    const go = h('button', { class: 'btn primary', type: 'submit', 'data-testid': 'idle-lock-unlock' }, 'Mở khóa');
+    const form = h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault(); if (!pw.value) { err.textContent = 'Nhập mật khẩu để mở khóa'; err.hidden = false; pw.setAttribute('aria-invalid', 'true'); pw.focus(); return; }
+      go.disabled = true; err.hidden = true;
+      try {
+        const r = await raw('auth.login', { username: user.username, password: pw.value });
+        if (!r || !r.ok) { const msg = (r && r.error && r.error.message) || 'Không mở khóa được'; err.textContent = msg; err.hidden = false; pw.setAttribute('aria-invalid', 'true'); pw.select(); pw.focus(); return; }
+        if (r.data.user && r.data.user.username && r.data.user.username !== user.username) { err.textContent = 'Tài khoản không khớp với phiên đang mở'; err.hidden = false; return; }
+        try { await raw('auth.logout', {}); } catch { /* phiên cũ có thể đã hết hạn — bỏ qua */ }
+        state.token = r.data.token; pw.value = ''; unlockUi();
+      } catch (ex) { err.textContent = `Không mở khóa được: ${(ex && ex.message) || ex}`; err.hidden = false; }
+      finally { go.disabled = false; }
+    } },
+    h('label', { class: 'field' }, h('span', {}, `Mật khẩu của ${user.fullName || user.username}`), pw), err,
+    h('div', { class: 'btns' }, go, h('button', { class: 'btn', type: 'button', 'data-testid': 'idle-lock-logout', onclick: async () => { try { await raw('auth.logout', {}); } catch { /* bỏ qua */ } state.token = ''; state.boot = null; unlockUi(); D.go('login'); } }, 'Đăng xuất')));
+    lockEl = h('div', { class: 'idle-lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Màn hình đã khóa', 'data-testid': 'idle-lock' },
+      h('div', { class: 'idle-lock-card' }, h('div', { class: 'logo', 'aria-hidden': 'true' }, 'VC'), h('h2', {}, 'Màn hình đã khóa'),
+        h('p', { class: 'small muted' }, `Không thao tác quá ${D.vn(minutes, minutes % 1 ? 2 : 0)} phút nên màn hình được che lại. Công việc đang mở được giữ nguyên — nhập mật khẩu để tiếp tục.`), form));
+    lockedInert = [...document.body.children].filter((n) => n.tagName !== 'SCRIPT');
+    for (const n of lockedInert) { n.inert = true; n.setAttribute('aria-hidden', 'true'); }
+    document.body.append(lockEl); pw.focus();
+    return true;
+  };
+  const noteActive = () => { if (!lockEl) lastActive = Date.now(); };
+  for (const ev of ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, noteActive, { capture: true, passive: true });
+  // khóa rồi thì phím tắt / Esc / Ctrl+Enter của hộp thoại bên dưới không được chạy; Tab xoay vòng trong màn khóa
+  window.addEventListener('keydown', (e) => {
+    if (!lockEl) return;
+    if (e.key === 'Tab') {
+      const f = [...lockEl.querySelectorAll('input, button')].filter((x) => !x.disabled); if (!f.length) return;
+      const i = f.indexOf(document.activeElement); e.preventDefault(); e.stopImmediatePropagation();
+      f[(i + (e.shiftKey ? f.length - 1 : 1) + (i < 0 ? 0 : 0)) % f.length].focus();
+    } else if (e.key === 'Escape' || (e.ctrlKey && e.key === 'Enter')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  const idleTick = () => {
+    if (lockEl || !lockable()) return;
+    const now = Date.now(); const ms = idleMs();
+    if (now - lastActive >= ms) { D.lockScreen(); return; }
+    if (lastActive > lastPing && now - lastPing >= Math.max(1000, Math.min(60000, ms / 4))) { lastPing = now; raw('auth.me', {}).catch(() => {}); } // còn thao tác → giữ phiên phía máy chủ
+  };
+  setInterval(idleTick, 1000);
+  document.addEventListener('visibilitychange', idleTick);
 
   const renderGuard = D.latest();
   async function render() {

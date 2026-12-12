@@ -381,12 +381,26 @@
       { key: 'route_code', label: 'Mã tuyến', type: 'select', options: D.routeOptions(false), readonly: locked }, { key: 'ldd', label: 'LDĐ' }, { key: 'origin', label: 'Nguồn gốc' }, { key: 'customer', label: 'Khách hàng' },
       { key: 'weigh_type', label: 'Kiểu cân' }, { key: 'transport_unit_name', label: 'Đơn vị VC' }, { key: 'reason', label: 'Lý do sửa', full: true }];
     const form = D.form(fields, t);
+    // cảnh báo trực quan khi KL hàng lệch |Cân 2 − Cân 1| quá dung sai (cùng luật với khi nhập từ Excel: W_KG_MISMATCH, dung sai KG_CHECK_TOLERANCE)
+    const tol = Number((D.state.boot.config || {}).KG_CHECK_TOLERANCE || 0);
+    const mismatch = h('p', { class: 'small warn-line', role: 'status', 'data-testid': 'kg-mismatch', hidden: true });
+    const checkKg = () => {
+      const v = form.values(); const w1 = v.weight1_kg; const w2 = v.weight2_kg; const net = v.net_kg;
+      const ok = [w1, w2, net].every((x) => typeof x === 'number' && Number.isFinite(x));
+      const diff = ok ? Math.abs(w2 - w1) : 0;
+      const bad = ok && Math.abs(net - diff) > tol;
+      mismatch.hidden = !bad;
+      mismatch.textContent = bad ? `Lệch cân: |Cân lần 2 − Cân lần 1| = ${D.vnAuto(diff)} kg nhưng KL hàng = ${D.vnAuto(net)} kg (lệch ${D.vnAuto(Math.round(Math.abs(net - diff) * 100) / 100)} kg${tol ? `, dung sai ${D.vnAuto(tol)} kg` : ''}). Kiểm tra lại trước khi lưu.` : '';
+      for (const k of ['weight1_kg', 'weight2_kg', 'net_kg']) form.inputs[k].classList.toggle('kg-mismatch', bad);
+    };
+    for (const k of ['weight1_kg', 'weight2_kg', 'net_kg']) form.inputs[k].addEventListener('input', checkKg);
+    checkKg();
     const body = h('div', {}, h('p', {}, h('b', { class: 'mono' }, `Phiếu ${t.ticket_no}`), ` · ${D.dmy(t.weigh1_date)} · ${t.plate_no}`),
       t.warehouse ? h('p', { class: 'small' }, `Kho: ${t.warehouse}`) : null,
       t.import_note ? h('p', { class: 'small' }, `Ghi chú nhập: ${t.import_note}`) : null,
       locked ? h('p', { class: 'small' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được cột mô tả (bắt buộc lý do).') : null,
       h('h2', {}, 'Kỳ đang dùng'), g.usages.length ? h('ul', {}, g.usages.map((u) => h('li', {}, D.tag(u.status), ' ', u.periodCode))) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào'),
-      D.writer() ? form : null, h('h2', { style: { marginTop: '14px' } }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono', style: { whiteSpace: 'pre-wrap' } }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
+      D.writer() ? form : null, D.writer() ? mismatch : null, h('h2', { style: { marginTop: '14px' } }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono', style: { whiteSpace: 'pre-wrap' } }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
       h('h2', {}, 'Lịch sử sửa'), D.table({ columns: [{ key: 'ts', label: 'Lúc', fmt: 'datetime' }, { key: 'username', label: 'Người' }, { key: 'action', label: 'Việc' }, { key: 'after_json', label: 'Nội dung' }, { key: 'reason', label: 'Lý do' }], rows: g.audit, maxHeight: '220px' }));
     if (t.is_deleted) {
       D.modal({ title: 'Phiếu cân đã xóa', drawer: true, body, actions: D.writer() ? [{ label: 'Khôi phục phiếu', primary: true, run: async () => { await D.api('tickets.restore', { ticketId, reason: 'Khôi phục' }); D.toast(`Đã khôi phục phiếu ${t.ticket_no}`, 'ok'); reload(); return true; } }] : [] });
@@ -395,6 +409,7 @@
     const actions = D.writer() ? [{ label: 'Xóa phiếu', danger: true, run: async () => { const r = await D.confirm({ title: 'Xóa phiếu cân', message: 'Xóa mềm — vẫn còn trong lịch sử.', reason: true, danger: true }); if (!r) return false; await D.api('tickets.softDelete', { ticketId, reason: r }); reload(); return true; } },
       ...(t.validation_flags && !t.flags_ack ? [{ label: 'Xác nhận cảnh báo (giữ nguyên)', run: async () => { const r = await D.confirm({ title: 'Giữ nguyên dữ liệu', message: `Cảnh báo: ${t.validation_flags}`, reason: true }); if (!r) return false; await D.api('tickets.ackFlags', { ticketIds: [ticketId], note: r }); reload(); return true; } }] : []),
       { label: 'Lưu thay đổi', primary: true, run: async () => {
+        const bad = form.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
         const v = form.values(); const changes = {}; for (const f of fields) if (f.key !== 'reason' && String(v[f.key] ?? '') !== String(t[f.key] ?? '')) changes[f.key] = v[f.key];
         if (!Object.keys(changes).length) return true;
         const r = await D.api('tickets.update', { ticketId, changes, rowVersion: t.row_version, reason: v.reason });
@@ -508,25 +523,76 @@
       { key: 'purchase_date', label: 'Ngày mua dầu', type: 'date' }, { key: 'giver_unit_code', label: 'Bên giao dầu', type: 'select', options: D.unitOptions(), readonly: !!(last && last.giver_unit_code), hint: last && last.giver_unit_code ? '1 hợp đồng chỉ 1 bên giao — theo các dòng dầu đã có' : '' },
       { key: 'fuel_depot', label: 'Kho nhận dầu', hint: 'kho / cây xăng xe nhận dầu — nhiều kho vẫn tính chung' }], { receive_date: D.today(), giver_unit_code: giver });
     D.modal({ title: 'Nhập tay dòng dầu', body: f, actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu', primary: true, run: async () => {
-      const r = await D.api('fuel.saveRows', { contractId, rows: [f.values()], acceptWarnings: true, clientRequestId: D.rid() }); D.toast(`Đã thêm ${r.inserted} dòng`, 'ok'); reload(); return true; } }] });
+      const bad = f.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
+      const rows = [f.values()];
+      // lần 1 KHÔNG tự chấp nhận cảnh báo: backend trả cảnh báo (vượt ngưỡng lít / đơn giá, bù trừ, khác bên giao…) → liệt kê cho người dùng chủ động xác nhận rồi mới gửi lại (mã yêu cầu mới)
+      let accept = false;
+      for (;;) {
+        try {
+          const r = await D.api('fuel.saveRows', { contractId, rows, acceptWarnings: accept, clientRequestId: D.rid() }, { quiet: true });
+          if (!r.inserted) { D.toast(r.duplicates ? 'Dòng này trùng với dòng dầu đã có (cùng ngày, xe, số lít, đơn giá, bên giao) — không thêm.' : 'Không có dòng nào được thêm.', 'err', 7000); return false; }
+          D.toast(`Đã thêm ${r.inserted} dòng${r.duplicates ? ` · bỏ ${r.duplicates} dòng trùng` : ''}`, 'ok'); reload(); return true;
+        } catch (e) {
+          if (e.stale) throw e;
+          const issues = ((e.details && e.details.rows) || []).flatMap((x) => x.issues || []);
+          if (!accept && e.code === 'VALIDATION_FAILED' && issues.length) { // cảnh báo → hỏi
+            if (!(await fuelWarnConfirm(issues))) return false; accept = true; continue;
+          }
+          D.toast(issues.length ? `${e.message}: ${issues.map((i) => i.message).join(' · ')}` : D.errorText(e), 'err', 9000); return false;
+        }
+      }
+    } }] });
+  }
+  /** Hộp thoại liệt kê CHI TIẾT từng cảnh báo của dòng dầu nhập tay; trả true khi người dùng chủ động xác nhận lưu. */
+  function fuelWarnConfirm(issues) {
+    return new Promise((resolve) => {
+      let done = false;
+      D.modal({ title: 'Cảnh báo khi nhập dầu — cần bạn xác nhận', body: h('div', { 'data-testid': 'fuel-warnings' },
+        h('p', {}, `Có ${issues.length} cảnh báo. Giá trị vẫn hợp lệ nhưng bất thường — kiểm tra lại số liệu rồi mới xác nhận lưu.`),
+        h('ul', { class: 'fuel-warn-list' }, issues.map((i) => h('li', {}, h('span', { class: 'tag warn' }, 'Cảnh báo'), ' ', i.message, ' ', h('span', { class: 'mono small muted' }, i.code))))),
+      actions: [{ label: 'Quay lại sửa', run: () => { done = true; resolve(false); } }, { label: 'Xác nhận và lưu', primary: true, run: () => { done = true; resolve(true); } }],
+      onClose: () => { if (!done) resolve(false); } });
+    });
   }
   function fuelEdit(r, reload) {
-    const fields = [{ key: 'receive_date', label: 'Ngày nhận', type: 'date' }, { key: 'fuel_vehicle_code', label: 'Mã xe' }, { key: 'qty_liter', label: 'Số lít', type: 'number' },
-      { key: 'fuel_price_excl_vat', label: 'Đơn giá (chưa VAT)', type: 'number' }, { key: 'purchase_date', label: 'Ngày mua', type: 'date' }, { key: 'giver_unit_code', label: 'Đơn vị (bên giao dầu)', type: 'select', options: D.unitOptions() }, { key: 'fuel_depot', label: 'Kho nhận dầu' }, { key: 'reason', label: 'Lý do', full: true }];
+    // dòng dầu thuộc kỳ đã xác nhận / khóa: chỉ sửa được kho nhận dầu (mô tả) kèm lý do — khớp RecordService.updateFuel
+    const locked = !!(r.period && r.period.status !== 'NHAP');
+    const routes = D.routeOptions(false); if (r.route_code && !routes.some(([c]) => c === r.route_code)) routes.push([r.route_code, `${r.route_code} (không còn trong danh mục đang dùng)`]);
+    const fields = [{ key: 'receive_date', label: 'Ngày nhận', type: 'date', readonly: locked }, { key: 'route_code', label: 'Mã tuyến', type: 'select', options: routes, readonly: locked }, { key: 'fuel_vehicle_code', label: 'Mã xe', readonly: locked },
+      { key: 'qty_liter', label: 'Số lít (bù trừ: số âm)', type: 'number', readonly: locked }, { key: 'fuel_price_excl_vat', label: 'Đơn giá (chưa VAT)', type: 'number', readonly: locked }, { key: 'purchase_date', label: 'Ngày mua', type: 'date', readonly: locked },
+      { key: 'giver_unit_code', label: 'Đơn vị (bên giao dầu)', type: 'select', options: D.unitOptions(), readonly: locked }, { key: 'fuel_depot', label: 'Kho nhận dầu' }, { key: 'reason', label: locked ? 'Lý do (bắt buộc)' : 'Lý do', required: locked, full: true }];
     const f = D.form(fields, r);
-    D.modal({ title: `Dòng dầu ${r.receipt_id}`, body: f, actions: [{ label: 'Xóa', danger: true, run: async () => { const x = await D.confirm({ title: 'Xóa dòng dầu', message: 'Xóa mềm.', reason: true, danger: true }); if (!x) return false; await D.api('fuel.softDelete', { receiptId: r.receipt_id, reason: x }); reload(); return true; } },
-      { label: 'Lưu', primary: true, run: async () => { const v = f.values(); const changes = {}; for (const k of ['receive_date', 'fuel_vehicle_code', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot']) if (String(v[k] ?? '') !== String(r[k] ?? '')) changes[k] = v[k];
+    const flagged = !!(r.validation_flags && !r.flags_ack);
+    const body = h('div', {}, h('div', { 'data-testid': 'fuel-period' }, h('h2', { style: { marginTop: 0 } }, 'Kỳ đang dùng'),
+        r.period ? h('p', {}, D.tag(r.period.status), ' ', h('span', { class: 'mono' }, r.period.periodCode)) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào (chưa tính)')),
+      locked ? h('p', { class: 'small', role: 'note' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được Kho nhận dầu (kèm lý do). Số liệu khác phải mở lại kỳ.') : null,
+      r.validation_flags ? h('p', { class: 'small', 'data-testid': 'fuel-flags' }, h('span', { class: `tag ${flagged ? 'warn' : 'mute'}` }, flagged ? 'Cảnh báo' : 'Đã xác nhận cảnh báo'), ` ${r.validation_flags}`) : null, f);
+    D.modal({ title: `Dòng dầu ${r.receipt_id}`, body, actions: [{ label: 'Xóa', danger: true, run: async () => { const x = await D.confirm({ title: 'Xóa dòng dầu', message: 'Xóa mềm.', reason: true, danger: true }); if (!x) return false; await D.api('fuel.softDelete', { receiptId: r.receipt_id, reason: x }); reload(); return true; } },
+      ...(flagged ? [{ label: 'Xác nhận cảnh báo (giữ nguyên)', run: async () => { const x = await D.confirm({ title: 'Giữ nguyên dữ liệu', message: `Cảnh báo: ${r.validation_flags}`, reason: true }); if (!x) return false; await D.api('fuel.ackFlags', { receiptIds: [r.receipt_id], note: x }); reload(); return true; } }] : []),
+      { label: 'Lưu', primary: true, run: async () => {
+        const bad = f.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
+        const v = f.values(); const changes = {};
+        for (const k of locked ? ['fuel_depot'] : ['receive_date', 'route_code', 'fuel_vehicle_code', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot']) if (String(v[k] ?? '') !== String(r[k] ?? '')) changes[k] = v[k];
+        if (!Object.keys(changes).length) return true;
         await D.api('fuel.update', { receiptId: r.receipt_id, changes, rowVersion: r.row_version, reason: v.reason }); reload(); return true; } }] });
   }
 
   // ───────── Kiểm tra dữ liệu ─────────
+  /** Mở hộp sửa dòng dầu từ màn Kiểm tra dữ liệu: nạp lại danh sách dầu của hợp đồng để có kỳ đang dùng / cờ cảnh báo / rowVersion mới nhất. */
+  async function openFuelById(receiptId, contractId) {
+    if (!contractId) { D.toast(`Không mở được dòng dầu ${receiptId}`, 'err'); return; }
+    const list = await D.api('fuel.list', { contractId }); const row = list.items.find((x) => x.receipt_id === receiptId);
+    if (!row) { D.toast(`Dòng dầu ${receiptId} không còn trong danh sách`, 'err'); return; }
+    fuelEdit(row, () => D.go('validation'));
+  }
   D.views.validation = {
     async render() {
       const d = await D.api('validation.run', {});
       return D.page('Kiểm tra dữ liệu', 'Cảnh báo chưa xử lý của phiếu cân / dầu', [],
         h('div', { class: 'kpis' }, Object.entries(d.byCode).map(([c, n]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, c), h('div', { class: 'v' }, D.vn(n)), h('div', { class: 'small muted' }, d.messages[c] || '')))),
         h('div', { class: 'card flush' }, D.table({ rows: d.items, columns: [{ key: 'code', label: 'Mã' }, { key: 'entity', label: 'Loại' }, { key: 'label', label: 'Bản ghi' },
-          { key: 'x', label: '', render: (r) => (r.entity === 'PHIEU_CAN' ? h('button', { class: 'btn small', onclick: () => ticketDrawer(r.id, () => D.go('validation')) }, 'Mở') : '') }], empty: 'Không có cảnh báo tồn đọng' })));
+          { key: 'x', label: '', render: (r) => (r.entity === 'PHIEU_CAN' ? h('button', { class: 'btn small', onclick: () => ticketDrawer(r.id, () => D.go('validation')) }, 'Mở')
+            : r.entity === 'GIAO_NHAN_DAU' ? h('button', { class: 'btn small', onclick: () => openFuelById(r.id, r.contractId) }, 'Mở') : '') }], empty: 'Không có cảnh báo tồn đọng' })));
     },
   };
 })();
