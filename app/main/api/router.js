@@ -195,6 +195,7 @@ const ROUTES = {
   'data.exportJson': [null, (ctx, p, s) => (p.file ? ctx.exportJsonShare({ file: p.file, user: s.user }) : ctx.exportJsonSnapshot({ dest: p.dest, user: s.user }))],
   'data.changeFolder': [null, (ctx, p, s) => ctx.changeFolder({ ...p, user: s.user })],
   'storage.info': [null, (ctx) => ctx.storageInfo()],
+  'storage.stats': [null, (ctx) => ctx.storageStats()],
   'storage.migrate': [null, async (ctx, p, s) => { const r = await ctx.migrateStorage({ dryRun: !!p.dryRun, user: s.user }); return { verified: r.verified, dryRun: r.dryRun, safetyBackup: r.safetyBackup, rows: r.report.verification.rows, closedPeriods: r.report.verification.closedPeriods, sourceUnchanged: r.report.sourceUnchanged, ...ctx.storageInfo() }; }],
   'storage.revert': [null, async (ctx, p, s) => { await ctx.revertStorage({ user: s.user }); return ctx.storageInfo(); }],
   'storage.exportJson': [null, (ctx, p) => ctx.exportStorageToJson({ dest: p.dest })],

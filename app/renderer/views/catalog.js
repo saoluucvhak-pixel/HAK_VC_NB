@@ -2,14 +2,14 @@
 /* Danh mục tuyến (4.4) · Hợp đồng vận chuyển · Đơn giá (4.5) · Nhắc sửa danh mục ở các nhà máy còn lại (chốt 25/09/2026) */
 (function () {
   const D = window.DGVC; const { h } = D;
-  const syncNote = () => h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Bản cài nào cũng sửa được danh mục. Mỗi lần sửa, APP nhắc sửa giống ở các nhà máy còn lại — xem mục "Nhắc sửa danh mục".');
+  const syncNote = () => h('p', { class: 'small muted u-m-6_0_0' }, 'Bản cài nào cũng sửa được danh mục. Mỗi lần sửa, APP nhắc sửa giống ở các nhà máy còn lại — xem mục "Nhắc sửa danh mục".');
 
   // ───────── Tuyến ─────────
   const ROUTE_FIELDS = (isNew) => [
     { key: 'catalogDate', label: 'Ngày cập nhật', type: 'date', hint: isNew ? 'mặc định hôm nay, điền tay được' : 'ngày chỉnh sửa gần nhất (để trống / giữ nguyên = hôm nay khi có sửa)' },
     { key: 'routeCode', label: 'Mã tuyến', required: true, readonly: !isNew, hint: isNew ? 'đã gợi ý mã kế tiếp, sửa được trước khi lưu; sửa giống ở các nhà máy còn lại — không đổi được về sau' : 'không đổi được' },
     { key: 'routeName', label: 'Tên tuyến', required: true, hint: 'vd "Xã Quế Sơn - Tiên Sa"' },
-    { key: 'distanceKm', label: 'Cự ly (km)', type: 'number', required: true }, { key: 'tripDistanceKm', label: 'Cự ly chuyến (km)', type: 'number', hint: 'trống = 2 × cự ly (đi + về)' },
+    { key: 'distanceKm', label: 'Cự ly (km)', type: 'number', required: true, max: 5000 }, { key: 'tripDistanceKm', label: 'Cự ly chuyến (km)', type: 'number', max: 5000, hint: 'trống = 2 × cự ly (đi + về)' },
     { key: 'uom', label: 'ĐVT mặc định', type: 'select', hint: 'dòng đơn giá có thể chọn ĐVT khác; dòng đơn giá cũ chưa chọn thì theo ĐVT này', options: [['TAN', 'Tấn'], ['M3', 'M³']] }, { key: 'catalogUnitCode', label: 'Đơn vị trong bảng giá', type: 'select', options: D.unitOptions(true) },
     { key: 'fromPlace', label: 'Điểm đi (in diễn giải hóa đơn)', full: true, hint: 'trống = phần trước dấu " - " của tên tuyến' },
     { key: 'toPlace', label: 'Điểm đến (in diễn giải hóa đơn)', full: true, hint: 'trống = phần sau dấu " - " của tên tuyến' },
@@ -107,7 +107,7 @@
       const page = D.page('Danh mục tuyến', '4 · Danh mục tuyến độc lập — tham chiếu cự ly, ĐVT, điểm đi/đến cho Đơn giá và Hợp đồng', [D.writer() ? h('button', { class: 'btn primary', onclick: add }, 'Thêm tuyến') : null],
         h('div', { class: 'card' },
           sfSlot,
-          h('label', { class: 'check', for: 'ina', style: { marginTop: '8px' } }, inactive, 'Hiện cả tuyến ngừng dùng'),
+          h('label', { class: 'check u-mt-8', for: 'ina' }, inactive, 'Hiện cả tuyến ngừng dùng'),
           syncNote()), layout);
       await load();
       return page;
@@ -119,7 +119,7 @@
     pricecodes: ['Đơn giá', 'Danh mục đơn giá theo tuyến; mỗi đơn giá có Hình thức giá (Đơn giá cố định / Đơn giá điều chỉnh theo giá dầu) chọn từ Danh mục › Hình thức giá. Hợp đồng chọn đơn giá khi lập hợp đồng.'],
     basis: ['Báo cáo giá hợp đồng', 'Chỉ xem: giá nào đang được áp cho từng hợp đồng / tuyến / ngày.']
   };
-  D.priceScreenNote = (current) => h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, (PRICE_SCREENS[current] || [])[1] || '', ' Xem thêm: ',
+  D.priceScreenNote = (current) => h('p', { class: 'small muted u-m-0_0_8' }, (PRICE_SCREENS[current] || [])[1] || '', ' Xem thêm: ',
     Object.entries(PRICE_SCREENS).filter(([v]) => v !== current).map(([v, [name]], i) => [i ? ' · ' : '', h('button', { class: 'btn small', onclick: () => D.go(v) }, name + ' →')]));
 
   // ───────── Căn cứ tính giá ký hợp đồng (Tầng A) ─────────
@@ -211,7 +211,7 @@
         ...D.routeOptions(false).map(([v, t]) => h('option', { value: v, selected: v === (p.routeCode || 'VC.007') }, t)),
         h('option', { value: '' }, '— Tất cả tuyến —')
       );
-      const parentBar = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0' } });
+      const parentBar = h('div', { class: 'u-d-flex u-fwr-wrap u-gap-6 u-m-8_0' });
       const out = h('div');
       const PF = D.priceFormFields();
       const routeNameOf = (rc) => ((D.state.boot.routes || []).find((x) => x.route_code === rc) || {}).route_name || '';
@@ -223,7 +223,7 @@
             class: `btn small${activeCode === c.price_code ? ' primary' : ''}`,
             onclick: () => { activeCode = c.price_code; selCode.value = c.price_code; sel.value = ''; load(); }
           }, `${c.price_code} (${c.lineCount} ĐG)`)),
-          h('button', { class: 'btn small', style: { marginLeft: 'auto' }, onclick: () => D.go('pricecodes', { code: activeCode }) }, 'Quản lý Mã đơn giá (Cha) →')
+          h('button', { class: 'btn small u-ml-auto', onclick: () => D.go('pricecodes', { code: activeCode }) }, 'Quản lý Mã đơn giá (Cha) →')
         );
       };
 
@@ -265,13 +265,13 @@
         const pv = async () => { try { const x = await D.api('prices.preview', { record: { routeCode: sel.value, ...f.values() } }, { quiet: true });
           previewBox.innerHTML = '';
           if (x.priceMethod === 'CO_DINH') {
-            previewBox.append(h('h2', {}, 'Xem trước — đơn giá cố định'), h('p', {}, 'Đơn giá vận chuyển mọi kỳ = ', h('span', { class: 'money', style: { fontSize: '20px' } }, D.vn(x.contractPrice)), ' đ/tấn'),
+            previewBox.append(h('h2', {}, 'Xem trước — đơn giá cố định'), h('p', {}, 'Đơn giá vận chuyển mọi kỳ = ', h('span', { class: 'money u-fs-20' }, D.vn(x.contractPrice)), ' đ/tấn'),
               h('p', { class: 'small muted' }, 'Tuyến không nhận dầu: kỳ tính có dòng dầu của tuyến này sẽ báo lỗi để kiểm tra. Không dùng định mức, giá dầu, KL trung bình.'),
               x.current ? h('p', { class: 'muted' }, `Bản đang dùng ${x.current.priceId}: ${D.vn(x.current.contractPrice)}`) : '');
             return;
           }
           previewBox.append(h('h2', {}, 'Xem trước Tầng A'), h('ol', { class: 'trace' }, [['ĐG 1 chuyến', x.tripPrice], ['Tiêu hao / chuyến (lít)', x.fuelPerTrip], ['Tiền dầu / chuyến', x.fuelCostPerTrip], ['ĐGVC chưa diesel', x.priceNoDiesel]].map(([l, v]) => h('li', {}, l, ': ', h('b', { class: 'mono' }, D.vnAuto(Math.round(v * 100) / 100))))),
-            h('p', {}, 'ĐG ký HĐ = ', h('span', { class: 'money', style: { fontSize: '20px' } }, D.vn(x.contractPrice)), x.current ? h('span', { class: 'muted' }, ` (bản đang dùng ${x.current.priceId}: ${D.vn(x.current.contractPrice)})`) : ''));
+            h('p', {}, 'ĐG ký HĐ = ', h('span', { class: 'money u-fs-20' }, D.vn(x.contractPrice)), x.current ? h('span', { class: 'muted' }, ` (bản đang dùng ${x.current.priceId}: ${D.vn(x.current.contractPrice)})`) : ''));
         } catch (e) { previewBox.innerHTML = ''; previewBox.append(h('p', { class: 'muted' }, e.message)); } };
         f.addEventListener('input', () => { clearTimeout(f._t); f._t = setTimeout(pv, 300); });
         setTimeout(pv);
@@ -298,12 +298,12 @@
         h('div', { class: 'card' },
           D.priceScreenNote('prices'),
           parentBar,
-          h('div', { class: 'filters', style: { marginTop: '8px' } },
+          h('div', { class: 'filters u-mt-8' },
             h('label', { class: 'field wide' }, h('span', {}, 'Mã đơn giá (Bảng cha)'), selCode),
             h('label', { class: 'field wide' }, h('span', {}, 'Tuyến'), sel)
           ),
           syncNote(),
-          h('p', { class: 'small muted', style: { margin: '4px 0 0' } }, D.tag('mute', 'Cách cũ'), ' Giá chung / giá riêng hợp đồng (cách cũ) — giá theo hình thức (Đơn giá cố định / Đơn giá điều chỉnh dầu) quản lý theo bảng cha–con ở mục "Mã đơn giá". Hợp đồng không gán mã vẫn tính bằng giá ở màn này.')
+          h('p', { class: 'small muted u-m-4_0_0' }, D.tag('mute', 'Cách cũ'), ' Giá chung / giá riêng hợp đồng (cách cũ) — giá theo hình thức (Đơn giá cố định / Đơn giá điều chỉnh dầu) quản lý theo bảng cha–con ở mục "Mã đơn giá". Hợp đồng không gán mã vẫn tính bằng giá ở màn này.')
         ), out);
       await load();
       return page;
@@ -339,7 +339,7 @@
         const q = fQ.value.trim().toLowerCase();
         const rows = items.filter((c) => (fStatus.value === 'all' || c.is_active) && (!fRole.value || c.role === fRole.value) && (!q || `${c.contract_code} ${c.contract_no || ''} ${c.carrier_unit_code} ${c.customer_unit_code}`.toLowerCase().includes(q)));
         listBox.replaceChildren(...(rows.length ? rows.map((c) => h('button', { class: 'pc-code', 'aria-current': String(c.contract_id === sel), onclick: () => choose(c.contract_id) },
-          h('span', { class: 'mono' }, c.contract_code), h('span', { class: 'small muted' }, ` ${c.carrier_unit_code} → ${c.customer_unit_code}${c.role === 'CUSTOMER' ? ' (bên thuê)' : ''}`), c.is_active ? null : h('span', { class: 'tag mute', style: { marginLeft: '6px' } }, 'ngừng'))) : [h('p', { class: 'small muted' }, 'Không có hợp đồng phù hợp bộ lọc.')]));
+          h('span', { class: 'mono' }, c.contract_code), h('span', { class: 'small muted' }, ` ${c.carrier_unit_code} → ${c.customer_unit_code}${c.role === 'CUSTOMER' ? ' (bên thuê)' : ''}`), c.is_active ? null : h('span', { class: 'tag mute u-ml-6' }, 'ngừng'))) : [h('p', { class: 'small muted' }, 'Không có hợp đồng phù hợp bộ lọc.')]));
       };
       const reload = async (keep = sel) => { const d = await D.api('contracts.list'); items = d.items; if (keep && !items.some((c) => c.contract_id === keep)) sel = ''; drawList(); syncCrumb(); };
       const isDirty = () => !!cur && w && (JSON.stringify(cur.f.values()) !== cur.snapF || cur.vehTxt.value !== cur.snapV);
@@ -401,7 +401,7 @@
         const vehMap = Object.fromEntries((allVeh.items || []).map((v) => [v.plate_no, v]));
         if (!guard.ok(tok)) { if (drawingId === myId) drawingId = ''; return; } // người dùng đã chọn hợp đồng khác trong lúc chờ
         const f = D.form(CF(false, w && use.canEditParties).map((x) => (w ? x : { ...x, readonly: true })), cVal(c)); // XEM: chỉ đọc
-        const usageNote = h('p', { class: 'small', style: { margin: '0 0 12px' } }, use.canEditParties
+        const usageNote = h('p', { class: 'small u-m-0_0_12' }, use.canEditParties
           ? [D.tag('ok', 'Chưa dùng'), ' Hợp đồng chưa có kỳ tính, chưa có dòng dầu — sửa được cả mã hợp đồng, bên vận chuyển, bên thuê; xóa được nếu nhập nhầm.']
           : [D.tag('info', 'Đã dùng'), ` Hợp đồng đã có ${use.blockers.join(', ')} — sửa được số HĐ, ngày hiệu lực, tên in, người ký, phạm vi xe; KHÔNG đổi mã / hai bên và không xóa. Nhập nhầm thì thêm hợp đồng đúng rồi bấm "Ngừng dùng".`]);
         // ── Thẻ "Tuyến và đơn giá vận chuyển": MỘT bảng tuyến + đơn giá đang áp dụng; chỉ có nút "Thêm đơn giá" ──
@@ -427,7 +427,7 @@
             ...(D.state.boot.routes || []).map((r) => h('option', { value: r.route_code }, `${r.route_code} · ${r.route_name}${withPrice.has(r.route_code) ? '' : ' (chưa có đơn giá)'}`)));
           const selPrice = h('select', { 'aria-label': 'Đơn giá' });
           const from = h('input', { type: 'date', value: D.today(), 'aria-label': 'Hiệu lực từ' });
-          const hint = h('p', { class: 'small muted', style: { margin: '0 0 8px' } });
+          const hint = h('p', { class: 'small muted u-m-0_0_8' });
           const drawPrices = (keepId) => {
             const rc = selRoute.value; const list = all.filter((x) => !rc || x.routeCode === rc);
             selPrice.replaceChildren(h('option', { value: '' }, list.length ? '-- Chọn đơn giá --' : '-- Chưa có đơn giá đang áp dụng --'),
@@ -440,7 +440,7 @@
           drawPrices('');
           D.modal({ title: `Thêm đơn giá cho hợp đồng ${c.contract_code}`, wide: false,
             body: h('div', {},
-              h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Chọn tuyến rồi chọn đơn giá của tuyến, hoặc chọn đơn giá trước — tuyến sẽ tự điền. Đơn giá áp dụng cho hợp đồng từ ngày hiệu lực.'),
+              h('p', { class: 'small muted u-m-0_0_8' }, 'Chọn tuyến rồi chọn đơn giá của tuyến, hoặc chọn đơn giá trước — tuyến sẽ tự điền. Đơn giá áp dụng cho hợp đồng từ ngày hiệu lực.'),
               h('label', { class: 'field' }, h('span', {}, 'Tuyến'), selRoute),
               hint,
               h('label', { class: 'field' }, h('span', {}, 'Đơn giá'), selPrice),
@@ -463,17 +463,17 @@
           { key: 'uom', label: 'ĐVT', render: (r) => r.uom || 'tấn' },
           { key: 'effectiveFrom', label: 'Hiệu lực từ', fmt: 'date' },
           { key: 'source', label: 'Nguồn', wrap: true, render: (r) => (r.source === 'HOP_DONG'
-            ? h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' } }, D.tag('info', SRC_TXT.HOP_DONG), w ? h('button', { class: 'btn small', onclick: () => removePrice(r) }, 'Gỡ') : null)
+            ? h('div', { class: 'u-d-flex u-ai-center u-fwr-wrap u-gap-4' }, D.tag('info', SRC_TXT.HOP_DONG), w ? h('button', { class: 'btn small', onclick: () => removePrice(r) }, 'Gỡ') : null)
             : h('span', { class: 'small muted' }, SRC_TXT[r.source] || r.source)) }
         ];
         const routeBlock = h('div', {},
-          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' } },
-            h('h3', { style: { margin: 0, fontSize: '15px' } }, 'Tuyến và đơn giá đang áp dụng của hợp đồng'),
+          h('div', { class: 'u-d-flex u-ai-center u-jc-between u-fwr-wrap u-gap-8 u-mb-8' },
+            h('h3', { class: 'u-m-0 u-fs-15' }, 'Tuyến và đơn giá đang áp dụng của hợp đồng'),
             w ? h('button', { class: 'btn small primary', onclick: addPriceModal }, 'Thêm đơn giá') : null),
           h('div', { class: 'ct-compact ct-routes' }, D.table({ rows: rp.items, maxHeight: '45vh', columns: rpCols, empty: 'Hợp đồng chưa có tuyến / đơn giá nào. Bấm "Thêm đơn giá" để chọn tuyến và đơn giá.' })));
         // Thống kê giao nhận dầu: CHỈ ĐỌC theo tuyến (nhập dầu ở màn "Giao nhận dầu"); ẩn khi toàn tuyến cố định và chưa có dòng dầu
         const fuelBlock = (rp.items.length && rp.items.every((x) => x.priceMethod === 'CO_DINH') && !fs.items.length) ? null :
-          h('div', { style: { marginTop: '16px' } }, h('h3', { style: { margin: '0 0 6px', fontSize: '15px' } }, 'Thống kê giao nhận dầu theo tuyến (chỉ xem)'),
+          h('div', { class: 'u-mt-16' }, h('h3', { class: 'u-m-0_0_6 u-fs-15' }, 'Thống kê giao nhận dầu theo tuyến (chỉ xem)'),
             h('div', { class: 'ct-compact' }, D.table({ rows: [...fs.items, ...(fs.items.length ? [{ routeCode: 'Tổng', routeName: '', receipts: fs.totals.receipts, liters: fs.totals.liters, amount: fs.totals.amount, isTotal: true }] : [])], maxHeight: '35vh', empty: 'Chưa có giao nhận dầu nào gắn với hợp đồng này', columns: [
               { key: 'routeCode', label: 'Tuyến', render: (r) => h(r.isTotal ? 'b' : 'span', { class: r.isTotal ? '' : 'mono' }, r.routeCode) },
               { key: 'routeName', label: 'Tên tuyến', wrap: true },
@@ -484,9 +484,9 @@
               { key: 'firstDate', label: 'Từ ngày', render: (r) => r.firstDate || '' },
               { key: 'lastDate', label: 'Đến ngày', render: (r) => r.lastDate || '' }
             ] })));
-        const vehTxt = h('textarea', { rows: 6, 'aria-label': 'Phạm vi xe', readonly: !w, style: { width: '100%', fontFamily: 'var(--mono)', fontSize: '.86rem', whiteSpace: 'pre', overflowX: 'auto' } });
+        const vehTxt = h('textarea', { rows: 6, 'aria-label': 'Phạm vi xe', readonly: !w, class: 'u-w-100pc u-ff-mono u-fs-p86rem u-ws-pre u-ox-auto' });
         vehTxt.value = veh.items.map((v) => `${v.plate_no}\t${v.effective_from}\t${v.effective_to || ''}`).join('\n');
-        const vehPreview = h('div', { class: 'card flush', style: { marginBottom: '10px' } });
+        const vehPreview = h('div', { class: 'card flush u-mb-10' });
         const drawVehPreview = () => {
           const rows = vehTxt.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
             const [plateNo = '', effectiveFrom = '', effectiveTo = ''] = l.split(/\t|\s{2,}|,/);
@@ -523,13 +523,13 @@
           const r = await D.api('contracts.setActive', { contractId: c.contract_id, active: !c.is_active, rowVersion: c.row_version }); showReminder(r); await back(); };
         const panels = {
           info: () => h('div', {}, usageNote, f, h('div', { class: 'sep' }), h('h2', {}, 'Người ký (thứ tự ưu tiên HAK → HAKQN → ĐH → CNHAK)'), h('div', { class: 'grid g2' }, signer(signers.carrier), signer(signers.customer)),
-            w ? h('div', { class: 'btns', style: { marginTop: '12px' } }, h('button', { class: 'btn primary', 'data-hotkey': 'primary', onclick: saveContract }, 'Lưu hợp đồng'), ...(use.canDelete ? [h('button', { class: 'btn danger', onclick: del }, 'Xóa hợp đồng…')] : []),
+            w ? h('div', { class: 'btns u-mt-12' }, h('button', { class: 'btn primary', 'data-hotkey': 'primary', onclick: saveContract }, 'Lưu hợp đồng'), ...(use.canDelete ? [h('button', { class: 'btn danger', onclick: del }, 'Xóa hợp đồng…')] : []),
               h('button', { class: 'btn', onclick: toggle }, c.is_active ? 'Ngừng dùng' : 'Dùng lại')) : null),
           vehicles: () => h('div', {},
             vehPreview,
-            h('p', { class: 'small muted', style: { margin: '0 0 6px' } }, 'Chỉnh sửa nhanh (mỗi dòng: biển số [tab] hiệu lực từ [tab] hiệu lực đến, trống = đang dùng; xe bỏ khỏi danh sách được đóng hiệu lực, không xóa):'),
+            h('p', { class: 'small muted u-m-0_0_6' }, 'Chỉnh sửa nhanh (mỗi dòng: biển số [tab] hiệu lực từ [tab] hiệu lực đến, trống = đang dùng; xe bỏ khỏi danh sách được đóng hiệu lực, không xóa):'),
             vehTxt,
-            w ? h('div', { class: 'btns', style: { marginTop: '10px' } },
+            w ? h('div', { class: 'btns u-mt-10' },
               h('button', { class: 'btn small', onclick: async () => { const s = await D.api('contracts.suggestVehicles', { contractId: c.contract_id }); const have = new Set(vehTxt.value.split('\n').map((l) => l.split('\t')[0])); vehTxt.value += s.plates.filter((x) => !have.has(x)).map((x) => `\n${x}\t${c.effective_from}\t`).join(''); drawVehPreview(); } }, 'Gợi ý xe (từ phiếu cân)'),
               h('button', { class: 'btn small', onclick: async () => {
                 const vs = await D.api('vehicles.list');
@@ -556,8 +556,8 @@
                 ownerSel.addEventListener('change', drawPickTbl);
                 drawPickTbl();
                 D.modal({ title: `Chọn xe cho hợp đồng ${c.contract_code} (Xe công ty & Xe thuê đối tác)`, wide: true, body: h('div', {},
-                  h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Xe trong hợp đồng gồm xe của công ty và xe thuê của đối tác mình thuê (vận chuyển thuê qua lại). Tích chọn xe để đưa vào hợp đồng:'),
-                  h('label', { class: 'field', style: { marginBottom: '10px' } }, h('span', {}, 'Lọc theo nguồn xe / chủ xe'), ownerSel),
+                  h('p', { class: 'small muted u-m-0_0_8' }, 'Xe trong hợp đồng gồm xe của công ty và xe thuê của đối tác mình thuê (vận chuyển thuê qua lại). Tích chọn xe để đưa vào hợp đồng:'),
+                  h('label', { class: 'field u-mb-10' }, h('span', {}, 'Lọc theo nguồn xe / chủ xe'), ownerSel),
                   tblWrap),
                   actions: [{ label: 'Hủy', run: () => true }, { label: 'Đưa vào hợp đồng', primary: true, run: () => {
                     if (picked.size) {
@@ -571,10 +571,10 @@
               h('button', { class: 'btn primary', 'data-hotkey': 'primary', onclick: saveVehicles }, 'Lưu phạm vi xe')) : null),
           price: () => h('div', {}, routeBlock, fuelBlock),
           periods: () => h('div', {},
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' } },
+            h('div', { class: 'u-d-flex u-jc-between u-ai-center u-fwr-wrap u-gap-8 u-mb-10' },
               h('div', {},
-                h('h3', { style: { margin: '0 0 4px', fontSize: '15px' } }, `Danh sách kỳ vận chuyển của hợp đồng ${c.contract_code}`),
-                h('p', { class: 'small muted', style: { margin: 0 } }, 'Mỗi lần tính giá là 1 kỳ vận chuyển của hợp đồng. Mở hợp đồng thấy đầy đủ các kỳ vận chuyển, số chuyến, sản lượng tấn, đơn giá và thành tiền.')
+                h('h3', { class: 'u-m-0_0_4 u-fs-15' }, `Danh sách kỳ vận chuyển của hợp đồng ${c.contract_code}`),
+                h('p', { class: 'small muted u-m-0' }, 'Mỗi lần tính giá là 1 kỳ vận chuyển của hợp đồng. Mở hợp đồng thấy đầy đủ các kỳ vận chuyển, số chuyến, sản lượng tấn, đơn giá và thành tiền.')
               ),
               w && c.carrier_unit_code === me ? h('button', { class: 'btn small primary', onclick: () => D.go('calc', { contractId: c.contract_id }) }, '+ Tính kỳ vận chuyển mới') : null
             ),
@@ -599,18 +599,18 @@
         const keyNav = (e) => { const ks = TABS.map(([k]) => k); const i = ks.indexOf(tab); const to = { ArrowRight: ks[(i + 1) % ks.length], ArrowLeft: ks[(i - 1 + ks.length) % ks.length], Home: ks[0], End: ks[ks.length - 1] }[e.key]; if (to) { e.preventDefault(); setTab(to, true); } };
         for (const [k, label] of TABS) {
           tabBtns[k] = h('button', { role: 'tab', id: `ct-tab-${k}`, 'aria-controls': `ct-panel-${k}`, onclick: () => setTab(k), onkeydown: keyNav }, label);
-          panelEls[k] = h('div', { role: 'tabpanel', id: `ct-panel-${k}`, 'aria-labelledby': `ct-tab-${k}`, style: { marginTop: '10px' } }, panels[k]());
+          panelEls[k] = h('div', { role: 'tabpanel', id: `ct-panel-${k}`, 'aria-labelledby': `ct-tab-${k}`, class: 'u-mt-10' }, panels[k]());
         }
         const tabsEl = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Chi tiết hợp đồng' }, TABS.map(([k]) => tabBtns[k]));
-        const kpiStrip = h('div', { class: 'kpis', style: { margin: '10px 0 12px' } },
-          h('div', { class: 'kpi', style: { cursor: 'pointer' }, onclick: () => setTab('vehicles') }, h('div', { class: 'v' }, D.vn(c.vehicles)), h('div', { class: 'l' }, 'Xe của hợp đồng')),
-          h('div', { class: 'kpi', style: { cursor: 'pointer' }, onclick: () => setTab('price') }, h('div', { class: 'v' }, D.vn(rp.items.length)), h('div', { class: 'l' }, 'Tuyến có đơn giá')),
-          h('div', { class: 'kpi', style: { cursor: 'pointer' }, onclick: () => setTab('periods') }, h('div', { class: 'v' }, D.vn(periods.items.length)), h('div', { class: 'l' }, 'Kỳ tính'))
+        const kpiStrip = h('div', { class: 'kpis u-m-10_0_12' },
+          h('div', { class: 'kpi u-cur-pointer', onclick: () => setTab('vehicles') }, h('div', { class: 'v' }, D.vn(c.vehicles)), h('div', { class: 'l' }, 'Xe của hợp đồng')),
+          h('div', { class: 'kpi u-cur-pointer', onclick: () => setTab('price') }, h('div', { class: 'v' }, D.vn(rp.items.length)), h('div', { class: 'l' }, 'Tuyến có đơn giá')),
+          h('div', { class: 'kpi u-cur-pointer', onclick: () => setTab('periods') }, h('div', { class: 'v' }, D.vn(periods.items.length)), h('div', { class: 'l' }, 'Kỳ tính'))
         );
         detail.replaceChildren(h('div', { class: 'card' },
           h('div', { class: 'row' }, h('button', { class: 'btn small ct-back', onclick: async () => { if (!(await askDiscard())) return; sel = ''; cur = null; drawList(); syncCrumb(); drawDetail(true); } }, '← Danh sách'),
-            h('h2', { class: 'grow', style: { margin: 0 } }, `Hợp đồng ${c.contract_code}`), c.is_active ? D.tag('ACTIVE') : D.tag('CLOSED', 'Ngừng')),
-          h('p', { class: 'small muted', style: { margin: '4px 0 0' } }, `${c.carrier_unit_code} → ${c.customer_unit_code} · hiệu lực từ ${c.effective_from}${c.effective_to ? ` đến ${c.effective_to}` : ''}`),
+            h('h2', { class: 'grow u-m-0' }, `Hợp đồng ${c.contract_code}`), c.is_active ? D.tag('ACTIVE') : D.tag('CLOSED', 'Ngừng')),
+          h('p', { class: 'small muted u-m-4_0_0' }, `${c.carrier_unit_code} → ${c.customer_unit_code} · hiệu lực từ ${c.effective_from}${c.effective_to ? ` đến ${c.effective_to}` : ''}`),
           kpiStrip,
           tabsEl, ...TABS.map(([k]) => panelEls[k])));
         setTab(TABS.some(([k]) => k === tab) ? tab : 'info');
@@ -639,18 +639,18 @@
         out.innerHTML = '';
         const units = Object.entries(d.pendingByUnit);
         out.append(h('div', { class: 'kpis' }, units.length ? units.map(([u, n]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, `Nhà máy ${u}`), h('div', { class: 'v' }, `${n} thay đổi chờ`),
-          D.writer() ? h('div', { class: 'btns', style: { marginTop: '6px' } }, h('button', { class: 'btn small primary', onclick: async () => { const x = await D.api('exchange.exportPackage', { packageType: 'DANH_MUC', targetUnitCode: u }); D.toast(`Đã xuất gói danh mục cho ${u}: ${x.file} (đánh dấu ${x.remindersMarked} thay đổi)`, 'ok', 9000); load(); D.render(); } }, 'Xuất gói danh mục'),
+          D.writer() ? h('div', { class: 'btns u-mt-6' }, h('button', { class: 'btn small primary', onclick: async () => { const x = await D.api('exchange.exportPackage', { packageType: 'DANH_MUC', targetUnitCode: u }); D.toast(`Đã xuất gói danh mục cho ${u}: ${x.file} (đánh dấu ${x.remindersMarked} thay đổi)`, 'ok', 9000); load(); D.render(); } }, 'Xuất gói danh mục'),
             h('button', { class: 'btn small', onclick: async () => { const note = await D.confirm({ title: `Đã sửa tay ở ${u}?`, message: `Đánh dấu nhà máy ${u} đã sửa giống tất cả thay đổi đang chờ.`, reason: true }); if (note) { await D.api('sync.markDone', { unitCode: u, note }); load(); D.render(); } } }, 'Đã sửa tay')) : null))
           : h('div', { class: 'kpi' }, h('div', { class: 'l' }, 'Tất cả nhà máy'), h('div', { class: 'v' }, 'Đã đồng bộ'))),
         h('div', { class: 'card flush' }, D.table({ rows: d.items, columns: [{ key: 'createdAt', label: 'Lúc', fmt: 'datetime' }, { key: 'createdBy', label: 'Người sửa' }, { key: 'summary', label: 'Thay đổi', wrap: true },
-          { key: 'p', label: 'Chờ sửa ở', render: (r) => r.pendingUnits.map((u) => h('span', { class: 'tag warn', style: { marginRight: '4px' } }, u)) },
-          { key: 'd', label: 'Đã sửa ở', render: (r) => Object.entries(r.done).map(([u, x]) => h('span', { class: 'tag ok', title: `${x.how === 'PACKAGE' ? 'gói' : 'sửa tay'} · ${x.note || ''}`, style: { marginRight: '4px' } }, u)) },
+          { key: 'p', label: 'Chờ sửa ở', render: (r) => r.pendingUnits.map((u) => h('span', { class: 'tag warn u-mr-4' }, u)) },
+          { key: 'd', label: 'Đã sửa ở', render: (r) => Object.entries(r.done).map(([u, x]) => h('span', { class: 'tag ok u-mr-4', title: `${x.how === 'PACKAGE' ? 'gói' : 'sửa tay'} · ${x.note || ''}` }, u)) },
           { key: 'status', label: 'Trạng thái', fmt: 'tag' }], empty: 'Không có thay đổi danh mục nào đang chờ các nhà máy khác' })));
       };
       showAll.addEventListener('change', load);
       const page = D.page('Nhắc sửa danh mục', 'Sửa danh mục ở 1 nhà máy → nhớ sửa giống ở các nhà máy còn lại', [],
-        h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, 'Gửi gói danh mục (.dgvc) cho nhà máy chưa sửa — bên kia vào "Trao đổi dữ liệu → Nhập gói". Hoặc nếu bên kia đã sửa tay thì bấm "Đã sửa tay".'),
-          h('label', { class: 'check', for: 'all', style: { marginTop: '8px' } }, showAll, 'Hiện cả thay đổi đã xong')), out);
+        h('div', { class: 'card' }, h('p', { class: 'u-m-0' }, 'Gửi gói danh mục (.dgvc) cho nhà máy chưa sửa — bên kia vào "Trao đổi dữ liệu → Nhập gói". Hoặc nếu bên kia đã sửa tay thì bấm "Đã sửa tay".'),
+          h('label', { class: 'check u-mt-8', for: 'all' }, showAll, 'Hiện cả thay đổi đã xong')), out);
       await load();
       return page;
     },

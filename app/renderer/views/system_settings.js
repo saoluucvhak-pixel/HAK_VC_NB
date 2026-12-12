@@ -3,6 +3,27 @@
 (function () {
   const D = window.DGVC; const { h } = D;
   const { vehicleEdit, backupJson, restoreFromFile, storageCard, archiveCard, reminder } = D.sys;
+  // ───────── Ngưỡng cảnh báo khi nhập liệu (CONFIG: IMPORT_REVIEW_*) ─────────
+  // Giá trị hợp lệ nhưng bất thường vẫn nhập được, chỉ bị cảnh báo để kiểm lại. ADMIN sửa (ghi nhật ký); vai trò khác chỉ xem.
+  const THRESHOLDS = [['IMPORT_REVIEW_KG_ABOVE', 'Phiếu cân: khối lượng một phiếu vượt mức này thì cảnh báo (kg)'], ['IMPORT_REVIEW_FUEL_QTY_ABOVE', 'Giao nhận dầu: số lượng một dòng vượt mức này thì cảnh báo (lít)'],
+    ['IMPORT_REVIEW_FUEL_PRICE_ABOVE', 'Giao nhận dầu: đơn giá vượt mức này thì cảnh báo (đ/lít)']];
+  function thresholdCard(items, admin) {
+    const cur = Object.fromEntries(items.map((c) => [c.config_key, c.config_value]));
+    const val = (k) => { const n = Number(cur[k]); return Number.isFinite(n) && n > 0 && n <= 1e9 ? n : 100000; };
+    const f = D.form([...THRESHOLDS.map(([key, label]) => ({ key, label, decimal: true, readonly: !admin, hint: 'Mặc định 100.000 · tối đa 1.000.000.000' })), ...(admin ? [{ key: 'reason', label: 'Lý do thay đổi (không bắt buộc)', full: true }] : [])],
+      Object.fromEntries(THRESHOLDS.map(([k]) => [k, val(k)])));
+    const save = async () => {
+      const bad = f.validate(); const v = f.values(); let wrong = bad.length;
+      for (const [k] of THRESHOLDS) if (typeof v[k] === 'number' && !Number.isNaN(v[k]) && !(v[k] > 0 && v[k] <= 1e9)) { f.setError(k, 'Phải là số lớn hơn 0 (tối đa 1.000.000.000)'); if (!wrong) f.inputs[k].focus(); wrong += 1; }
+      if (wrong) { D.toast('Ngưỡng cảnh báo chưa hợp lệ — xem ô báo đỏ', 'err'); return; }
+      const changed = THRESHOLDS.filter(([k]) => v[k] !== val(k)); if (!changed.length) { D.toast('Chưa thay đổi ngưỡng nào', 'info'); return; }
+      for (const [k] of changed) await D.api('config.save', { key: k, value: String(v[k]), reason: v.reason || '' });
+      await D.refreshBoot(); D.toast(`Đã lưu ${changed.length} ngưỡng cảnh báo`, 'ok'); D.go('settings', { tab: 'params' });
+    };
+    return h('div', { class: 'card', 'data-testid': 'thresholds-card' }, h('h2', {}, 'Ngưỡng cảnh báo khi nhập liệu'),
+      h('p', { class: 'small muted' }, 'Số liệu vượt ngưỡng vẫn nhập được nhưng bị cảnh báo để kiểm tra lại (không chặn, không tự cắt). Đổi ngưỡng có hiệu lực ngay cho lần xem trước / nhập tiếp theo.'), f,
+      admin ? h('div', { class: 'btns u-mt-10' }, h('button', { class: 'btn primary', onclick: save, 'data-testid': 'thresholds-save' }, 'Lưu ngưỡng cảnh báo')) : h('p', { class: 'small muted' }, 'Chỉ ADMIN sửa được các ngưỡng này.'));
+  }
   // ───────── Cài đặt ─────────
   D.views.settings = {
     async render(p) {
@@ -33,6 +54,7 @@
           { key: 'x', label: '', render: (r) => (admin ? h('button', { class: 'btn small danger', onclick: async () => { const reason = await D.confirm({ title: 'Khôi phục sao lưu', message: `Dữ liệu trở về lúc ${D.dt(r.createdAt)}. APP sao lưu an toàn hiện trạng trước.`, reason: true, danger: true }); if (!reason) return; await D.api('data.restore', { file: r.file, reason }); D.toast('Đã khôi phục', 'ok'); await D.refreshBoot(); D.go('dashboard'); } }, 'Khôi phục') : '') }], empty: 'Chưa có bản sao lưu' })));
       } else if (tab === 'params') {
         const d = await D.api('config.list');
+        body.append(thresholdCard(d.items, admin));
         body.append(h('div', { class: 'card flush' }, D.table({ rows: d.items, onRow: admin ? (r) => D.formModal({ title: r.config_key, fields: [{ key: 'value', label: `Giá trị (${r.value_type})`, full: true }, { key: 'reason', label: 'Lý do', full: true }], values: { value: r.config_value },
           submit: async (v) => { await D.api('config.save', { key: r.config_key, value: v.value, reason: v.reason }); await D.refreshBoot(); D.go('settings', { tab: 'params' }); } }) : null,
         columns: [{ key: 'config_key', label: 'Tham số' }, { key: 'config_value', label: 'Giá trị' }, { key: 'description', label: 'Ý nghĩa' }, { key: 'updated_by', label: 'Sửa bởi' }] })));
@@ -40,7 +62,7 @@
         if (only === 'units') return D.views.units.render(p);
         const [v] = await Promise.all([D.api('vehicles.list')]);
         const tableWrap = h('div', { class: 'card flush' });
-        const sfSlot = h('div', { class: 'card', style: { marginBottom: '12px' } });
+        const sfSlot = h('div', { class: 'card u-mb-12' });
         let sfState = D.sf ? D.sf.empty() : { q: '', one: {} };
         let sfInfo = { kept: 0, total: 0 };
         let sfMount = null;
@@ -107,7 +129,7 @@
             return;
           }
 
-          const kpis = h('div', { class: 'kpis', style: { marginBottom: '12px' } },
+          const kpis = h('div', { class: 'kpis u-mb-12' },
             kpi('Tổng số xe', D.vn(preview.totalRows)),
             kpi('Thêm mới', D.vn(preview.insertCount), 'chưa có trong danh mục', preview.insertCount ? 'main' : ''),
             kpi('Cập nhật', D.vn(preview.updateCount), 'đã có (sẽ cập nhật Trọng tải / Thể tích / Chủ xe)', preview.updateCount ? 'warn' : ''),
@@ -139,7 +161,7 @@
             title: `Xem trước nạp danh mục xe từ file "${preview.fileName}"`,
             wide: true,
             body: h('div', {},
-              h('p', { class: 'small muted', style: { margin: '0 0 10px' } },
+              h('p', { class: 'small muted u-m-0_0_10' },
                 `Hệ thống nhận diện được ${preview.totalRows} xe từ sheet "${preview.sheet}". Bấm "Xác nhận nạp" để lưu vào danh mục xe.`
               ),
               kpis,
@@ -168,7 +190,7 @@
         };
 
         const vehPart = [
-          h('div', { class: 'head' }, h('h2', { class: 'grow' }, 'Xe vận chuyển'), D.writer() ? h('div', { class: 'btns', style: { margin: 0 } },
+          h('div', { class: 'head' }, h('h2', { class: 'grow' }, 'Xe vận chuyển'), D.writer() ? h('div', { class: 'btns u-m-0' },
             h('button', { class: 'btn', onclick: importVehiclesExcel }, 'Nạp từ Excel'),
             h('button', { class: 'btn primary', onclick: () => D.formModal({ title: 'Thêm xe', fields: [
             { key: 'plateNo', label: 'Biển số', required: true, hint: 'vd 92H-00057' },

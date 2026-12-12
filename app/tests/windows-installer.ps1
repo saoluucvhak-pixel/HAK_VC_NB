@@ -4,7 +4,7 @@
   [Parameter(Mandatory=$true)][string]$TestRoot,
   [switch]$Isolated,
   [switch]$ProductionCheck,
-  [string]$PreviousVersion = '1.12.0'   # phiên bản của -PreviousInstaller khi kiểm bản production (1.12.0 hoặc 1.13.0)
+  [string]$PreviousVersion = '1.12.0'   # phiên bản của -PreviousInstaller khi kiểm bản production (1.12.0, 1.13.0 hoặc 1.13.1)
 )
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path

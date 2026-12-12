@@ -80,25 +80,25 @@
         const km = (rc) => { const r = routeOf(rc); return r ? D.vnAuto(r.trip_distance_km) : ''; };
         const first = line ? line.route_code : (D.routeOptions(false)[0] || [''])[0];
 
-        const fMono = h('div', { style: { fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--brand)', margin: '4px 0', wordBreak: 'break-all' } },
+        const fMono = h('div', { class: 'u-ff-mono u-fs-13 u-c-brand u-m-4_0 u-wb-all' },
           method === 'CO_DINH' ? 'ĐG ký HĐ = DG_CO_DINH (đ/tấn trọn gói, không bù trừ dầu)' : '(6) ĐG dự kiến = ROUND( ( ((1) × (2)) − ((3) × (4) × (5)) ) / (2), −3 )');
         const fVar = h('span', {}, 'Biến: DG_CO_DINH (đơn giá cố định đ/tấn áp dụng cho tuyến).');
         // Mẫu công thức tính chuẩn (Tương tự HAK_LUONG_OFFLINE formula-master/ctWizardPanel)
-        const formulaBanner = h('div', { class: 'hint', style: { margin: '0 0 10px', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--line)', background: 'var(--card)' } },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' } },
+        const formulaBanner = h('div', { class: 'hint u-m-0_0_10 u-p-10_12 u-br-8 u-bd u-bg-card' },
+          h('div', { class: 'u-d-flex u-jc-between u-ai-base u-mb-4' },
             h('b', {}, method === 'CO_DINH' ? 'Mẫu công thức: Đơn giá cố định' : 'CÔNG THỨC 1: TÍNH ĐƠN GIÁ DỰ KIẾN KÝ HỢP ĐỒNG'),
             h('span', { class: 'tag ' + (method === 'CO_DINH' ? 'info' : 'warn') }, method === 'CO_DINH' ? 'CỐ ĐỊNH' : 'ĐIỀU CHỈNH DẦU')
           ),
           fMono,
-          method === 'CO_DINH' ? null : h('div', { class: 'small', style: { margin: '2px 0 4px' } }, '(1) DG_CUOC = đơn giá cước · (2) KL_TB = KL trung bình · (3) CU_LY = cự ly khứ hồi · (4) DINH_MUC = định mức dầu · (5) DG_DAU = giá dầu → ô nhập bên dưới đánh số tương ứng; (7) là đơn giá ký hợp đồng chốt.'),
-          h('div', { class: 'small muted', style: { marginTop: '4px' } },
+          method === 'CO_DINH' ? null : h('div', { class: 'small u-m-2_0_4' }, '(1) DG_CUOC = đơn giá cước · (2) KL_TB = KL trung bình · (3) CU_LY = cự ly khứ hồi · (4) DINH_MUC = định mức dầu · (5) DG_DAU = giá dầu → ô nhập bên dưới đánh số tương ứng; (7) là đơn giá ký hợp đồng chốt.'),
+          h('div', { class: 'small muted u-mt-4' },
             method === 'CO_DINH'
               ? fVar
               : 'Chuỗi liên hoàn 2 công thức: (1) Tính Đơn giá dự kiến tham khảo → Chốt ĐG ký HĐ (tự tính hoặc điền tay). (2) Khi thực hiện kỳ: ĐG VC thực hiện = ĐG ký HĐ (từ CT1) + ĐG CL Diesel (từ CT2 bù trừ dầu).'
           )
         );
 
-        const routeRef = h('div', { class: 'small muted', style: { margin: '0 0 8px', padding: '8px 10px', background: 'var(--row-alt)', borderRadius: '8px', border: '1px solid var(--line)' } });
+        const routeRef = h('div', { class: 'small muted u-m-0_0_8 u-p-8_10 u-bg-alt u-br-8 u-bd' });
         const drawRouteRef = (rc) => {
           const r = routeOf(rc);
           routeRef.textContent = r
@@ -132,9 +132,9 @@
         f.inputs.calcBasis.addEventListener('change', () => { uomTouched = true; relabel(); });
         if (f.inputs.routeCode) f.inputs.routeCode.addEventListener('change', () => { const rc = f.inputs.routeCode.value; f.inputs.distanceKm.value = km(rc); drawRouteRef(rc); if (!uomTouched) f.inputs.calcBasis.value = routeUom(rc); relabel(); });
         relabel();
-        const warn = h('div', { class: 'small', role: 'status', 'aria-live': 'polite', style: { marginTop: '8px' } });
-        const cmp = h('div', { class: 'slip', role: 'status', 'aria-live': 'polite', style: { padding: '8px 10px', margin: '0 0 10px', border: '1px solid var(--line)', borderRadius: '8px', background: 'var(--card)', display: 'none', gridColumn: '1 / -1' } });
-        const resetBtn = h('button', { type: 'button', class: 'btn small', style: { display: 'none', marginTop: '4px' }, onclick: () => { contractTouched = false; syncContract(); resetBtn.style.display = 'none'; } }, 'Dùng lại ĐG dự kiến');
+        const warn = h('div', { class: 'small u-mt-8', role: 'status', 'aria-live': 'polite' });
+        const cmp = h('div', { class: 'slip u-p-8_10 u-m-0_0_10 u-bd u-br-8 u-bg-card u-gc-full', role: 'status', 'aria-live': 'polite', style: { display: 'none' } });
+        const resetBtn = h('button', { type: 'button', class: 'btn small u-mt-4', style: { display: 'none' }, onclick: () => { contractTouched = false; syncContract(); resetBtn.style.display = 'none'; } }, 'Dùng lại ĐG dự kiến');
         const money = (k) => (f.inputs[k] ? D.parseVn(f.inputs[k].value, true) : '');
         const syncContract = () => {
           if (method === 'CO_DINH' || !f.inputs.contractPrice) return;
@@ -160,15 +160,15 @@
             const x = await D.api('prices.preview', { record: { ...rest, routeCode: rc, priceCode: code.price_code, priceMethod: method, ...(legacyLine && rest.calcBasis === '' ? { legacyBasis: true } : {}) } }, { quiet: true });
             warn.className = 'small';
             if (method === 'CO_DINH') {
-              warn.replaceChildren(...msgs.map((m) => h('div', { class: 'warn-line' }, '⚠ ' + m)), h('div', { class: 'muted', style: { marginTop: '4px' } }, 'Xem trước: đơn giá cố định = ', h('b', { class: 'money' }, D.vn(x.contractPrice)), ' đ (không tính dầu)'));
+              warn.replaceChildren(...msgs.map((m) => h('div', { class: 'warn-line' }, '⚠ ' + m)), h('div', { class: 'muted u-mt-4' }, 'Xem trước: đơn giá cố định = ', h('b', { class: 'money' }, D.vn(x.contractPrice)), ' đ (không tính dầu)'));
               return;
             }
             estimate = x.formulaContractPrice;
             f.inputs.estimatePrice.value = D.vnAuto(estimate);
             syncContract(); drawCmp();
             warn.replaceChildren(...msgs.map((m) => h('div', { class: 'warn-line' }, '⚠ ' + m)),
-              h('div', { class: 'slip', style: { padding: '8px 10px', background: 'var(--card)', borderRadius: '6px', border: '1px solid var(--line)', margin: '6px 0' } },
-                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '4px 12px', fontSize: '12.5px' } },
+              h('div', { class: 'slip u-p-8_10 u-bg-card u-br-6 u-bd u-m-6_0' },
+                h('div', { class: 'u-d-grid u-grid-fit u-gap-4-12 u-fs-12p5' },
                   h('div', {}, '1. Tiền cước chuyến: ', h('b', {}, D.vn(x.tripPrice)), ' đ'),
                   h('div', {}, '2. Lượng dầu/chuyến: ', h('b', {}, D.vn(x.fuelPerTrip, 1)), ' lít'),
                   h('div', {}, '3. Tiền dầu/chuyến: ', h('b', {}, D.vn(x.fuelCostPerTrip)), ' đ'),
@@ -231,20 +231,20 @@
         D.modal({
           title: `Công thức tính đơn giá — Tuyến ${r.route_code} (${r.routeName || (t && t.route_name) || ''})`,
           body: h('div', {},
-            h('div', { class: 'hint', style: { marginBottom: '12px', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--line)' } },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
+            h('div', { class: 'hint u-mb-12 u-p-10_12 u-br-8 u-bd' },
+              h('div', { class: 'u-d-flex u-jc-between u-ai-base' },
                 h('b', {}, isCd ? 'Phương thức: Đơn giá cố định' : 'Phương thức: Đơn giá điều chỉnh dầu (Chuẩn HAK Group)'),
                 h('span', { class: 'tag ' + (isCd ? 'info' : 'warn') }, isCd ? 'CỐ ĐỊNH' : 'ĐIỀU CHỈNH DẦU')
               ),
-              h('div', { style: { fontFamily: 'var(--mono)', marginTop: '4px', color: 'var(--brand)' } },
+              h('div', { class: 'u-ff-mono u-mt-4 u-c-brand' },
                 isCd
                   ? `ĐG ký HĐ = DG_CO_DINH (${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'} trọn gói, không tính dầu)`
                   : (r.calc_basis === 'M3' ? 'ĐG dự kiến (tham khảo) = ROUND( ((DG_CUOC × TT_TB) − (CU_LY × DINH_MUC × DG_DAU)) / TT_TB, −3 ), TT_TB = Thể tích TB (m³)' : 'ĐG dự kiến (tham khảo) = ROUND( ((DG_CUOC × KL_TB) − (CU_LY × DINH_MUC × DG_DAU)) / KL_TB, −3 )')
               )
             ),
-            isCd ? h('div', { class: 'card flush', style: { padding: '14px' } },
-              h('p', {}, 'Đơn giá vận chuyển cố định: ', h('b', { class: 'money', style: { fontSize: '18px' } }, D.vn(cp)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`),
-              h('p', { class: 'small muted', style: { margin: 0 } }, r.uom === 'M3' ? 'Tuyến tính theo m³ (quy đổi từ Thể tích thùng trong Danh sách xe), hằng kỳ không giao nhận dầu và không tính chênh lệch dầu.' : 'Tuyến chạy theo đơn giá trọn gói, hằng kỳ không giao nhận dầu và không tính chênh lệch dầu.')
+            isCd ? h('div', { class: 'card flush u-p-14' },
+              h('p', {}, 'Đơn giá vận chuyển cố định: ', h('b', { class: 'money u-fs-18' }, D.vn(cp)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`),
+              h('p', { class: 'small muted u-m-0' }, r.uom === 'M3' ? 'Tuyến tính theo m³ (quy đổi từ Thể tích thùng trong Danh sách xe), hằng kỳ không giao nhận dầu và không tính chênh lệch dầu.' : 'Tuyến chạy theo đơn giá trọn gói, hằng kỳ không giao nhận dầu và không tính chênh lệch dầu.')
             ) : h('ol', { class: 'trace' },
               h('li', {}, h('b', {}, '(1) Đơn giá cước dự kiến (DG_CUOC)'), h('div', { class: 'v' }, `= ${D.vn(r.new_price)} ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`)),
               h('li', {}, h('b', {}, `(2) ${r.uom === 'M3' ? 'Thể tích bình quân / chuyến' : 'Trọng tải bình quân / chuyến (KL_TB)'}`), h('div', { class: 'v' }, `= ${D.vn(r.uom === 'M3' ? (r.avg_volume_m3 || r.avg_load_ton) : r.avg_load_ton)} ${r.uom === 'M3' ? 'm³' : 'tấn'}`)),
@@ -252,7 +252,7 @@
               h('li', {}, h('b', {}, '(4) Định mức tiêu hao dầu (DINH_MUC)'), h('div', { class: 'v' }, `= ${D.vn(r.fuel_norm_l_per_km, 1)} lít/km`)),
               h('li', {}, h('b', {}, '(5) Đơn giá dầu Diesel chưa VAT (DG_DAU)'), h('div', { class: 'v' }, `= ${D.vn(r.fuel_price_excl_vat)} đ/lít`)),
               h('li', {}, h('b', {}, '(6) Đơn giá dự kiến theo công thức làm tròn (tham khảo)'), h('div', { class: 'v' }, `= ${D.vn(r.formulaContractPrice || r.contractPrice)} ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`)),
-              h('li', {}, h('b', {}, '(7) ĐƠN GIÁ KÝ HỢP ĐỒNG CHỐT ÁP DỤNG'), h('div', { class: 'v' }, `= `, h('b', { class: 'money', style: { fontSize: '18px' } }, D.vn(cp)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`, isManual ? ' (Điền thủ công)' : ' (Tự động theo công thức)'))
+              h('li', {}, h('b', {}, '(7) ĐƠN GIÁ KÝ HỢP ĐỒNG CHỐT ÁP DỤNG'), h('div', { class: 'v' }, `= `, h('b', { class: 'money u-fs-18' }, D.vn(cp)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`, isManual ? ' (Điền thủ công)' : ' (Tự động theo công thức)'))
             )
           )
         });
@@ -270,7 +270,7 @@
         D.modal({
           title: 'Thêm đơn giá — chọn Hình thức giá',
           body: h('div', {},
-            h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Hình thức giá lấy từ Danh mục › Hình thức giá. Chọn xong, nhập tuyến và số liệu ở bước tiếp theo.'),
+            h('p', { class: 'small muted u-m-0_0_8' }, 'Hình thức giá lấy từ Danh mục › Hình thức giá. Chọn xong, nhập tuyến và số liệu ở bước tiếp theo.'),
             h('label', { class: 'field' }, h('span', {}, 'Hình thức giá *'), select), formula),
           actions: [{ label: 'Hủy', run: () => true }, { label: 'Tiếp tục', primary: true, run: () => {
             const f = act.find((x) => x.formId === select.value); if (!f) return false;
@@ -288,23 +288,23 @@
         const rl = raw.get(r.priceId); const manual = !isCd && rl && (rl.isManualContractPrice || (rl.contract_price && rl.contract_price !== rl.formulaContractPrice));
         if (v == null) return '—';
         return h('span', {}, h('span', { class: 'money' }, D.vn(v)), h('div', { class: 'small muted' }, uomText(r.uom)),
-          manual ? h('span', { class: 'tag warn', style: { display: 'block', width: 'fit-content', marginLeft: 'auto', fontSize: '10px' } }, 'Thủ công') : null);
+          manual ? h('span', { class: 'tag warn u-d-block u-w-fit u-ml-auto u-fs-10' }, 'Thủ công') : null);
       };
 
       // ── Ngăn phụ CHỈ XEM: Hình thức giá của đơn giá đang chọn ──
       const guide = () => h('div', { class: 'xv-guide', role: 'note' },
         h('b', {}, 'Chỉ để xem. '), 'Thêm / sửa / xóa hình thức ở ', h('b', {}, 'Danh mục › Hình thức giá'), '.',
-        h('div', { style: { marginTop: '6px' } }, h('button', { class: 'btn small', onclick: () => D.go('forms', { formId: (rows.find((x) => x.priceId === sel) || {}).formId || '' }) }, 'Mở Hình thức giá')));
+        h('div', { class: 'u-mt-6' }, h('button', { class: 'btn small', onclick: () => D.go('forms', { formId: (rows.find((x) => x.priceId === sel) || {}).formId || '' }) }, 'Mở Hình thức giá')));
       const drawSide = () => {
         const r = rows.find((x) => x.priceId === sel);
-        if (!r) { side.replaceChildren(h('h2', { class: 'xv-h' }, 'Hình thức giá của đơn giá này'), guide(), h('p', { class: 'muted', style: { margin: '10px 0 0' } }, 'Chọn một dòng ở bảng đơn giá để xem hình thức giá của nó.')); return; }
+        if (!r) { side.replaceChildren(h('h2', { class: 'xv-h' }, 'Hình thức giá của đơn giá này'), guide(), h('p', { class: 'muted u-m-10_0_0' }, 'Chọn một dòng ở bảng đơn giá để xem hình thức giá của nó.')); return; }
         const f = forms.find((x) => x.formId === r.formId);
         const kv = (k, v) => h('div', { class: 'xv-kv' }, h('div', { class: 'small muted' }, k), h('div', {}, v));
         side.replaceChildren(
           h('h2', { class: 'xv-h' }, 'Hình thức giá của đơn giá này'),
-          h('p', { class: 'small', style: { margin: '0 0 8px' } }, `Đơn giá ${r.priceId} · tuyến ${r.routeCode}`),
+          h('p', { class: 'small u-m-0_0_8' }, `Đơn giá ${r.priceId} · tuyến ${r.routeCode}`),
           guide(),
-          h('div', { style: { marginTop: '10px' } },
+          h('div', { class: 'u-mt-10' },
             kv('Mã hình thức', h('span', {}, h('b', {}, r.methodLabel), ' ', h('span', { class: 'mono small muted' }, r.methodCode))),
             kv('Tên hình thức', r.formName || '—'),
             kv('Ngày cập nhật', f ? D.dmy(f.catalogDate) : '—'),

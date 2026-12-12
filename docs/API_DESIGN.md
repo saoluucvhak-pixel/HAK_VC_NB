@@ -264,6 +264,7 @@ Quyền: **A** = ADMIN, **K** = KE_TOAN, **X** = XEM, **—** = chưa đăng nh�
 | `data.exportJson` | Sao lưu JSON: xuất bản chụp ra thư mục trống (kho SQLite: xuất ngược có kiểm chứng) | A | 🔒 | EXPORT_JSON |
 | `data.changeFolder` | Chuyển thư mục dữ liệu sang vị trí khác (copy + kiểm SHA-256 + đổi cấu hình) | A |  | CHANGE_FOLDER |
 | `storage.info` | Kho lưu trữ đang dùng (json / sqlite), vùng đồng bộ, dấu chuyển, khả năng chuyển / quay lại | A |  |  |
+| `storage.stats` | Thống kê dung lượng kho (dbBytes, walBytes, số dòng PHIEU_CAN / AUDIT_LOG) + gợi ý chạy Lưu trữ theo năm (`suggestArchive`, `reasons`) | A |  |  |
 | `storage.migrate` | Chuyển kho JSON → SQLite (thí điểm; `dryRun` chỉ kiểm chứng) — sao lưu an toàn, kiểm chứng, đổi tên, đổi cấu hình | A | 🔒 | MIGRATE_STORAGE |
 | `storage.revert` | Quay lại kho JSON khi chưa có giao dịch mới trên SQLite | A | 🔒 | REVERT_STORAGE |
 | `storage.exportJson` | Xuất ngược SQLite → thư mục JSON mới (kiểm chứng) | A |  |  |

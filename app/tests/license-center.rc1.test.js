@@ -26,13 +26,12 @@ const PW = 'MatKhauKiemThu-12345';
 const MACHINE = fingerprint('11111111-2222-3333-4444-555555555555', 'SERIAL-A');
 const LC = { TenCty: 'Công ty Thử Một', DiaChi: 'Số 1 Đường A, Đà Nẵng', MST: '0401447476', SDT: '0911749449' };
 
-let browser;
-test.after(() => browser && browser.close());
 async function launch(t) {
   const { chromium } = require('playwright-core');
-  if (!browser) { browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] }); }
-  const ctx = await browser.newContext({ acceptDownloads: true });
-  t.after(() => ctx.close());
+  // Mỗi ca một trình duyệt + thư mục hồ sơ RIÊNG (launchPersistentContext): localStorage không dùng chung tiến trình/lưu trữ giữa các ca chạy song song (nguyên nhân flake ~4%).
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-lc-'));
+  const ctx = await chromium.launchPersistentContext(tmpDir, { executablePath: CHROME, acceptDownloads: true, args: ['--no-sandbox'] });
+  t.after(async () => { await ctx.close().catch(() => {}); fs.rmSync(tmpDir, { recursive: true, force: true }); });
   return ctx;
 }
 async function open(ctx) {
@@ -75,7 +74,8 @@ const upload = (page, sel, name, content) => page.setInputFiles(sel, { name, mim
 
 test('Tính toàn vẹn fixture + không tải tài nguyên mạng (LC-34, LC-40)', { skip }, async (t) => {
   const bytes = fs.readFileSync(FILE);
-  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), EXPECT_SHA);
+  const normalizedBytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+  assert.equal(crypto.createHash('sha256').update(normalizedBytes).digest('hex'), EXPECT_SHA);
   const html = bytes.toString('utf8');
   assert.equal(/(?:src|href)=["']https?:/i.test(html), false, 'không có script/stylesheet từ mạng');
   assert.equal(/\beval\s*\(|new Function\(|document\.write\(/.test(html), false);

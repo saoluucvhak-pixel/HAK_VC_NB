@@ -5408,6 +5408,22 @@
    "lock": false
   },
   {
+   "action": "storage.stats",
+   "group": "Dữ liệu",
+   "desc": "Thống kê dung lượng kho (chỉ đọc): kích thước DB / WAL, số dòng PHIEU_CAN và AUDIT_LOG, ngưỡng và gợi ý chạy Lưu trữ theo năm",
+   "roles": [
+    "ADMIN"
+   ],
+   "scope": "",
+   "input": [],
+   "output": "{storage, dbBytes, walBytes, shmBytes, phieuCanRows, auditLogRows, thresholds:{phieuCanRows, auditLogRows, dbBytes, walBytes}, suggestArchive, reasons:[PHIEU_CAN_ROWS|AUDIT_LOG_ROWS|DB_BYTES|WAL_BYTES]}",
+   "errors": [],
+   "reads": [],
+   "writes": [],
+   "audit": null,
+   "lock": false
+  },
+  {
    "action": "storage.migrate",
    "group": "Dữ liệu",
    "desc": "Chuyển kho JSON → SQLite (thí điểm): dryRun=true chỉ kiểm chứng; thật = sao lưu an toàn + dựng + kiểm chứng + đổi tên + đổi cấu hình. Kho JSON cũ đóng băng làm đường lui",

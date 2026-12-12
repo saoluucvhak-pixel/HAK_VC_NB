@@ -13,9 +13,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { start } = require('../tools/dev-server');
-const { install, KETOAN, rid } = require('./install');
-const { ExchangeService } = require('../main/services/ExchangeService');
 const { SKINS, measure } = require('./contrast-lib');
+const { samplePackage } = require('./ui-sample-data');
 
 const CHROME = process.env.CHROMIUM_PATH || [
   '/opt/pw-browsers/chromium',
@@ -29,15 +28,6 @@ const VIEWS = [['dashboard'], ['guide'], ['units'], ['vehicles'], ['routes'], ['
   ['exchange', { tab: 'import' }], ['exchange', { tab: 'history' }], ['reconcile', { tab: 'compare' }], ['settings', { tab: 'backup' }], ['settings', { tab: 'login' }]];
 // Hộp thoại mở bằng nút: [màn, tham số, tên nút]
 const MODALS = [['units', {}, 'Sửa thông tin công ty'], ['vehicles', {}, 'Thêm xe'], ['routes', {}, 'Thêm tuyến'], ['contracts', {}, 'Thêm hợp đồng'], ['forms', {}, 'Thêm hình thức'], ['pricecodes', {}, 'Thêm đơn giá'], ['settings', { tab: 'login' }, 'Chuyển sang một người sử dụng']];
-
-/** Gói kỳ tính mẫu từ máy khác đơn vị (DH): nhập vào bản cài HAKQN để các màn có kỳ / phiếu cân / dầu / hợp đồng thật. */
-async function samplePackage(file) {
-  const { store, periods, contractId } = await install('DH', { installId: 'INS-CONTRAST-DH' });
-  const k = await periods.calculate({ contractId, dateFrom: '2026-09-18', dateTo: '2026-09-23', routeCode: 'VC.007', excludeReceiptIds: [], reportDate: '2026-09-25', clientRequestId: rid(), user: KETOAN });
-  await periods.confirm({ periodId: k.period.period_id, user: KETOAN });
-  await new ExchangeService(store).exportPackage({ packageType: 'KY_TINH', periodIds: [k.period.period_id], targetPath: file, user: { username: 'ketoan' } });
-  store.close(); return file;
-}
 
 test('Tương phản: mọi chữ đạt 4.5:1 (chữ lớn 3:1) ở 4 bảng màu x sáng/tối — khởi tạo, đăng nhập, màn có dữ liệu, hộp thoại', { skip: !CHROME && 'không có Chromium', timeout: 1500000 }, async () => {
   const { chromium } = require('playwright-core');
@@ -93,7 +83,31 @@ test('Tương phản: mọi chữ đạt 4.5:1 (chữ lớn 3:1) ở 4 bảng m�
     // ── đăng nhập lại (sau đăng xuất) ──
     await page.evaluate(async () => { const D = window.DGVC; await D.api('auth.logout', {}, { quiet: true }).catch(() => {}); D.go('login'); });
     await page.getByLabel('Tên đăng nhập').waitFor(); await everyCombo('đăng nhập');
-    assert.equal(states, COMBOS.length * (6 + VIEWS.length + MODALS.length + 1), 'đã quét đủ mọi trạng thái x bảng màu');
+    // ── hai cửa sổ phụ của Electron (kích hoạt, chọn công ty): mở trực tiếp bằng file://, giả lập API preload ──
+    const win = await browser.newPage({ viewport: { width: 640, height: 720 }, locale: 'vi-VN', bypassCSP: true }); // bypassCSP chỉ để bộ đo chèn được thẻ style tạm
+    win.on('pageerror', (e) => errors.push(e.message));
+    const rend = path.join(__dirname, '..', 'renderer');
+    await win.addInitScript(() => {
+      window.hakLicense = { begin: async () => ({ name: 'HAK Mẫu', machine: 'MAY-0001', request: 'HAK4.ABCDEF0123456789', reason: 'Giấy phép đã hết hạn, cần nạp lại.', code: 'EXPIRED', expiredRecovery: true }),
+        copy: async () => ({ ok: true }), confirm: async () => ({ ok: true }), importFile: async () => ({ ok: true }), close: () => {}, recoveryBegin: async () => ({}), recoveryReset: async () => ({}) };
+      window.hakPicker = { list: async () => ({ note: 'Có một công ty không còn thư mục dữ liệu.', items: [
+        { mst: '0400000001', name: 'Công ty A', current: true, license: 'ok', expires: '31/12/2027', exists: true, dataFolder: 'D:\\DGVC_A' },
+        { mst: '0400000002', name: 'Công ty B', license: 'expired', exists: false, dataFolder: 'D:\\DGVC_B' }] }), choose: async () => {}, relink: async () => ({}), remove: async () => ({}) };
+    });
+    for (const [file, label, ready] of [['activation/index.html', 'cửa sổ kích hoạt', '#request'], ['company-picker/index.html', 'cửa sổ chọn công ty', '.company']]) {
+      await win.goto(`file://${path.join(rend, file)}`); await win.locator(ready).first().waitFor();
+      await win.evaluate(() => { const r = document.getElementById('recovery'); if (r) { r.hidden = false; r.open = true; } const st = document.getElementById('status'); if (st) { st.textContent = 'Trạng thái mẫu'; st.className = 'bad'; } });
+      for (const [t, s] of COMBOS) {
+        await win.evaluate(([th, sk]) => { document.documentElement.dataset.theme = th; document.documentElement.dataset.skin = sk; }, [t, s]);
+        fails.push(...await measure(win, `${s}/${t} · ${label}`, { width: 640, height: 720 })); states += 1;
+      }
+      await win.evaluate(() => { const st = document.getElementById('status'); if (st) st.className = 'good'; });
+      for (const [t, s] of COMBOS) {
+        await win.evaluate(([th, sk]) => { document.documentElement.dataset.theme = th; document.documentElement.dataset.skin = sk; }, [t, s]);
+        fails.push(...await measure(win, `${s}/${t} · ${label} (trạng thái tốt)`, { width: 640, height: 720 })); states += 1;
+      }
+    }
+    assert.equal(states, COMBOS.length * (6 + VIEWS.length + MODALS.length + 1 + 4), 'đã quét đủ mọi trạng thái x bảng màu');
     assert.deepEqual(errors, [], 'không có lỗi JavaScript khi quét');
     for (const f of fails) seen.add(f);
     assert.deepEqual([...seen], [], `Chữ dưới ngưỡng tương phản:\n${[...seen].slice(0, 40).join('\n')}`);
