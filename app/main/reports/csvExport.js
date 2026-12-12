@@ -3,7 +3,9 @@
 const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
 function cell(v) {
   if (v === null || v === undefined) return '';
-  const s = String(v);
+  let s = String(v);
+  // CSV Formula Injection: chuỗi mở đầu = + - @ TAB CR bị Excel hiểu là công thức → thêm dấu ' phía trước. Giá trị kiểu number giữ nguyên (số âm thật như -123).
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 function toCsv(columns, rows) {
