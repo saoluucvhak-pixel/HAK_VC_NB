@@ -5,7 +5,7 @@
  */
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen, safeStorage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen, safeStorage, clipboard, session } = require('electron');
 const { AppContext } = require('../app/AppContext');
 const { AppError } = require('../../shared/errors');
 const { offerConfigRecovery } = require('./configRecovery');
@@ -25,6 +25,9 @@ const updater = require('../update/updater');
 const { fromMainFrame, TaskDrain } = require('./lifecycle');
 const { InstallAdmin, verifyWindowsSid } = require('./installAdmin');
 const { expiryNotice } = require('../licensing/expiryNotice');
+const { withHtmlWindow } = require('./htmlWindow');
+const { lockWebContents, lockSessionPermissions, lockAllWebContents } = require('./windowSecurity');
+const { launchWindowsUpdate } = require('./selfUpdate');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -80,9 +83,8 @@ function host() {
       return { ok: !(await shell.openPath(safePath)) };
     },
     print: async ({ html, landscape }) => {
-      const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
-      await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      return new Promise((res) => w.webContents.print({ landscape, printBackground: true }, (ok, reason) => { w.destroy(); res({ ok, reason }); }));
+      // HTML lớn: ghi tệp tạm + loadFile (data: URL bị giới hạn ~2 MB); cửa sổ ẩn + tệp tạm luôn được dọn
+      return withHtmlWindow(BrowserWindow, html, (w) => new Promise((res) => w.webContents.print({ landscape, printBackground: true }, (ok, reason) => res({ ok, reason }))));
     },
   };
 }
@@ -94,8 +96,7 @@ function createWindow() {
     icon: path.join(__dirname, `../../build/icon.${process.platform === 'win32' ? 'ico' : 'png'}`),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   win.once('ready-to-show', () => win.show());
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  lockWebContents(win.webContents);
   win.webContents.on('render-process-gone', (_e, d) => { log('render-process-gone', JSON.stringify(d)); if (d.reason !== 'clean-exit') offerRecover(`Cửa sổ giao diện bị dừng đột ngột (${d.reason}).`); });
   win.webContents.on('did-fail-load', (_e, code, desc, _url, isMain) => { if (isMain && code !== -3) { log('did-fail-load', code, desc); offerRecover(`Không nạp được giao diện (${desc}).`); } }); // -3 = bị hủy do điều hướng, bỏ qua
   win.on('unresponsive', () => { log('unresponsive'); offerRecover('Giao diện không phản hồi.'); });
@@ -324,9 +325,8 @@ async function updateFlow({ silent }) {
     if (go.response !== 0 || closing || tasks.draining) return;
     await closeForTransition(() => {
       if (process.platform === 'win32') {
-        // chờ app thoát hẳn (ping ~3 giây) rồi cài im lặng cùng thư mục cũ; /MODE=update giữ dữ liệu; /RELAUNCH mở lại
-        const { spawn } = require('node:child_process');
-        spawn('cmd.exe', ['/d', '/s', '/c', `"ping -n 4 127.0.0.1 >nul & "${file}" /S /MODE=update /RELAUNCH"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
+        // PowerShell tuyệt đối chờ app thoát (Wait-Process, tối đa 45 giây) rồi cài im lặng; /MODE=update giữ dữ liệu; /RELAUNCH mở lại. Đường dẫn đi qua biến môi trường, không nội suy chuỗi lệnh.
+        launchWindowsUpdate(file);
       } else shell.showItemInFolder(file);
     });
   } catch (e) {
@@ -339,6 +339,8 @@ async function updateFlow({ silent }) {
 }
 
 app.whenReady().then(async () => {
+  lockSessionPermissions(session.defaultSession); // app offline: từ chối mọi yêu cầu quyền của trang
+  lockAllWebContents(app);
   const qaRoot = path.join(app.getPath('userData'), 'recovery-qa');
   let qaKey;
   let expiredRecovery;
