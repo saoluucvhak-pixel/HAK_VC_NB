@@ -30,6 +30,16 @@ function identity(manifest, taxCode) {
     databaseId: manifest.databaseId || `legacy:${manifest.installId}`, schemaVersion: manifest.schemaVersion, installId: manifest.installId };
 }
 
+const MB = 1024 * 1024;
+const MAX_ZIP_BYTES = 512 * MB; const MAX_ZIP_ENTRIES = 5000; const MAX_ZIP_INFLATED = 1024 * MB;
+/** Đếm entry và cộng dung lượng giải nén KHAI BÁO ở central directory (adm-zip cắt mỗi entry đúng bằng kích thước khai) — vượt trần thì từ chối trước khi giải nén. */
+function assertZipLimits(zip) {
+  const entries = zip.getEntries();
+  if (entries.length > MAX_ZIP_ENTRIES) throw new AppError('VALIDATION_FAILED', `File sao lưu có ${entries.length} mục > ${MAX_ZIP_ENTRIES.toLocaleString('vi-VN')} — không mở`);
+  let total = 0; for (const e of entries) total += e.header.size;
+  if (total > MAX_ZIP_INFLATED) throw new AppError('VALIDATION_FAILED', `File sao lưu giải nén vượt ${MAX_ZIP_INFLATED / MB / 1024} GB (${Math.ceil(total / MB)} MB) — nghi zip bomb, không mở`);
+}
+
 function verifyStoreManifest(manifest) {
   if (manifest?.app !== 'DGVC' || !manifest.installId || !manifest.unitCode || manifest.schemaVersion !== SCHEMA.schemaVersion) {
     throw new AppError('INTEGRITY_ERROR', 'Bản sao lưu khác sản phẩm hoặc phiên bản lược đồ chưa được hỗ trợ.');
@@ -281,7 +291,11 @@ class BackupService {
       if (path.basename(file).toLowerCase() !== 'manifest.json') throw new AppError('VALIDATION_FAILED', 'Chọn file sao lưu .zip, hoặc file manifest.json nằm trong thư mục dữ liệu JSON (cùng thư mục với tables/)');
       zip = this._zipFromJsonFolder(path.dirname(file));
     } else {
+      // file sao lưu là dữ liệu KHÔNG tin cậy: trần kích thước / số entry / tổng giải nén TRƯỚC khi trích (chống zip bomb)
+      const bytes = fs.statSync(file).size;
+      if (bytes > MAX_ZIP_BYTES) throw new AppError('VALIDATION_FAILED', `File sao lưu quá lớn (${Math.ceil(bytes / MB)} MB > ${MAX_ZIP_BYTES / MB} MB) — không mở`);
       try { zip = new AdmZip(file); } catch (e) { throw new AppError('INTEGRITY_ERROR', `File sao lưu hỏng: ${e.message}`); }
+      assertZipLimits(zip);
     }
     const dbBuf = zip.readFile('dgvc.db');
     if (dbBuf) {
