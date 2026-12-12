@@ -223,8 +223,8 @@
                   fields: [
                     { key: 'plate_no', label: 'Biển số xe', required: true },
                     { key: 'owner_unit_code', label: 'Chủ xe', type: 'select', options: D.unitOptions(), required: true },
-                    { key: 'payload_ton', label: 'Tải trọng định mức (tấn)', type: 'number', hint: 'Tùy chọn' },
-                    { key: 'volume_m3', label: 'Thể tích thùng (m³)', type: 'number', hint: 'Tùy chọn' },
+                    { key: 'payload_ton', label: 'Tải trọng định mức (tấn)', type: 'number', max: 100, hint: 'Tùy chọn; thập phân dùng dấu phẩy (18,5)' },
+                    { key: 'volume_m3', label: 'Thể tích thùng (m³)', type: 'number', max: 500, hint: 'Tùy chọn; thập phân dùng dấu phẩy (57,82)' },
                   ],
                   values: { plate_no: plateNo, owner_unit_code: D.state.boot?.install?.unitCode || '' },
                   submit: async (vals) => {
@@ -248,7 +248,7 @@
                   fields: [
                     { key: 'route_code', label: 'Mã tuyến', required: true },
                     { key: 'route_name', label: 'Tên tuyến', required: true },
-                    { key: 'trip_distance_km', label: 'Cự ly chuyến (km)', type: 'number', required: true },
+                    { key: 'trip_distance_km', label: 'Cự ly chuyến (km)', type: 'number', required: true, max: 5000 },
                     { key: 'uom', label: 'ĐVT', type: 'select', options: [['TAN', 'Tấn'], ['M3', 'm³']], required: true },
                   ],
                   values: { route_code: routeCode, route_name: `Tuyến ${routeCode}`, trip_distance_km: 10, uom: 'TAN' },

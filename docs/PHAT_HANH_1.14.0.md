@@ -14,6 +14,8 @@ Bản nâng cấp giao diện, màn nhập liệu, ca biên công thức và gia
 
 ### Lưu ý khi dùng
 - **Ô số kiểu Việt:** dấu `.` ngăn nghìn khi đủ nhóm 3 chữ số (`150.000` = 150000, `1.500` = 1500), `,` là thập phân; `0.4` và `0,4` đều là 0,4. Cẩn thận với số thập phân có đúng 3 chữ số lẻ viết bằng dấu chấm (ví dụ `18.500` tấn sẽ đọc là 18500): hãy dùng dấu phẩy (`18,5`).
+- **Tổng tấn BKVC khi kỳ có dòng m³** được làm tròn 2 số lẻ (trước đây có thể hiện số lẻ dài kiểu 54,629000000000005); chỉ ảnh hưởng hiển thị tổng tấn, không ảnh hưởng tiền.
+- **Ô trọng tải, thể tích, cự ly** có trần hợp lý (100 tấn, 500 m³, 5.000 km): gõ nhầm `57.820` (dấu chấm thay dấu phẩy) bị báo lỗi ngay thay vì lưu thành 57820.
 - Tự khóa màn hình: khi hết thời gian không thao tác app che màn hình và đòi mật khẩu của tài khoản đang mở; form đang gõ và màn đang mở được giữ.
 
 ### Trước khi cài đè (từ 1.12.0, 1.13.0 hoặc 1.13.1)

@@ -10,8 +10,8 @@
     const f = D.form([
       { key: 'plateNo', label: 'Biển số', readonly: true },
       { key: 'ownerUnitCode', label: 'Chủ xe (nhóm xe)', type: 'select', options: D.unitOptions() },
-      { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', hint: 'vd 18 tấn' },
-      { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', hint: 'vd 57.82 m³ — dùng quy đổi tuyến m³' },
+      { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', max: 100, hint: 'vd 18 hoặc 18,5 tấn' },
+      { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', max: 500, hint: 'vd 57,82 m³ (dấu phẩy) — dùng quy đổi tuyến m³' },
       { key: 'fuelCode', label: 'Mã xe trong bảng kê dầu', hint: 'vd DH_92H00057' },
       { key: 'note', label: 'Ghi chú', full: true }
     ], {

@@ -333,6 +333,8 @@
       const v = valueOf(f);
       if (isNumField(f) && typeof v === 'number' && Number.isNaN(v)) return 'Số nhập sai — chỉ dùng chữ số, dấu chấm ngăn nghìn, dấu phẩy thập phân (vd 18.000 hoặc 12,5)';
       if (f.required && (v === '' || v === null || v === undefined)) return 'Chưa nhập';
+      // trần hợp lý cho ô đo lường (tấn, m³, km): chặn lỗi gõ dấu chấm thập phân bị đọc thành ngăn nghìn (57.820 → 57820)
+      if (typeof v === 'number' && Number.isFinite(v) && f.max !== undefined && v > f.max) return `Giá trị quá lớn (tối đa ${D.vn(f.max)}). Số thập phân hãy viết bằng dấu phẩy (vd 57,82), dấu chấm dùng để ngăn nghìn.`;
       return '';
     };
     const showErr = (key, msg) => {

@@ -1,7 +1,7 @@
 name: Release (Windows)
 
-# Chạy THỦ CÔNG (workflow_dispatch) trên máy Windows của GitHub Actions: dựng bộ cài, thử cài mới / cài đè / gỡ cài (giữ thư mục dữ liệu), thử SQLite trong Electron,
-# tính SHA-256 và (khi chọn publish) tạo GitHub Release kèm bộ cài. Không tự chạy khi push / PR.
+# Chạy THỦ CÔNG (workflow_dispatch) hoặc khi đẩy thẻ v* trên máy Windows của GitHub Actions: dựng bộ cài, thử cài mới / cài đè / gỡ cài (giữ thư mục dữ liệu), thử SQLite trong Electron,
+# tính SHA-256 và (khi chọn publish) tạo GitHub Release kèm bộ cài. Không tự chạy khi push nhánh / PR; cổng candidate-ci chạy lại toàn bộ CI trên đúng commit trước khi dựng.
 on:
   workflow_dispatch:
     inputs:

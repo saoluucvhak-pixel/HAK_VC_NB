@@ -31,6 +31,7 @@ function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = pr
 function launchWindowsUpdate(setupFile, spawn = require('node:child_process').spawn) {
   const l = buildWindowsUpdateLaunch(setupFile);
   const child = spawn(l.command, l.args, l.options);
+  if (typeof child.on === 'function') child.on('error', () => {}); // không có powershell.exe / bị chặn: không để sự kiện 'error' không được bắt làm sập tiến trình chính
   child.unref();
   return child;
 }
