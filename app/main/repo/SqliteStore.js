@@ -22,6 +22,12 @@ const { AppError } = require('../../shared/errors');
 const DB_FILE = 'dgvc.sqlite';
 /** Phiên bản CẤU TRÚC lưu trữ (PRAGMA user_version) — tách khỏi SCHEMA.schemaVersion (logic dữ liệu, ghi vào gói .dgvc). */
 const STORAGE_USER_VERSION = 1;
+/** Tệp -wal lớn hơn mức này (hoặc sau giao dịch lớn) → checkpoint PASSIVE (không chặn người đang ghi/đọc) để WAL không phình mãi. */
+const WAL_CHECKPOINT_BYTES = 16 * 1024 * 1024;
+/** Giao dịch chạm từng này dòng trở lên được coi là lớn → kiểm tra WAL ngay sau khi ghi. */
+const BIG_TX_ROWS = 2000;
+/** Giao dịch nhỏ: cứ từng này lần ghi thì kiểm tra kích thước WAL một lần (tránh statSync mỗi lần ghi). */
+const WAL_CHECK_EVERY = 50;
 
 let _Db = null;
 function Db() {
@@ -254,6 +260,24 @@ class SqliteStore extends JsonStore {
     }
     this._applyTx(tx, newManifest);
     tx.txnId = `sqlite-${newManifest.dataVersion}`;
+    let changed = 0; for (const t of tx.touched) changed += tx.changedRows.get(t).size;
+    this._afterCommit(changed);
+  }
+
+  /** Sau giao dịch lớn (hoặc định kỳ): WAL > 16 MB → PASSIVE checkpoint. Không bao giờ làm hỏng giao dịch đã COMMIT. */
+  _afterCommit(changedRows) {
+    this._commitsSinceCheck = (this._commitsSinceCheck || 0) + 1;
+    if (changedRows < BIG_TX_ROWS && this._commitsSinceCheck < WAL_CHECK_EVERY) return;
+    this._commitsSinceCheck = 0;
+    try { if (this.walBytes() > WAL_CHECKPOINT_BYTES) this.db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch { /* checkpoint chỉ là tối ưu; lỗi không ảnh hưởng dữ liệu */ }
+  }
+  walBytes() { try { return fs.statSync(path.join(this.root, `${this.dbFile}-wal`)).size; } catch { return 0; } }
+
+  /** Thống kê dung lượng cho Cài đặt: kích thước tệp DB / WAL và số dòng các bảng hay phình (PHIEU_CAN, AUDIT_LOG). */
+  storageStats() {
+    const size = (f) => { try { return fs.statSync(path.join(this.root, f)).size; } catch { return 0; } };
+    return { storage: 'sqlite', dbBytes: size(this.dbFile), walBytes: size(`${this.dbFile}-wal`), shmBytes: size(`${this.dbFile}-shm`),
+      phieuCanRows: (this.data.PHIEU_CAN || []).length, auditLogRows: (this.data.AUDIT_LOG || []).length };
   }
 
   /** Ảnh chụp nhất quán của DB ra tệp `dest` (VACUUM INTO — không kèm -wal; KHÔNG chép thô tệp khi còn -wal). Trả { userVersion }. */
@@ -266,4 +290,4 @@ class SqliteStore extends JsonStore {
   stats() { return { files: 1, rows: Object.fromEntries(Object.keys(this.data).map((t) => [t, this.data[t].length])) }; }
 }
 
-module.exports = { SqliteStore, buildDdl, syncSchema, sqliteAvailable, DB_FILE, STORAGE_USER_VERSION };
+module.exports = { SqliteStore, buildDdl, syncSchema, sqliteAvailable, DB_FILE, STORAGE_USER_VERSION, WAL_CHECKPOINT_BYTES, BIG_TX_ROWS };

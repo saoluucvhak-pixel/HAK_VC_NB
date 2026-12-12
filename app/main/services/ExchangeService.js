@@ -11,6 +11,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const MB = 1024 * 1024;
+const MAX_PACKAGE_BYTES = 64 * MB; const MAX_PACKAGE_INFLATED = 128 * MB; // trần gói .dgvc: trên đĩa / sau giải nén
 const crypto = require('node:crypto');
 const { AppError, businessError } = require('../../shared/errors');
 const { markTx } = require('./SyncReminderService');
@@ -126,10 +128,14 @@ class ExchangeService {
   // ─────────────────────────── ĐỌC + XEM TRƯỚC ───────────────────────────
   read(filePath) {
     let pkg;
+    // gói trao đổi là dữ liệu KHÔNG tin cậy: chặn tệp quá lớn trước khi nạp RAM và chặn gzip bomb bằng trần giải nén
+    const size = fs.statSync(filePath).size;
+    if (size > MAX_PACKAGE_BYTES) throw new AppError('INTEGRITY_ERROR', `Gói ${path.basename(filePath)} quá lớn (${Math.ceil(size / MB)} MB > ${MAX_PACKAGE_BYTES / MB} MB) — không nạp`);
     const raw = fs.readFileSync(filePath);
     try {
-      pkg = JSON.parse(zlib.gunzipSync(raw));
-    } catch {
+      pkg = JSON.parse(zlib.gunzipSync(raw, { maxOutputLength: MAX_PACKAGE_INFLATED }));
+    } catch (gz) {
+      if (gz && gz.code === 'ERR_BUFFER_TOO_LARGE') throw new AppError('INTEGRITY_ERROR', `Gói ${path.basename(filePath)} giải nén vượt ${MAX_PACKAGE_INFLATED / MB} MB — nghi gói độc hại, không nạp`);
       try {
         pkg = JSON.parse(raw.toString('utf8'));
       } catch (e) {

@@ -390,6 +390,8 @@ ep('data.changeFolder', 'Dữ liệu', 'Chuyển thư mục dữ liệu sang v�
    '{dataFolder}', ['STORAGE_ERROR', 'DATA_LOCKED'], audit='CHANGE_FOLDER')
 ep('storage.info', 'Dữ liệu', 'Kho lưu trữ đang dùng (json | sqlite), vùng đồng bộ của thư mục dữ liệu, dấu chuyển, khả năng chuyển / quay lại', ADM, [],
    '{storage, dataFolder, sqliteAvailable, syncFolder, migratedAt, sourceDataVersion, canMigrate, canRevert, blockedReason}')
+ep('storage.stats', 'Dữ liệu', 'Thống kê dung lượng kho (chỉ đọc): kích thước DB / WAL, số dòng PHIEU_CAN và AUDIT_LOG, ngưỡng và gợi ý chạy Lưu trữ theo năm', ADM, [],
+   '{storage, dbBytes, walBytes, shmBytes, phieuCanRows, auditLogRows, thresholds:{phieuCanRows, auditLogRows, dbBytes, walBytes}, suggestArchive, reasons:[PHIEU_CAN_ROWS|AUDIT_LOG_ROWS|DB_BYTES|WAL_BYTES]}')
 ep('storage.migrate', 'Dữ liệu', 'Chuyển kho JSON → SQLite (thí điểm): dryRun=true chỉ kiểm chứng; thật = sao lưu an toàn + dựng + kiểm chứng + đổi tên + đổi cấu hình. Kho JSON cũ đóng băng làm đường lui', ADM,
    [('dryRun', 'boolean', False, 'mặc định false')], '{verified, dryRun, safetyBackup, rows, closedPeriods, sourceUnchanged, …storage.info}',
    ['BUSINESS_RULE:E_STORAGE_BLOCKED', 'INTEGRITY_ERROR', 'STORAGE_ERROR', 'VALIDATION_FAILED'], [], [], 'MIGRATE_STORAGE', True)

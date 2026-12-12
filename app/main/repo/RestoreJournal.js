@@ -16,20 +16,24 @@ const START_TOLERANCE_MS = 5000;
 const allowed = (kind) => kind === 'json' ? ['manifest.json', 'tables', 'journal'] : ['dgvc.sqlite'];
 
 /** Thời điểm (ms epoch) tiến trình `pid` bắt đầu chạy, hoặc null nếu không xác định được. Chỉ gọi ở đường khôi phục hiếm gặp. */
-function processStartMs(pid) {
+function processStartMs(pid, { platform = process.platform, execFileSync, env = process.env } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return null; // PID từ tệp nhật ký (không tin cậy): chỉ nhận số nguyên dương
   try {
-    if (process.platform === 'linux') {
+    if (platform === 'linux') {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
       const ticks = Number(rest[19]); const btime = Number((fs.readFileSync('/proc/stat', 'utf8').match(/^btime\s+(\d+)/m) || [])[1]);
       if (!Number.isFinite(ticks) || !Number.isFinite(btime)) return null;
       return Math.round((btime + ticks / 100) * 1000); // CLK_TCK = 100 trên mọi bản Linux phổ biến
     }
     const cp = require('node:child_process');
-    if (process.platform === 'win32') {
-      const out = cp.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Number(pid)}).StartTime.ToUniversalTime().ToString('o')`], { encoding: 'utf8', timeout: 8000, windowsHide: true }).trim();
+    const run = execFileSync || cp.execFileSync.bind(cp);
+    if (platform === 'win32') {
+      // đường dẫn tuyệt đối: không để PATH / thư mục hiện hành quyết định powershell.exe nào được chạy
+      const ps = path.win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const out = String(run(ps, ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`], { encoding: 'utf8', timeout: 8000, windowsHide: true })).trim();
       const t = Date.parse(out); return Number.isFinite(t) ? t : null;
     }
-    const out = cp.execFileSync('ps', ['-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 5000 }).trim();
+    const out = String(run('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000 })).trim();
     const t = Date.parse(out); return Number.isFinite(t) ? t : null;
   } catch { return null; }
 }
