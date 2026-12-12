@@ -39,7 +39,7 @@
 
       const guide = () => h('div', { class: 'xv-guide', role: 'note' },
         h('b', {}, 'Chỉ để xem. '), 'Thêm / sửa / xóa đơn giá ở ', h('b', {}, 'Danh mục › Đơn giá'), '.',
-        h('div', { style: { marginTop: '6px' } }, h('button', { class: 'btn small', onclick: () => D.go('pricecodes') }, 'Mở Đơn giá')));
+        h('div', { class: 'u-mt-6' }, h('button', { class: 'btn small', onclick: () => D.go('pricecodes') }, 'Mở Đơn giá')));
 
       const loadList = async () => {
         const tok = guard.next();
@@ -116,7 +116,7 @@
             { key: 'catalogDate', label: 'Ngày cập nhật', render: (r) => h('span', { class: 'nw' }, D.dmy(r.catalogDate)) },
             { key: 'methodCode', label: 'Mã hình thức', render: (r) => h('div', {}, h('b', {}, r.methodLabel), h('div', { class: 'small muted mono' }, r.methodCode), r.formName && !sameName(r.formName, r.methodLabel) ? h('div', { class: 'small' }, r.formName) : null) },
             { key: 'formulaText', label: 'Công thức tính giá', render: (r) => h('div', { class: 'xv-formula' }, r.formulaText || '—') },
-            { key: 'eff', label: 'Hiệu lực', render: (r) => h('div', {}, validity(r), h('div', { style: { marginTop: '3px' } }, r.status === 'ACTIVE' ? D.tag('ok', 'Đang dùng') : D.tag('mute', 'Hết hiệu lực'))) },
+            { key: 'eff', label: 'Hiệu lực', render: (r) => h('div', {}, validity(r), h('div', { class: 'u-mt-3' }, r.status === 'ACTIVE' ? D.tag('ok', 'Đang dùng') : D.tag('mute', 'Hết hiệu lực'))) },
             { key: 'cnt', label: 'Đơn giá', num: true, render: (r) => h('div', {}, h('b', {}, D.vn(r.priceLineCount)), h('div', { class: 'small muted' }, `${D.vn(r.activeLineCount)} đang dùng`)) },
             ...(w ? [{ key: 'x', label: 'Thao tác', render: (r) => h('span', { class: 'btns' },
               h('button', { class: 'btn small', 'aria-label': `Sửa hình thức ${r.formId}`, onclick: () => editForm(r) }, 'Sửa'),
@@ -134,7 +134,7 @@
       async function drawSide() {
         const tok = guard.next();
         if (!sel) {
-          side.replaceChildren(h('h2', { class: 'xv-h' }, 'Đơn giá theo hình thức này'), guide(), h('p', { class: 'muted', style: { margin: '10px 0 0' } }, 'Chọn một dòng ở bảng hình thức giá để xem các đơn giá dùng hình thức đó.'));
+          side.replaceChildren(h('h2', { class: 'xv-h' }, 'Đơn giá theo hình thức này'), guide(), h('p', { class: 'muted u-m-10_0_0' }, 'Chọn một dòng ở bảng hình thức giá để xem các đơn giá dùng hình thức đó.'));
           return;
         }
         let d;
@@ -154,9 +154,9 @@
         });
         side.replaceChildren(
           h('h2', { class: 'xv-h' }, 'Đơn giá theo hình thức này'),
-          h('p', { class: 'small', style: { margin: '0 0 8px' } }, h('b', {}, r.methodLabel), ` · ${r.formId} · từ ${D.dmy(r.catalogDate)} — ${D.vn(r.priceLineCount)} đơn giá (${D.vn(r.activeLineCount)} đang dùng)`),
+          h('p', { class: 'small u-m-0_0_8' }, h('b', {}, r.methodLabel), ` · ${r.formId} · từ ${D.dmy(r.catalogDate)} — ${D.vn(r.priceLineCount)} đơn giá (${D.vn(r.activeLineCount)} đang dùng)`),
           guide(),
-          h('div', { class: 'xv-tbl xv-tbl-side', style: { marginTop: '10px' } }, table));
+          h('div', { class: 'xv-tbl xv-tbl-side u-mt-10' }, table));
       }
 
       closedBox.addEventListener('change', () => { showClosed = closedBox.checked; loadList(); });
