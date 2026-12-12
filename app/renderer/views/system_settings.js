@@ -22,7 +22,7 @@
     };
     return h('div', { class: 'card', 'data-testid': 'thresholds-card' }, h('h2', {}, 'Ngưỡng cảnh báo khi nhập liệu'),
       h('p', { class: 'small muted' }, 'Số liệu vượt ngưỡng vẫn nhập được nhưng bị cảnh báo để kiểm tra lại (không chặn, không tự cắt). Đổi ngưỡng có hiệu lực ngay cho lần xem trước / nhập tiếp theo.'), f,
-      admin ? h('div', { class: 'btns', style: { marginTop: '10px' } }, h('button', { class: 'btn primary', onclick: save, 'data-testid': 'thresholds-save' }, 'Lưu ngưỡng cảnh báo')) : h('p', { class: 'small muted' }, 'Chỉ ADMIN sửa được các ngưỡng này.'));
+      admin ? h('div', { class: 'btns u-mt-10' }, h('button', { class: 'btn primary', onclick: save, 'data-testid': 'thresholds-save' }, 'Lưu ngưỡng cảnh báo')) : h('p', { class: 'small muted' }, 'Chỉ ADMIN sửa được các ngưỡng này.'));
   }
   // ───────── Cài đặt ─────────
   D.views.settings = {

@@ -658,3 +658,6 @@ select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(-
 .idle-lock-card h2 { margin: 0; }
 .fuel-warn-list { margin: 8px 0 0; padding-left: 20px; } .fuel-warn-list li { margin: 4px 0; }
 input.kg-mismatch { border-color: var(--warn-fg); box-shadow: 0 0 0 1px var(--warn-fg); }
+/* 1.14.0 — class cho các style tĩnh còn lại của data.js */
+.u-mxw-520 { max-width: 520px !important; } .u-row-pad { padding: 10px 14px !important; border-bottom: 1px solid var(--line) !important; }
+

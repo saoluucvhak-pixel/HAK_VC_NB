@@ -268,8 +268,8 @@
         D.pager({ total: filtered.length, page, pageSize, goto: (next) => { page = next; drawPreview(); } }));
     };
     const body = h('div', {},
-      h('label', { class: 'field', style: { maxWidth: '520px', marginBottom: '8px' } }, h('span', {}, 'Kiểu số trong file'), styleSel),
-      ambiguous ? h('p', { class: 'small', style: { color: 'var(--red-text)' } }, 'Có dòng số dạng chữ như "17,470" đọc được hai cách (khác nhau 1.000 lần). Chọn đúng "Kiểu số trong file" ở trên để xem trước lại.') : null,
+      h('label', { class: 'field u-mxw-520 u-mb-8' }, h('span', {}, 'Kiểu số trong file'), styleSel),
+      ambiguous ? h('p', { class: 'small u-c-v-red-text' }, 'Có dòng số dạng chữ như "17,470" đọc được hai cách (khác nhau 1.000 lần). Chọn đúng "Kiểu số trong file" ở trên để xem trước lại.') : null,
       importType === 'PHIEU_CAN' ? h('div', { class: 'row' }, D.tag('info', `Cách đọc: ${pv.readConfig?.name || 'Tự nhận diện'}`),
         sourceBatchId ? h('span', { class: 'small muted' }, `Theo cấu hình đợt ${sourceBatchId}`) : h('button', { class: 'btn small', onclick: async (event) => {
           const control = event.currentTarget;
@@ -282,11 +282,11 @@
         } }, 'Đổi cách đọc')) : null,
       h('div', { class: 'row small' }, h('span', { class: 'mono' }, pv.fileName), `· sheet "${pv.sheet}" · dòng tiêu đề ${pv.headerRowNo}`, Object.keys(pv.fixedValues || {}).length ? D.tag('info', `Mã tuyến chung: ${pv.fixedValues.route_code}`) : null),
       pv.sameFileImportedBefore ? h('p', {}, h('span', { class: 'tag warn' }, 'Cảnh báo'), ' File này đã import trước đây (cùng SHA-256).') : null,
-      h('div', { class: 'kpis', style: { marginTop: '10px' } }, [['Tổng dòng', S.total], ['Hợp lệ', S.ok], ['Cảnh báo', S.warning], ...(S.update ? [['Cập nhật / khôi phục', S.update]] : []), ['Đã có (bỏ qua)', S.duplicate], ['Lỗi', S.error]].map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, D.vn(v))))),
+      h('div', { class: 'kpis u-mt-10' }, [['Tổng dòng', S.total], ['Hợp lệ', S.ok], ['Cảnh báo', S.warning], ...(S.update ? [['Cập nhật / khôi phục', S.update]] : []), ['Đã có (bỏ qua)', S.duplicate], ['Lỗi', S.error]].map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, D.vn(v))))),
       pv.trial ? h('details', {}, h('summary', {}, 'Tổng kg, tổng công bố và cảnh báo đọc file'), D.importTrialResult(pv.trial)) : null,
       h('details', {}, h('summary', {}, 'Ghép cột'), D.table({ columns: [{ key: 'h', label: 'Cột trong file' }, { key: 'f', label: 'Cột dữ liệu' }], rows: previewMapping, maxHeight: '220px' })),
       h('label', { class: 'field' }, h('span', {}, 'Lọc dòng xem trước'), status), preview,
-      h('label', { class: 'check', for: 'acc', style: { marginTop: '10px' } }, accept, S.update ? 'Chấp nhận các dòng cảnh báo và cập nhật phiếu đã có theo file' : 'Chấp nhận các dòng cảnh báo'));
+      h('label', { class: 'check u-mt-10', for: 'acc' }, accept, S.update ? 'Chấp nhận các dòng cảnh báo và cập nhật phiếu đã có theo file' : 'Chấp nhận các dòng cảnh báo'));
     for (const r of rows) if (r.status === 'ERROR') skip.add(r.rowNo);
     const confirmCount = () => rows.filter((row) => ['OK', 'WARNING', 'UPDATE'].includes(row.status) && !skip.has(row.rowNo)).length;
     const refreshConfirm = () => { if (modal) modal.box.querySelector('.foot button.primary').textContent = `Xác nhận import ${confirmCount()} dòng`; };
@@ -351,7 +351,7 @@
         if (d.total && pg > Math.ceil(d.total / PAGE)) { pg = Math.ceil(d.total / PAGE); return load(); } // sau khi xóa hết trang cuối
         out.innerHTML = '';
         const deletedView = (sfState.one || {}).usage === 'DELETED';
-        out.append(h('div', { class: 'row', style: { padding: '10px 14px', borderBottom: '1px solid var(--line)' } },
+        out.append(h('div', { class: 'row u-row-pad' },
           h('span', { class: 'small muted grow' }, deletedView ? 'Phiếu đã xóa — bấm vào 1 phiếu để khôi phục (import lại file có phiếu đó cũng tự khôi phục).' : 'Bấm vào 1 phiếu để xem / sửa / xóa. Import lại file đã sửa số liệu sẽ cập nhật phiếu đã có (trừ phiếu ở kỳ đã chốt).'),
           D.writer() && !deletedView && d.total ? h('button', { class: 'btn small danger', onclick: () => bulkDelete(toServer(sfState), load) }, `Xóa ${D.vn(d.total)} phiếu đang lọc…`) : null));
         out.append(D.table({ rows: d.items, onRow: (r) => ticketDrawer(r.ticket_id, load), footer: { ticket_no: `${D.vn(d.totals.trips)} phiếu`, net_kg: d.totals.kg },
@@ -400,7 +400,7 @@
       t.import_note ? h('p', { class: 'small' }, `Ghi chú nhập: ${t.import_note}`) : null,
       locked ? h('p', { class: 'small' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được cột mô tả (bắt buộc lý do).') : null,
       h('h2', {}, 'Kỳ đang dùng'), g.usages.length ? h('ul', {}, g.usages.map((u) => h('li', {}, D.tag(u.status), ' ', u.periodCode))) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào'),
-      D.writer() ? form : null, D.writer() ? mismatch : null, h('h2', { style: { marginTop: '14px' } }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono', style: { whiteSpace: 'pre-wrap' } }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
+      D.writer() ? form : null, D.writer() ? mismatch : null, h('h2', { class: 'u-mt-14' }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono u-ws-prewrap' }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
       h('h2', {}, 'Lịch sử sửa'), D.table({ columns: [{ key: 'ts', label: 'Lúc', fmt: 'datetime' }, { key: 'username', label: 'Người' }, { key: 'action', label: 'Việc' }, { key: 'after_json', label: 'Nội dung' }, { key: 'reason', label: 'Lý do' }], rows: g.audit, maxHeight: '220px' }));
     if (t.is_deleted) {
       D.modal({ title: 'Phiếu cân đã xóa', drawer: true, body, actions: D.writer() ? [{ label: 'Khôi phục phiếu', primary: true, run: async () => { await D.api('tickets.restore', { ticketId, reason: 'Khôi phục' }); D.toast(`Đã khôi phục phiếu ${t.ticket_no}`, 'ok'); reload(); return true; } }] : [] });
@@ -474,7 +474,7 @@
         const v = f.values(); if (!v.contractId) return;
         const d = await D.api('fuel.list', { contractId: v.contractId }); allRows = d.items;
         const rs = await D.api('contracts.routeSources', { contractId: v.contractId }, { quiet: true }).catch(() => ({ items: [] }));
-        fixedNote.replaceChildren(...(rs.allFixed === true ? [h('p', { class: 'small', style: { margin: '8px 0 0' } }, D.tag('info', 'Đơn giá cố định'), ' Hợp đồng toàn tuyến cố định — không cần nhập dầu (vẫn nhập được nếu có). Dầu chỉ dùng cho tuyến theo giá dầu.')] : []));
+        fixedNote.replaceChildren(...(rs.allFixed === true ? [h('p', { class: 'small u-m-0 u-mt-8' }, D.tag('info', 'Đơn giá cố định'), ' Hợp đồng toàn tuyến cố định — không cần nhập dầu (vẫn nhập được nếu có). Dầu chỉ dùng cho tuyến theo giá dầu.')] : []));
         acts.innerHTML = '';
         if (D.writer() && isCarrier()) acts.append(h('button', { class: 'btn', onclick: () => manualFuel(v.contractId, load) }, 'Nhập tay'), h('button', { class: 'btn', onclick: () => D.importTemplate({ importType: 'GIAO_NHAN_DAU', contractId: v.contractId }) }, 'Tải file mẫu'), h('button', { class: 'btn primary', onclick: () => D.importWizard({ importType: 'GIAO_NHAN_DAU', contractId: v.contractId, onDone: load }) }, 'Import từ Excel'));
         draw();
@@ -486,7 +486,7 @@
         sfInfo = { kept: res.kept, total: res.total, unsupported: res.unsupported };
         out.innerHTML = '';
         // bản 1.2.6: file dầu tải lên sai → lọc theo ngày rồi xóa 1 lần, tải lại file đúng
-        out.append(h('div', { class: 'row', style: { padding: '10px 14px', borderBottom: '1px solid var(--line)' } },
+        out.append(h('div', { class: 'row u-row-pad' },
           h('span', { class: 'small muted grow' }, 'Bấm vào 1 dòng để sửa / xóa. Tải file dầu sai: lọc đúng khoảng ngày của file → "Xóa … dòng đang lọc" → Import lại file đúng.'),
           D.writer() && isCarrier() && rows.length ? h('button', { class: 'btn small danger', onclick: () => bulkDeleteFuel(rows, load) }, `Xóa ${D.vn(rows.length)} dòng đang lọc…`) : null));
         out.append(D.table({ rows, onRow: D.writer() && isCarrier() ? (r) => fuelEdit(r, load) : null, footer: { receive_date: `${rows.length} dòng`, qty_liter: liters, fuel_price_excl_vat: `TB ${D.vn(avgPrice, 2)}` },
@@ -498,7 +498,7 @@
       const page = D.page('Giao nhận dầu', '3 · Bảng kê dầu theo hợp đồng', [acts],
         D.writer() && isCarrier() ? D.smartDropzone(load, () => f.values().contractId) : null,
         h('div', { class: 'card' }, f, (sfMount = D.smartFilter.mount(sfCfg)).el,
-        h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Đơn giá dầu của kỳ = trung bình cộng các dòng; dầu trong bảng kê tính hết vào kỳ (kể cả dòng nhận trước ngày bắt đầu).'), fixedNote), out);
+        h('p', { class: 'small muted u-m-0 u-mt-8' }, 'Đơn giá dầu của kỳ = trung bình cộng các dòng; dầu trong bảng kê tính hết vào kỳ (kể cả dòng nhận trước ngày bắt đầu).'), fixedNote), out);
       await load();
       return page;
     },
@@ -563,7 +563,7 @@
       { key: 'giver_unit_code', label: 'Đơn vị (bên giao dầu)', type: 'select', options: D.unitOptions(), readonly: locked }, { key: 'fuel_depot', label: 'Kho nhận dầu' }, { key: 'reason', label: locked ? 'Lý do (bắt buộc)' : 'Lý do', required: locked, full: true }];
     const f = D.form(fields, r);
     const flagged = !!(r.validation_flags && !r.flags_ack);
-    const body = h('div', {}, h('div', { 'data-testid': 'fuel-period' }, h('h2', { style: { marginTop: 0 } }, 'Kỳ đang dùng'),
+    const body = h('div', {}, h('div', { 'data-testid': 'fuel-period' }, h('h2', { class: 'u-mt-0' }, 'Kỳ đang dùng'),
         r.period ? h('p', {}, D.tag(r.period.status), ' ', h('span', { class: 'mono' }, r.period.periodCode)) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào (chưa tính)')),
       locked ? h('p', { class: 'small', role: 'note' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được Kho nhận dầu (kèm lý do). Số liệu khác phải mở lại kỳ.') : null,
       r.validation_flags ? h('p', { class: 'small', 'data-testid': 'fuel-flags' }, h('span', { class: `tag ${flagged ? 'warn' : 'mute'}` }, flagged ? 'Cảnh báo' : 'Đã xác nhận cảnh báo'), ` ${r.validation_flags}`) : null, f);

@@ -31,8 +31,7 @@ test('Mã nguồn views: không còn mã màu hex cứng', () => {
 test('Mã nguồn views: style nội tuyến tĩnh đã chuyển thành class chuẩn (chỉ còn giá trị tính theo dữ liệu / ẩn-hiện bằng JS)', () => {
   const dir = path.join(__dirname, '..', 'renderer', 'views');
   const hits = [];
-  // data.js do nhóm khác đang sửa (G3) nên chưa quét; mọi tệp khác phải sạch.
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js') && x !== 'data.js')) {
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of src.matchAll(/style: \{([^{}]*)\}/g)) {
       const body = m[1];

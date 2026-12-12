@@ -94,6 +94,12 @@
   async function archiveCard() {
     const d = await D.api('archive.years', {}, { quiet: true }).catch(() => null);
     if (!d) return null;
+    const st = await D.api('storage.stats', {}, { quiet: true }).catch(() => null); // 1.14.0: gợi ý chủ động lưu trữ khi dữ liệu phình
+    const REASON_TXT = { PHIEU_CAN_ROWS: 'số phiếu cân lớn', AUDIT_LOG_ROWS: 'nhật ký thao tác lớn', DB_BYTES: 'tệp dữ liệu lớn', WAL_BYTES: 'tệp ghi tạm (-wal) lớn' };
+    const mb = (b) => `${D.vn(Math.round((b || 0) / 1048576 * 10) / 10)} MB`;
+    const hint = st ? h('p', { class: 'small', role: 'status', 'data-testid': 'storage-hint' },
+      st.suggestArchive ? [D.tag('warn', `Nên lưu trữ năm cũ: ${(st.reasons || []).map((r) => REASON_TXT[r] || r).join(', ')}`), ' '] : null,
+      `Kho ${st.storage === 'sqlite' ? 'SQLite' : 'JSON'}: ${D.vn(st.phieuCanRows)} phiếu cân, ${D.vn(st.auditLogRows)} dòng nhật ký${st.storage === 'sqlite' ? `, dữ liệu ${mb(st.dbBytes)}, tệp ghi tạm ${mb(st.walBytes)}` : ''}.`) : null;
     const again = () => D.go('settings', { tab: 'backup' });
     const doArchive = async (y) => {
       const pv = await D.api('archive.preview', { year: y });
@@ -116,6 +122,7 @@
     const status = (r) => (r.archived ? [D.tag('info', r.archive.folderOk ? 'Đã lưu trữ' : 'Thiếu thư mục lưu trữ'), r.mounted ? [' ', D.tag('warn', 'đang xem')] : '']
       : r.live.tickets + r.live.fuel + r.live.periods ? D.tag('ok', 'Đang dùng') : h('span', { class: 'muted' }, '—'));
     return h('div', { class: 'card' }, h('h2', {}, 'Lưu trữ theo năm'),
+      hint,
       h('p', { class: 'small' }, 'Năm cũ đã làm xong nên lưu trữ: mở app nhanh hơn, tốn ít bộ nhớ, bản sao lưu hằng ngày nhỏ (chỉ năm đang làm + danh mục). Năm lưu trữ vẫn xem / in lại được (tự mở chế độ chỉ xem) và mở lại được khi cần sửa.'),
       D.table({ rows: d.items, empty: 'Chưa có dữ liệu', columns: [{ key: 'year', label: 'Năm' }, { key: 's', label: 'Trạng thái', render: status },
         { key: 't', label: 'Phiếu cân', num: true, render: (r) => D.vn(r.archived ? r.archive.counts.PHIEU_CAN : r.live.tickets) + (r.archived && r.live.tickets ? ` (+${D.vn(r.live.tickets)} giữ lại)` : '') },
