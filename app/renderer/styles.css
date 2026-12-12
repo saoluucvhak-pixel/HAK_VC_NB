@@ -71,7 +71,7 @@ a { color: var(--brand-text); }
 .crumb { color: var(--text-mute); font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; padding-top: 16px; }
 .head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 0 -24px 18px; padding: 6px 24px 12px; flex-wrap: wrap;
   background: var(--bg); border-bottom: 1px solid var(--line); }
-.head .grow { flex: 1 1 12rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .grow { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; } /* tiêu đề dài xuống dòng, không bị cắt bằng dấu ba chấm */
 
 /* ---------- thẻ / ô thống kê ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; }
@@ -532,3 +532,119 @@ table.t tbody tr.sel td { background: var(--row-hover); } table.t tbody tr.sel t
 .hourly-label {
   font-size: .7rem; color: var(--text-mute); font-family: var(--mono); margin-top: 4px;
 }
+
+/* ===== Lớp tiện ích chuẩn hóa (thay style nội tuyến tĩnh trong views). Dùng !important để giữ đúng độ ưu tiên như style nội tuyến cũ. Giá trị tính theo dữ liệu (độ rộng thanh %, ẩn/hiện) vẫn để nội tuyến. ===== */
+/* Khoảng cách (margin / padding / gap) */
+.u-gap-10{gap:10px!important}
+.u-gap-4{gap:4px!important}
+.u-gap-4-12{gap:4px 12px!important}
+.u-gap-6{gap:6px!important}
+.u-gap-8{gap:8px!important}
+.u-m-0{margin:0!important}
+.u-m-0_0_10{margin:0 0 10px!important}
+.u-m-0_0_10_18{margin:0 0 10px 18px!important}
+.u-m-0_0_12{margin:0 0 12px!important}
+.u-m-0_0_4{margin:0 0 4px!important}
+.u-m-0_0_4_0{margin:0 0 4px 0!important}
+.u-m-0_0_6{margin:0 0 6px!important}
+.u-m-0_0_8{margin:0 0 8px!important}
+.u-m-10_0{margin:10px 0!important}
+.u-m-10_0_0{margin:10px 0 0!important}
+.u-m-10_0_12{margin:10px 0 12px!important}
+.u-m-2_0_4{margin:2px 0 4px!important}
+.u-m-4_0{margin:4px 0!important}
+.u-m-4_0_0{margin:4px 0 0!important}
+.u-m-6_0{margin:6px 0!important}
+.u-m-6_0_0{margin:6px 0 0!important}
+.u-m-6_0_0_18{margin:6px 0 0 18px!important}
+.u-m-8_0{margin:8px 0!important}
+.u-m-8_0_0{margin:8px 0 0!important}
+.u-m-8_0_0_18{margin:8px 0 0 18px!important}
+.u-mb-10{margin-bottom:10px!important}
+.u-mb-12{margin-bottom:12px!important}
+.u-mb-14{margin-bottom:14px!important}
+.u-mb-4{margin-bottom:4px!important}
+.u-mb-8{margin-bottom:8px!important}
+.u-ml-6{margin-left:6px!important}
+.u-ml-auto{margin-left:auto!important}
+.u-mnw-220{min-width:220px!important}
+.u-mr-4{margin-right:4px!important}
+.u-mt-0{margin-top:0!important}
+.u-mt-10{margin-top:10px!important}
+.u-mt-12{margin-top:12px!important}
+.u-mt-14{margin-top:14px!important}
+.u-mt-16{margin-top:16px!important}
+.u-mt-20{margin-top:20px!important}
+.u-mt-3{margin-top:3px!important}
+.u-mt-4{margin-top:4px!important}
+.u-mt-6{margin-top:6px!important}
+.u-mt-8{margin-top:8px!important}
+.u-mxh-50vh{max-height:50vh!important}
+.u-mxw-720{max-width:720px!important}
+.u-p-0{padding:0!important}
+.u-p-0_14_12{padding:0 14px 12px!important}
+.u-p-10_0{padding:10px 0!important}
+.u-p-10_12{padding:10px 12px!important}
+.u-p-12{padding:12px!important}
+.u-p-12_18{padding:12px 18px!important}
+.u-p-14{padding:14px!important}
+.u-p-14_18_0{padding:14px 18px 0!important}
+.u-p-8_10{padding:8px 10px!important}
+.u-p-8_12{padding:8px 12px!important}
+/* Bố cục (flex / grid / hiển thị / kích thước) */
+.u-ai-base{align-items:baseline!important}
+.u-ai-center{align-items:center!important}
+.u-d-block{display:block!important}
+.u-d-flex{display:flex!important}
+.u-d-grid{display:grid!important}
+.u-d-iblock{display:inline-block!important}
+.u-flex-1{flex:1!important}
+.u-fwr-wrap{flex-wrap:wrap!important}
+.u-grid-fit{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))!important}
+.u-h-52{height:52px!important}
+.u-h-8{height:8px!important}
+.u-jc-between{justify-content:space-between!important}
+.u-jc-end{justify-content:flex-end!important}
+.u-ox-auto{overflow-x:auto!important}
+.u-w-100pc{width:100%!important}
+.u-w-130{width:130px!important}
+.u-w-200{width:200px!important}
+.u-w-52{width:52px!important}
+.u-w-90{width:90px!important}
+.u-w-fit{width:fit-content!important}
+/* Chữ / viền / nền */
+.u-bb-dash{border-bottom:1px dashed var(--line)!important}
+.u-bd{border:1px solid var(--line)!important}
+.u-bg-alt{background:var(--row-alt)!important}
+.u-bg-card{background:var(--card)!important}
+.u-bg-soft{background:var(--brand-soft)!important}
+.u-bl-4_solid_v-pri{border-left:4px solid var(--pri)!important}
+.u-br-0_4_4_0{border-radius:0 4px 4px 0!important}
+.u-br-6{border-radius:6px!important}
+.u-br-8{border-radius:8px!important}
+.u-c-brand{color:var(--brand)!important}
+.u-c-v-red-text{color:var(--red-text)!important}
+.u-cur-pointer{cursor:pointer!important}
+.u-ff-mono{font-family:var(--mono)!important}
+.u-fs-10{font-size:10px!important}
+.u-fs-12p5{font-size:12.5px!important}
+.u-fs-13{font-size:13px!important}
+.u-fs-13p5{font-size:13.5px!important}
+.u-fs-15{font-size:15px!important}
+.u-fs-16{font-size:16px!important}
+.u-fs-18{font-size:18px!important}
+.u-fs-1p1rem{font-size:1.1rem!important}
+.u-fs-20{font-size:20px!important}
+.u-fs-p86rem{font-size:.86rem!important}
+.u-fw-600{font-weight:600!important}
+.u-wb-all{word-break:break-all!important}
+.u-ws-nowrap{white-space:nowrap!important}
+.u-ws-pre{white-space:pre!important}
+.u-ws-prewrap{white-space:pre-wrap!important}
+/* Màu chữ theo trạng thái (thay màu hex/biến có giá trị dự phòng trong JS) */
+.text-ok { color: var(--ok-fg); } .text-bad { color: var(--err-fg); } :root[data-theme="light"] .text-bad { color: #a63508; } .text-pri { color: var(--brand-text); }
+/* Thanh bên hẹp lại ở cửa sổ <= 1100 px để vùng nội dung đủ rộng (1366×768 ở tỉ lệ 125% / 150%) */
+@media (max-width: 1100px) { :root { --sb-w: 244px; } }
+.u-gc-full { grid-column: 1 / -1 !important; } .u-h-100pc { height: 100% !important; } .u-bg-brand { background: var(--brand) !important; } .u-bg-brand-dark { background: var(--brand-dark) !important; } .text-red { color: var(--red-text); }
+/* Cột "Xuất" của bảng kỳ: các nút xếp lưới 3 cột gọn, không bị bóp thành một cột cao ~230px khi bảng bị ép hẹp */
+table.t .btns.rep-export { display: grid; grid-template-columns: repeat(3, max-content); gap: 4px; justify-content: start; }

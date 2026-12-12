@@ -35,13 +35,13 @@
 
       const unitVehiclesCard = (unitCode, unitName) => {
         const list = (vs.items || []).filter((v) => v.owner_unit_code === unitCode);
-        return h('div', { class: 'card', style: { marginTop: '14px' } },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' } },
+        return h('div', { class: 'card u-mt-14' },
+          h('div', { class: 'u-d-flex u-jc-between u-ai-center u-fwr-wrap u-gap-10 u-mb-10' },
             h('div', {},
-              h('h2', { style: { margin: '0 0 4px' } }, `Danh mục xe vận chuyển của ${unitCode} (bảng con)`),
-              h('p', { class: 'small muted', style: { margin: 0 } }, `Đơn vị ${unitName || unitCode} là cha của ${list.length} xe vận chuyển.`)
+              h('h2', { class: 'u-m-0_0_4' }, `Danh mục xe vận chuyển của ${unitCode} (bảng con)`),
+              h('p', { class: 'small muted u-m-0' }, `Đơn vị ${unitName || unitCode} là cha của ${list.length} xe vận chuyển.`)
             ),
-            h('div', { class: 'btns', style: { margin: 0 } },
+            h('div', { class: 'btns u-m-0' },
               w ? h('button', { class: 'btn small primary', onclick: () => addVehicleFor(unitCode) }, `+ Thêm xe cho ${unitCode}`) : null,
               h('button', { class: 'btn small', onclick: () => D.go('vehicles') }, 'Mở màn Xe vận chuyển →')
             )
@@ -84,16 +84,16 @@
         const info = await R.begin(tok());
         if (!info.ok) { D.toast(info.message || 'Không tạo được mã yêu cầu', 'err'); return; }
         const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
-        const say = (t, ok) => { status.textContent = t; status.style.color = ok ? 'var(--ok, #1b6b3a)' : 'var(--bad, #a12020)'; };
+        const say = (t, ok) => { status.textContent = t; status.classList.toggle('text-ok', !!ok); status.classList.toggle('text-bad', !ok); };
         const request = h('input', { readonly: true, value: info.request, 'aria-label': 'Mã yêu cầu', spellcheck: false, class: 'mono' });
         const response = h('textarea', { rows: 3, maxlength: 256, 'aria-label': 'Mã phản hồi', placeholder: 'HAKA4.…', spellcheck: false });
         const check = h('button', { class: 'btn', type: 'button' }, 'Kiểm tra mã');
         const load = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Nạp file .haksetup…');
         const legalRows = [['Tên công ty', x.unit_name], ['Mã số thuế', x.tax_code], ['Địa chỉ', x.address], ['Số điện thoại', x.phone], ['Nhà máy', x.factory_name]].filter(([, v]) => v);
-        const field = (label, input) => h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', {}, label), input);
+        const field = (label, input) => h('label', { class: 'field u-mt-8' }, h('span', {}, label), input);
         const modal = D.modal({ title: 'Sửa thông tin pháp lý — cập nhật từ giấy phép', body: h('div', { class: 'stack' },
           h('p', { class: 'small muted' }, 'Thông tin pháp lý (đánh dấu *) lấy theo giấy phép HAK. Muốn đổi: nhờ HAK sửa ở CapPhep và cấp lại mã phản hồi + file .haksetup, rồi nạp vào đây. Mã số thuế phải trùng công ty của dữ liệu này.'),
-          h('div', { class: 'card', style: { padding: '8px 12px' } }, legalRows.map(([k, v]) => h('div', { class: 'small' }, h('b', {}, `${k}: `), v))),
+          h('div', { class: 'card u-p-8_12' }, legalRows.map(([k, v]) => h('div', { class: 'small' }, h('b', {}, `${k}: `), v))),
           h('p', { class: 'small' }, '1. Gửi mã yêu cầu cho HAK và giữ cửa sổ này mở khi chờ phản hồi:'),
           h('div', { class: 'row' }, request, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await R.copy(tok()); if (r.ok) say('Đã sao chép. Gửi mã yêu cầu cho người duyệt của HAK.', true); else { request.select(); say('Không sao chép tự động được. Bấm Ctrl+C để sao chép mã đang chọn.', false); } } }, 'Sao chép')),
           h('p', { class: 'small muted' }, `Mã máy: ${info.machine}`),
@@ -171,7 +171,7 @@
               kv('Email', mine.email),
               kv('Địa chỉ trụ sở', mine.address, 'address')
             ),
-            legalKeys(mine).length ? h('p', { class: 'small muted', style: { marginTop: '10px' } }, '* Thông tin pháp lý lấy theo giấy phép HAK. Muốn đổi, bấm "Sửa thông tin pháp lý" (cập nhật từ giấy phép).') : null
+            legalKeys(mine).length ? h('p', { class: 'small muted u-mt-10' }, '* Thông tin pháp lý lấy theo giấy phép HAK. Muốn đổi, bấm "Sửa thông tin pháp lý" (cập nhật từ giấy phép).') : null
           );
 
           const col2 = h('div', { class: 'card' },
@@ -190,10 +190,10 @@
           const asCarrier = cs.items.filter((c) => c.carrier_unit_code === me);
           const asCustomer = cs.items.filter((c) => c.customer_unit_code === me);
           const contractCard = h('div', { class: 'card' },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' } },
+            h('div', { class: 'u-d-flex u-jc-between u-ai-center u-fwr-wrap u-gap-10' },
               h('div', {},
-                h('h2', { style: { margin: '0 0 6px' } }, 'Hợp đồng vận chuyển liên quan'),
-                h('p', { class: 'small muted', style: { margin: 0 } }, `${asCarrier.length} hợp đồng làm bên vận chuyển · ${asCustomer.length} hợp đồng làm bên thuê`)
+                h('h2', { class: 'u-m-0_0_6' }, 'Hợp đồng vận chuyển liên quan'),
+                h('p', { class: 'small muted u-m-0' }, `${asCarrier.length} hợp đồng làm bên vận chuyển · ${asCustomer.length} hợp đồng làm bên thuê`)
               ),
               h('button', { class: 'btn', onclick: () => D.go('contracts') }, 'Xem danh mục Hợp đồng →')
             )
@@ -208,7 +208,7 @@
 
           const tableBox = h('div', { class: 'card flush' });
           const partnerVehBox = h('div');
-          const sfSlot = h('div', { class: 'card', style: { padding: '12px 18px', marginBottom: '14px' } });
+          const sfSlot = h('div', { class: 'card u-p-12_18 u-mb-14' });
           let sfState = D.sf ? D.sf.empty() : { q: '', one: {} };
           let sfInfo = { kept: 0, total: 0 };
 
@@ -274,7 +274,7 @@
           }
           drawPartnerVeh();
 
-          const guideNote = h('p', { class: 'small muted', style: { marginTop: '8px' } },
+          const guideNote = h('p', { class: 'small muted u-mt-8' },
             admin ? 'Bấm "Xe (N)" để xem/thêm danh mục xe con của đối tác. Bấm vào một dòng để sửa thông tin đối tác.' : 'Bấm "Xe (N)" để xem danh mục xe con của đối tác. Chỉ ADMIN sửa được thông tin công ty / đối tác.'
           );
 
@@ -284,7 +284,7 @@
 
       renderTab(currentTab);
 
-      const notice = !admin ? h('p', { class: 'small muted', style: { margin: '0 0 10px' } }, 'Chỉ ADMIN sửa được thông tin công ty / đối tác.') : null;
+      const notice = !admin ? h('p', { class: 'small muted u-m-0_0_10' }, 'Chỉ ADMIN sửa được thông tin công ty / đối tác.') : null;
       return D.page('Công ty & đối tác', 'Danh mục · Công ty vận chuyển và công ty đối tác', [actionsBox], notice, tabs, tabContent);
     }
   };

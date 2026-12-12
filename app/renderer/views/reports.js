@@ -52,10 +52,10 @@
         tabs.append(...DOCS.map(([key, t]) => h('button', { role: 'tab', 'aria-selected': String(key === doc), onclick: () => show(key) }, t)));
         if (!pid) return;
         try { frame.srcdoc = (await D.api('reports.html', { report: doc, params: { periodId: pid } }, { quiet: true })).html; }
-        catch (e) { frame.srcdoc = `<p style="font-family:sans-serif;padding:24px;color:#6b7a8c">${String(D.errorText(e)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</p>`; }
+        catch (e) { frame.srcdoc = `<p style="font-family:sans-serif;padding:24px;color:CanvasText">${String(D.errorText(e)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</p>`; }
       };
       const docCard = () => h('div', {}, h('div', { class: 'sep' }), h('h2', {}, 'Chứng từ kèm theo'),
-        ...DOCS.slice(1).map(([key, t]) => h('div', { style: { marginBottom: '10px' } }, h('div', { class: 'b', style: { fontWeight: 600, marginBottom: '4px' } }, t),
+        ...DOCS.slice(1).map(([key, t]) => h('div', { class: 'u-mb-10' }, h('div', { class: 'b u-fw-600 u-mb-4' }, t),
           h('div', { class: 'btns' }, h('button', { class: 'btn small', onclick: () => show(key) }, 'Xem'), h('button', { class: 'btn small', onclick: async () => { await D.api('reports.print', { report: key, params: { periodId: pid } }); } }, 'In'),
             ...exportBtns(key, () => ({ periodId: pid }), ['PDF', 'XLSX']).map((b) => { b.classList.add('small'); b.classList.remove('primary'); return b; })))),
         h('p', { class: 'small muted' }, 'Biên bản đối chiếu công nợ: tổng hợp cước, khấu trừ dầu cấp, xác định số tiền thanh toán ròng (Net Pay) và khung chữ ký 2 bên. Bảng tính đơn giá: 20 chỉ tiêu đánh số, có công thức và thay số. Biên bản giao nhận dầu: chi tiết từng lần nhận, tổng hợp theo xe.'));
@@ -137,15 +137,15 @@
       out.innerHTML = '';
       out.append(h('div', { class: 'kpis' }, [['Số chuyến', D.vn(T.trips)], ['Số xe', D.vn(T.vehicles)], ['Khối lượng (tấn)', D.vn(T.ton, 2)], ['Nhóm', D.vn(d.rows.filter((r) => !r._b && r.g1).length)]]
         .map(([l, v], i) => h('div', { class: `kpi ${i === 2 ? 'main' : ''}` }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))));
-      const bar = (r) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' } },
-        h('div', { style: { width: '90px', height: '8px', background: 'var(--brand-soft)', borderRadius: '0 4px 4px 0' } }, h('div', { style: { width: `${Math.min(100, r.share)}%`, height: '100%', background: r._b ? 'var(--brand-dark)' : 'var(--brand)', borderRadius: '0 4px 4px 0' } })),
+      const bar = (r) => h('div', { class: 'u-d-flex u-ai-center u-gap-8 u-jc-end' },
+        h('div', { class: 'u-w-90 u-h-8 u-bg-soft u-br-0_4_4_0' }, h('div', { class: `u-h-100pc u-br-0_4_4_0 ${r._b ? 'u-bg-brand-dark' : 'u-bg-brand'}`, style: { width: `${Math.min(100, r.share)}%` } })),
         h('span', { class: 'mono' }, `${D.vn(r.share, 2)}%`));
       const rows = d.rows.map((r) => ({ ...r, stt: r._b ? '' : r.stt }));
       out.append(h('div', { class: 'card flush' }, D.table({ rows, columns: colsOf(d, { share: { render: bar, num: true }, g1: { render: (r) => (r._b ? h('b', {}, r.g1) : r.g1) }, trips: { render: (r) => (r._b ? h('b', {}, D.vn(r.trips)) : D.vn(r.trips)), num: true } }),
         footer: { g1: 'TỔNG CỘNG', trips: T.trips, vehicles: T.vehicles, kg: T.kg, ton: T.ton, share: 100 }, empty: 'Không có phiếu cân trong khoảng ngày' })));
     };
     f.addEventListener('change', load);
-    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { style: { flex: 1 } }), ...rangeBtns('VOLUME', params, 'TongHopKhoiLuong'))), out);
+    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { class: 'u-flex-1' }), ...rangeBtns('VOLUME', params, 'TongHopKhoiLuong'))), out);
     await load();
   }
 
@@ -169,7 +169,7 @@
       void lastTotal;
     };
     f.addEventListener('change', () => load({ reset: true }));
-    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: () => load({ reset: true }) }, 'Xem'), h('span', { style: { flex: 1 } }), ...rangeBtns('TICKETS', params, 'PhieuCan'))), out);
+    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: () => load({ reset: true }) }, 'Xem'), h('span', { class: 'u-flex-1' }), ...rangeBtns('TICKETS', params, 'PhieuCan'))), out);
     await load();
   }
 
@@ -186,7 +186,7 @@
       out.append(h('div', { class: 'card flush' }, D.table({ rows: d.rows, maxHeight: '60vh', columns: colsOf(d, { note: { render: (r) => (r.note ? D.tag('warn', r.note) : '') } }), footer: d.totalsRow, empty: 'Không có dòng dầu' })));
     };
     f.addEventListener('change', load);
-    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { style: { flex: 1 } }), ...rangeBtns('FUEL_LIST', params, 'GiaoNhanDau'))), out);
+    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { class: 'u-flex-1' }), ...rangeBtns('FUEL_LIST', params, 'GiaoNhanDau'))), out);
     await load();
   }
 
@@ -198,8 +198,8 @@
     const atSel = (v) => h('select', {}, h('option', { value: 'DAU_NGAY', selected: v === 'DAU_NGAY' }, 'Đầu ngày (trước các chuyến)'), h('option', { value: 'CUOI_NGAY', selected: v !== 'DAU_NGAY' }, 'Cuối ngày (sau các chuyến)'));
     const lines = [];
     const addLine = (r = {}) => {
-      const l = { date: h('input', { type: 'date', value: r.date || '' }), odo: h('input', { type: 'number', min: '0', step: 'any', value: r.odometer ?? '', style: { width: '130px' }, placeholder: 'số đồng hồ' }),
-        at: atSel(r.readAt || ''), note: h('input', { type: 'text', value: r.note || '', style: { width: '200px' } }), orig: r.date || '' };
+      const l = { date: h('input', { type: 'date', value: r.date || '' }), odo: h('input', { type: 'number', min: '0', step: 'any', value: r.odometer ?? '', class: 'u-w-130', placeholder: 'số đồng hồ' }),
+        at: atSel(r.readAt || ''), note: h('input', { type: 'text', value: r.note || '', class: 'u-w-200' }), orig: r.date || '' };
       // gợi ý: ngày 01 của tháng → đầu ngày; ngày khác → cuối ngày
       l.date.addEventListener('change', () => { if (!r.date) l.at.value = l.date.value.endsWith('-01') ? 'DAU_NGAY' : 'CUOI_NGAY'; });
       const tr = h('tr', {}, h('td', {}, l.date), h('td', {}, l.odo), h('td', {}, l.at), h('td', {}, l.note),
@@ -208,11 +208,11 @@
     };
     cur.items.forEach(addLine);
     if (!cur.items.length) { const y = (p.dateFrom || D.today()).slice(0, 4); addLine({ date: `${y}-01-01`, readAt: 'DAU_NGAY' }); addLine({ date: `${y}-12-31`, readAt: 'CUOI_NGAY' }); }
-    const warn = h('div', { class: 'small', style: { color: 'var(--red-text)', marginTop: '8px' } }, cur.warnings.map((w) => h('div', {}, '⚠ ', w.message)));
+    const warn = h('div', { class: 'small u-c-v-red-text u-mt-8' }, cur.warnings.map((w) => h('div', {}, '⚠ ', w.message)));
     D.modal({ title: `Chốt đồng hồ km — xe ${p.plateNo}`, wide: true,
-      body: h('div', {}, h('p', { class: 'small muted', style: { marginTop: 0 } }, 'Không cần nhập hằng ngày: chỉ cần chốt số đồng hồ km ở vài thời điểm (vd sáng 01/01 và tối 31/12, hoặc cuối mỗi tháng). Giữa 2 lần chốt liền nhau, phần mềm lấy km đồng hồ = số sau − số trước, so với km theo tuyến (Σ cự ly đi + về của các chuyến trong khoảng đó) → chênh lệch.'),
-        h('div', { class: 'tbl-wrap', style: { maxHeight: '50vh' } }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['Ngày chốt', 'Số đồng hồ km', 'Lúc chốt', 'Ghi chú', ''].map((x) => h('th', {}, x)))), box)),
-        h('div', { class: 'btns', style: { marginTop: '8px' } }, h('button', { class: 'btn small', onclick: () => addLine({}) }, '+ Thêm lần chốt')), warn),
+      body: h('div', {}, h('p', { class: 'small muted u-mt-0' }, 'Không cần nhập hằng ngày: chỉ cần chốt số đồng hồ km ở vài thời điểm (vd sáng 01/01 và tối 31/12, hoặc cuối mỗi tháng). Giữa 2 lần chốt liền nhau, phần mềm lấy km đồng hồ = số sau − số trước, so với km theo tuyến (Σ cự ly đi + về của các chuyến trong khoảng đó) → chênh lệch.'),
+        h('div', { class: 'tbl-wrap u-mxh-50vh' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['Ngày chốt', 'Số đồng hồ km', 'Lúc chốt', 'Ghi chú', ''].map((x) => h('th', {}, x)))), box)),
+        h('div', { class: 'btns u-mt-8' }, h('button', { class: 'btn small', onclick: () => addLine({}) }, '+ Thêm lần chốt')), warn),
       actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu', primary: true, run: async () => {
         const rows = []; const seen = new Set();
         for (const l of lines) {
@@ -255,7 +255,7 @@
         .map(([l, v], i) => h('div', { class: `kpi ${i === 1 ? 'main' : ''}` }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))));
       out.append(h('div', { class: 'card flush' }, h('div', { class: 'card-h' }, h('h2', {}, d.title), h('div', { class: 'small muted' }, d.subtitle)),
         D.table({ rows: d.rows.map((r) => ({ ...r })), maxHeight: '60vh', empty: 'Xe không có chuyến / dầu trong kỳ',
-          columns: colsOf(d, { route: { render: (r) => (r._b ? h('b', {}, r.route) : h('span', { style: { whiteSpace: 'nowrap' } }, r.route)) }, ticket_nos: { wrap: true, render: (r) => h('span', { class: 'small', style: { display: 'inline-block', minWidth: '220px' } }, r.ticket_nos) }, owner: { render: (r) => h('span', { style: { whiteSpace: 'nowrap' } }, r.owner) }, odo: { render: (r) => h('span', { class: 'nowrap small' }, r.odo) }, depot: { wrap: true } }), footer: d.totalsRow })));
+          columns: colsOf(d, { route: { render: (r) => (r._b ? h('b', {}, r.route) : h('span', { class: 'u-ws-nowrap' }, r.route)) }, ticket_nos: { wrap: true, render: (r) => h('span', { class: 'small u-d-iblock u-mnw-220' }, r.ticket_nos) }, owner: { render: (r) => h('span', { class: 'u-ws-nowrap' }, r.owner) }, odo: { render: (r) => h('span', { class: 'nowrap small' }, r.odo) }, depot: { wrap: true } }), footer: d.totalsRow })));
       const O = d.odo;
       if (O.segments.length) {
         const T = O.total;
@@ -265,7 +265,7 @@
         const x = d.extraTables[0];
         out.append(h('div', { class: 'card flush' }, h('div', { class: 'card-h' }, h('h2', {}, x.title)),
           D.table({ rows: O.segments, columns: x.columns.map((c) => ({ key: c.key, label: c.header, fmt: { int: 'int', dec1: 'dec1', dec2: 'dec2' }[c.fmt],
-            ...(c.key === 'diffKm' ? { render: (r) => h('b', { style: { color: Math.abs(r.diffPct || 0) > 10 ? 'var(--red-text)' : '' } }, `${r.diffKm > 0 ? '+' : ''}${D.vnAuto(r.diffKm)}`), num: true } : {}),
+            ...(c.key === 'diffKm' ? { render: (r) => h('b', { class: Math.abs(r.diffPct || 0) > 10 ? 'text-red' : '' }, `${r.diffKm > 0 ? '+' : ''}${D.vnAuto(r.diffKm)}`), num: true } : {}),
             ...(c.key === 'warn' ? { render: (r) => (r.warn ? h('span', { class: 'tag err' }, r.warn) : '') } : {}) })), footer: x.totalsRow || undefined })));
       } else {
         out.append(h('div', { class: 'card small muted' }, O.readings.length === 1 ? 'Mới có 1 lần chốt đồng hồ trong kỳ — cần ít nhất 2 lần chốt (vd đầu năm và cuối năm) để tính km đồng hồ và chênh lệch.'
@@ -273,9 +273,9 @@
       }
     };
     f.addEventListener('change', load);
-    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { style: { flex: 1 } }),
+    body.append(h('div', { class: 'card' }, h('div', { class: 'filters' }, f, h('button', { class: 'btn primary', onclick: load }, 'Xem'), h('span', { class: 'u-flex-1' }),
       D.writer() ? h('button', { class: 'btn', onclick: () => odoEditor(params(), load) }, 'Chốt đồng hồ km…') : null, ...rangeBtns('VEHICLE_LOG', params, 'NhatTrinh')),
-      h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Cự ly = 1 chiều theo danh mục tuyến; Km theo tuyến = cự ly chuyến (đi + về) × số chuyến; Chốt đồng hồ km: chỉ cần chốt đầu / cuối kỳ (nút Chốt đồng hồ km) → bảng đối chiếu km đồng hồ với km theo tuyến; Dầu nhận = bảng kê dầu của xe trong ngày (dòng bù trừ âm được trừ); Dầu định mức = số km × định mức lít/km; Chủ hàng = bên thuê của hợp đồng.')), out);
+      h('p', { class: 'small muted u-m-8_0_0' }, 'Cự ly = 1 chiều theo danh mục tuyến; Km theo tuyến = cự ly chuyến (đi + về) × số chuyến; Chốt đồng hồ km: chỉ cần chốt đầu / cuối kỳ (nút Chốt đồng hồ km) → bảng đối chiếu km đồng hồ với km theo tuyến; Dầu nhận = bảng kê dầu của xe trong ngày (dòng bù trừ âm được trừ); Dầu định mức = số km × định mức lít/km; Chủ hàng = bên thuê của hợp đồng.')), out);
     await load();
   }
 
@@ -289,7 +289,7 @@
     );
     const asOfInp = h('input', { type: 'date', value: D.today(), 'aria-label': 'Áp dụng ngày' });
     const out = h('div');
-    const sfSlot = h('div', { style: { marginTop: '10px' } });
+    const sfSlot = h('div', { class: 'u-mt-10' });
     let allRows = [];
     let currentLabel = 'Giá chung';
     let currentContractId = '';
@@ -325,7 +325,7 @@
         h('div', { class: 'kpi' }, h('div', { class: 'v' }, D.vn(rows.length)), h('div', { class: 'l' }, 'Tuyến có đơn giá')),
         h('div', { class: 'kpi' }, h('div', { class: 'v' }, D.vn(fixedCnt)), h('div', { class: 'l' }, 'Đơn giá cố định')),
         h('div', { class: 'kpi' }, h('div', { class: 'v' }, D.vn(oilCnt)), h('div', { class: 'l' }, 'Đơn giá điều chỉnh dầu')),
-        h('div', { class: 'kpi main' }, h('div', { class: 'v', style: { fontSize: '1.1rem' } }, currentLabel), h('div', { class: 'l' }, `Áp dụng ${D.dmy(asOfInp.value || D.today())}`))
+        h('div', { class: 'kpi main' }, h('div', { class: 'v u-fs-1p1rem' }, currentLabel), h('div', { class: 'l' }, `Áp dụng ${D.dmy(asOfInp.value || D.today())}`))
       ));
       out.append(h('div', { class: 'card flush' }, D.table({
         rows,
@@ -396,7 +396,7 @@
         h('label', { class: 'field wide' }, h('span', {}, 'Nguồn bảng giá (Hợp đồng / Mã đơn giá / Giá chung)'), modeSel),
         h('label', { class: 'field' }, h('span', {}, 'Áp dụng ngày'), asOfInp),
         h('button', { class: 'btn primary', onclick: load }, 'Xem'),
-        h('span', { style: { flex: 1 } }),
+        h('span', { class: 'u-flex-1' }),
         h('button', { class: 'btn', onclick: async () => { if (!modeSel.value.startsWith('P:')) await D.api('reports.print', { report: 'CONTRACT_BASIS', params: { contractId: currentContractId, asOf: asOfInp.value || D.today() } }); else window.print(); } }, 'In'),
         h('button', { class: 'btn', onclick: expBasis('PDF') }, 'Xuất PDF'),
         h('button', { class: 'btn primary', onclick: expBasis('XLSX') }, 'Xuất Excel')
@@ -427,7 +427,7 @@
         out.append(D.table({ rows: d.items.filter((x) => x.status !== 'HUY'), columns: [{ key: 'period_code', label: 'Kỳ' }, { key: 'status', label: 'Trạng thái', fmt: 'tag' }, { key: 'origin', label: 'Nguồn', fmt: 'tag' },
           { key: 'date_from', label: 'Từ', fmt: 'date' }, { key: 'date_to', label: 'Đến', fmt: 'date' }, { key: 'r', label: 'Đơn giá VC', num: true, render: (r) => r.routes.map((x) => `${x.routeCode}: ${D.vn(x.transportPrice)}`).join(' · ') },
           { key: 'trips', label: 'Chuyến', fmt: 'int' }, { key: 'ton', label: 'Tấn', fmt: 'dec2' }, { key: 'totalInclVat', label: 'Tổng thanh toán', fmt: 'money' },
-          { key: 'x', label: 'Xuất', render: (r) => h('div', { class: 'btns' }, ['BKVC', 'PRICING_SHEET', 'FUEL_HANDOVER', 'BKCT', 'PRICING', 'INVOICE', ...(r.role === 'CARRIER' && r.origin !== 'IMPORTED' ? ['MISA'] : [])].map((rep) => h('button', { class: 'btn small', onclick: async (e) => { e.stopPropagation(); const x = await D.api('reports.export', { report: rep, format: 'XLSX', params: { periodId: r.period_id } }); D.toast(`Đã xuất ${x.path}`, 'ok', 8000); } },
+          { key: 'x', label: 'Xuất', render: (r) => h('div', { class: 'btns rep-export' }, ['BKVC', 'PRICING_SHEET', 'FUEL_HANDOVER', 'BKCT', 'PRICING', 'INVOICE', ...(r.role === 'CARRIER' && r.origin !== 'IMPORTED' ? ['MISA'] : [])].map((rep) => h('button', { class: 'btn small', onclick: async (e) => { e.stopPropagation(); const x = await D.api('reports.export', { report: rep, format: 'XLSX', params: { periodId: r.period_id } }); D.toast(`Đã xuất ${x.path}`, 'ok', 8000); } },
             { BKVC: 'BKVC', PRICING_SHEET: 'Bảng tính ĐG', FUEL_HANDOVER: 'BB giao nhận dầu', BKCT: 'Bảng kê', PRICING: 'ĐG 17 cột', INVOICE: 'Diễn giải HĐ', MISA: 'HĐ MISA' }[rep]))) }],
         onRow: (r) => D.go(r.role === 'CARRIER' ? 'calc' : 'bkvc', { periodId: r.period_id }) }));
       };

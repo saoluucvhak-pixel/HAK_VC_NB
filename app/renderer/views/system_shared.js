@@ -22,7 +22,7 @@
       fuelCode: x.fuel_code,
       note: x.note
     });
-    const info = h('p', { class: 'small', style: { margin: '10px 0 0' } }, used.length ? `Xe đang có: ${used.join(' · ')}.` : 'Xe chưa dùng ở đâu (chưa có phiếu cân, dòng dầu, hợp đồng).',
+    const info = h('p', { class: 'small u-m-10_0_0' }, used.length ? `Xe đang có: ${used.join(' · ')}.` : 'Xe chưa dùng ở đâu (chưa có phiếu cân, dòng dầu, hợp đồng).',
       u.canRename ? ' Sửa được biển số.' : ' Đã có phiếu cân / kỳ tính nên KHÔNG sửa được biển số — nếu nhập nhầm xe: thêm xe đúng rồi Ngừng dùng xe này.');
     const rename = () => D.formModal({ title: `Sửa biển số ${x.plate_no}`, fields: [{ key: 'newPlateNo', label: 'Biển số đúng', required: true, hint: 'vd 92H-00057' }, { key: 'reason', label: 'Lý do', full: true }], values: { reason: 'Nhập nhầm biển số' },
       submit: async (val) => { const r = await D.api('vehicles.rename', { plateNo: x.plate_no, newPlateNo: val.newPlateNo, reason: val.reason, rowVersion: x.row_version });

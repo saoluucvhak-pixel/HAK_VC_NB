@@ -40,7 +40,7 @@
         if (only === 'units') return D.views.units.render(p);
         const [v] = await Promise.all([D.api('vehicles.list')]);
         const tableWrap = h('div', { class: 'card flush' });
-        const sfSlot = h('div', { class: 'card', style: { marginBottom: '12px' } });
+        const sfSlot = h('div', { class: 'card u-mb-12' });
         let sfState = D.sf ? D.sf.empty() : { q: '', one: {} };
         let sfInfo = { kept: 0, total: 0 };
         let sfMount = null;
@@ -107,7 +107,7 @@
             return;
           }
 
-          const kpis = h('div', { class: 'kpis', style: { marginBottom: '12px' } },
+          const kpis = h('div', { class: 'kpis u-mb-12' },
             kpi('Tổng số xe', D.vn(preview.totalRows)),
             kpi('Thêm mới', D.vn(preview.insertCount), 'chưa có trong danh mục', preview.insertCount ? 'main' : ''),
             kpi('Cập nhật', D.vn(preview.updateCount), 'đã có (sẽ cập nhật Trọng tải / Thể tích / Chủ xe)', preview.updateCount ? 'warn' : ''),
@@ -139,7 +139,7 @@
             title: `Xem trước nạp danh mục xe từ file "${preview.fileName}"`,
             wide: true,
             body: h('div', {},
-              h('p', { class: 'small muted', style: { margin: '0 0 10px' } },
+              h('p', { class: 'small muted u-m-0_0_10' },
                 `Hệ thống nhận diện được ${preview.totalRows} xe từ sheet "${preview.sheet}". Bấm "Xác nhận nạp" để lưu vào danh mục xe.`
               ),
               kpis,
@@ -168,7 +168,7 @@
         };
 
         const vehPart = [
-          h('div', { class: 'head' }, h('h2', { class: 'grow' }, 'Xe vận chuyển'), D.writer() ? h('div', { class: 'btns', style: { margin: 0 } },
+          h('div', { class: 'head' }, h('h2', { class: 'grow' }, 'Xe vận chuyển'), D.writer() ? h('div', { class: 'btns u-m-0' },
             h('button', { class: 'btn', onclick: importVehiclesExcel }, 'Nạp từ Excel'),
             h('button', { class: 'btn primary', onclick: () => D.formModal({ title: 'Thêm xe', fields: [
             { key: 'plateNo', label: 'Biển số', required: true, hint: 'vd 92H-00057' },
