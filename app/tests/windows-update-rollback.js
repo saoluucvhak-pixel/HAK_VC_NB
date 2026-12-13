@@ -17,7 +17,7 @@ const { install, KETOAN, rid } = require('./install');
 const digest = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 function powershell(script, env = {}) {
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  const encoded = Buffer.from("$ProgressPreference = 'SilentlyContinue'\n" + script, 'utf16le').toString('base64');
   return execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
     { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, ...env } }).trim();
 }
@@ -58,7 +58,7 @@ async function run() {
   delete env.DGVC_LICENSE_DIR;
 
   const localPids = () => powershell(
-    'Get-Process -Name DGVC -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DGVC_CHECK_EXE } | ForEach-Object { $_.Id }',
+    "Get-Process | Where-Object { $_.ProcessName -eq 'DGVC' -and $_.Path -eq $env:DGVC_CHECK_EXE } | ForEach-Object { $_.Id }\nexit 0",
     { DGVC_CHECK_EXE: executable }).split(/\s+/).filter(Boolean).map(Number);
   const stopRelaunched = async () => {
     for (const pid of localPids()) {
@@ -69,10 +69,16 @@ async function run() {
   // NSIS yêu cầu /D đứng cuối và không được bọc trong dấu ngoặc kép.
   const installVersion = (setup) => execFileSync(setup, ['/S', '/MODE=update', `/D=${installDir}`],
     { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000, env });
+  const launchTrackedUpdate = (setup, parentPid) => launchWindowsUpdate(setup, (command, args, options) => {
+    const child = spawn(command, args, { ...options, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr.pipe(process.stderr, { end: false });
+    return child;
+  }, { parentPid, env });
 
   let app;
   let hold;
   let dataRoot;
+  let failure;
   try {
     installVersion(previous);
     const { extractFile } = await import('@electron/asar');
@@ -130,9 +136,10 @@ async function run() {
 
     const setup = await downloadUpdate(result.release, downloadDir, { fetchImpl: fetchAsset(sourceHash) });
     assert.equal(digest(setup), sourceHash);
+    console.log('WINDOWS UPDATE: downloaded and verified candidate EXE');
     hold = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' });
     await once(hold, 'spawn');
-    const timeoutUpdate = launchWindowsUpdate(setup, undefined, { parentPid: hold.pid, env });
+    const timeoutUpdate = launchTrackedUpdate(setup, hold.pid);
     timeoutUpdate.ref();
     const [timeoutExit] = await once(timeoutUpdate, 'exit');
     assert.notEqual(timeoutExit, 0, 'Quá thời gian chờ phải từ chối gọi trình cài');
@@ -149,7 +156,7 @@ async function run() {
     await app.firstWindow({ timeout: 30000 });
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
     const parentPid = app.process().pid;
-    const update = launchWindowsUpdate(setup, undefined, { parentPid, env });
+    const update = launchTrackedUpdate(setup, parentPid);
     update.ref();
     const updateExit = once(update, 'exit');
     await delay(1200);
@@ -177,16 +184,24 @@ async function run() {
     app = undefined;
     assert.equal(financialHash(), before);
     console.log('WINDOWS MANUAL ROLLBACK OK: recovered executable after simulated incomplete program install, locked-period data unchanged');
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    if (hold) hold.kill();
-    if (app) await app.close();
-    await stopRelaunched();
-    const uninstaller = path.join(installDir, 'Go-cai-dat.exe');
-    if (fs.existsSync(uninstaller)) {
-      execFileSync(uninstaller, ['/S', `_?=${installDir}`], { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000 });
+    try {
+      if (hold) hold.kill();
+      if (app) await app.close();
+      await stopRelaunched();
+      const uninstaller = path.join(installDir, 'Go-cai-dat.exe');
+      if (fs.existsSync(uninstaller)) {
+        execFileSync(uninstaller, ['/S', `_?=${installDir}`], { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000 });
+      }
+      fs.rmSync(temp, { recursive: true, force: true });
+      if (dataRoot) fs.rmSync(dataRoot, { recursive: true, force: true });
+    } catch (cleanupError) {
+      if (!failure) throw cleanupError;
+      console.error('WINDOWS UPDATE: cleanup failed:', cleanupError.message);
     }
-    fs.rmSync(temp, { recursive: true, force: true });
-    if (dataRoot) fs.rmSync(dataRoot, { recursive: true, force: true });
   }
 }
 
