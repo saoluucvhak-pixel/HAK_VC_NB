@@ -22,7 +22,8 @@ module.exports = ({ AppError, E, FORM_DEFAULTS, FORM_METHODS, FORM_SEED_DATE, MI
 
   /** Nâng cấp một lần khi mở kho: ghi price_method cho mã cũ còn rỗng theo quy tắc suy ra; chuyển dữ liệu cũ vào PT-TD (THEO_DAU). */
   async backfillCodeMethods({ user = { username: 'system' } } = {}) {
-    await this.ensureDefaultMethods(user); // 1.14.2: chờ ghi xong (trước đây giao dịch chạy không await)
+    // 1.14.2: chờ ghi xong (trước đây giao dịch chạy không await); lỗi gieo mã mặc định không chặn phần suy hình thức phía sau
+    try { await this.ensureDefaultMethods(user); } catch (e) { console.warn('[pricecodes] gieo mã mặc định lỗi:', e && e.message); }
     await this.ensureDefaultForms(user); // hạt giống Hình thức giá (HINH_THUC_GIA) — bản mới / kho cũ chưa có bảng
 
     // Chuyển toàn bộ dữ liệu đơn giá cũ (chưa gán mã, không gắn riêng hợp đồng) vào Đơn giá hình thức điều chỉnh dầu (PT-TD)

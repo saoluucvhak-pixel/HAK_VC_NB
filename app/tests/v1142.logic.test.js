@@ -120,6 +120,12 @@ test('1.5 fuel.update: sửa thành bản trùng nội dung với dòng khác �
   await c.store.transaction((tx) => { tx.update('GIAO_NHAN_DAU', b.receipt_id, { validation_flags: 'W_X', flags_ack: true, flags_ack_note: 'cũ' }); }, { user: 't' });
   const r = await c.records.updateFuel({ receiptId: b.receipt_id, rowVersion: c.store.get('GIAO_NHAN_DAU', b.receipt_id).row_version, changes: { qty_liter: Number(b.qty_liter) + 1 }, user: admin });
   assert.equal(r.record.flags_ack, false); assert.equal(r.record.flags_ack_note, '');
+  // chỉ đổi kho nhận (mô tả) → giữ nguyên cờ và "đã xem"; cờ trùng-trong-file (chỉ có lúc nhập) không bị mất khi sửa số
+  await c.store.transaction((tx) => { tx.update('GIAO_NHAN_DAU', b.receipt_id, { validation_flags: 'W_POSSIBLE_DUPLICATE', flags_ack: true, flags_ack_note: 'đã xem' }); }, { user: 't' });
+  const d = await c.records.updateFuel({ receiptId: b.receipt_id, rowVersion: c.store.get('GIAO_NHAN_DAU', b.receipt_id).row_version, changes: { fuel_depot: 'Kho mới' }, user: admin });
+  assert.equal(d.record.validation_flags, 'W_POSSIBLE_DUPLICATE'); assert.equal(d.record.flags_ack, true); assert.equal(d.record.flags_ack_note, 'đã xem');
+  const q = await c.records.updateFuel({ receiptId: b.receipt_id, rowVersion: c.store.get('GIAO_NHAN_DAU', b.receipt_id).row_version, changes: { qty_liter: Number(b.qty_liter) + 2 }, user: admin });
+  assert.ok(String(q.record.validation_flags).split(';').includes('W_POSSIBLE_DUPLICATE'), 'giữ cờ trùng trong file');
 });
 
 // ── 2.1 Quyền sửa mô tả dòng dầu ở kỳ đã chốt ──

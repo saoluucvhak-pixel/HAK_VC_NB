@@ -151,6 +151,7 @@ class SubcontractService {
     } else {
       if (!fs.existsSync(filePath)) throw new AppError('NOT_FOUND', `Không tìm thấy file: ${filePath}`);
       const ext = path.extname(filePath).toLowerCase();
+      if (!['.dgvc', '.json', '.xlsx', '.xlsm', '.xls'].includes(ext)) throw new AppError('VALIDATION_FAILED', 'Định dạng file không hỗ trợ (chỉ nhận .json, .dgvc, .xlsx)');
       // 1.14.2: kiểm dung lượng TRƯỚC khi đọc (.dgvc/.json ≤ 64 MB, Excel ≤ 100 MB)
       const fileBuf = SF.readCapped(filePath);
       fileSha256 = sha256(fileBuf);

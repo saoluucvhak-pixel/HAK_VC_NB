@@ -8,7 +8,7 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
   - Thầu phụ: đơn giá thuê/dầu sai (chữ, âm, > 1 tỷ) báo `VALIDATION_FAILED` kèm tên ô, không còn âm thầm thành 0.
   - Đồng hồ km: đọc `125.430` = 125430, `1.234,5` = 1234,5; ngày không có thật (31/02) bị từ chối.
   - Sửa phiếu cân: tính lại cờ lệch cân / khối lượng bất thường / qua đêm, đổi cờ thì bỏ xác nhận cờ cũ. Chỉ kỳ NHÁP bị đánh dấu tính lại.
-  - Sửa dòng dầu: chặn trùng nội dung với dòng khác cùng hợp đồng (`DUPLICATE`), đổi cờ thì bỏ xác nhận cờ cũ. Chỉ kỳ NHÁP bị đánh dấu tính lại.
+  - Sửa dòng dầu: chặn trùng nội dung với dòng khác cùng hợp đồng (`DUPLICATE`), đổi cờ thì bỏ xác nhận cờ cũ (chỉ đổi kho nhận thì giữ nguyên cờ; cờ trùng trong file nhập được giữ). Chỉ kỳ NHÁP bị đánh dấu tính lại.
   - Kỳ có cả dòng tấn và dòng m³: tổng không còn cộng lẫn, hiện "x tấn + y m³" ở màn hình, BKVC, hóa đơn, Excel, PDF. Kỳ chỉ có tấn hoặc chỉ có m³ không đổi.
   - Đối chiếu: bảng II cộng kg/m³ rồi mới đổi tấn, khớp mục I. Xếp hạng chuyến có thứ tự phụ (biển số, mã tuyến). Làm tròn tiền thuê HALF_UP.
   - Dòng (8) đổi tên "TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC (theo đơn giá chưa VAT)".

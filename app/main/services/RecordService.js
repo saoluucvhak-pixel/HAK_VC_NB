@@ -10,6 +10,7 @@ const { draftFinder } = require('./periodCoverage');
 const { issue } = require('../engine/issues');
 const { fuelContentKey } = require('../import/fuelKey');
 const canUnlock = (u) => u && (u.role === 'ADMIN' || u.canUnlock);
+const FUEL_IMPORT_ONLY_FLAGS = new Set(['W_POSSIBLE_DUPLICATE']); // cờ so giữa các dòng trong cùng file nhập
 const sameFlags = (a, b) => [...new Set(String(a || '').split(';').filter(Boolean))].sort().join(';') === [...new Set(String(b || '').split(';').filter(Boolean))].sort().join(';');
 
 const FUEL_EDITABLE = ['receive_date', 'route_code', 'fuel_vehicle_code', 'uom', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot'];
@@ -143,8 +144,14 @@ class RecordService {
       else this._guardFuelDesc(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId, tx), reason, user, receiptId);
       const d1 = dupOf(tx); if (d1) throw dupErr(d1);
       const cur = tx.get('GIAO_NHAN_DAU', receiptId) || r;
-      const full = { ...patch, validation_flags: v.record.validation_flags };
-      if (!sameFlags(v.record.validation_flags, cur.validation_flags)) Object.assign(full, { flags_ack: false, flags_ack_note: '' }); // cảnh báo đổi → bỏ "đã xem" cũ
+      const full = { ...patch };
+      if (!descOnly) { // chỉ sửa kho nhận (mô tả) → giữ nguyên cờ và "đã xem"
+        // cờ chỉ sinh lúc nhập cả file (trùng trong file) không tái tạo được khi kiểm một dòng → giữ lại
+        const keep = String(cur.validation_flags || '').split(';').filter((f) => FUEL_IMPORT_ONLY_FLAGS.has(f));
+        const flags = [...new Set([...String(v.record.validation_flags || '').split(';').filter(Boolean), ...keep])].join(';');
+        full.validation_flags = flags;
+        if (!sameFlags(flags, cur.validation_flags)) Object.assign(full, { flags_ack: false, flags_ack_note: '' }); // cảnh báo đổi → bỏ "đã xem" cũ
+      }
       const { before, after } = tx.update('GIAO_NHAN_DAU', receiptId, full, { expectedRowVersion: rowVersion });
       const marked = drafts.filter((p) => (tx.get('KY_TINH', p) || {}).status === 'NHAP'); // chỉ kỳ còn NHÁP (kiểm trong giao dịch)
       for (const p of marked) tx.update('KY_TINH', p, { needs_recalc: true });
