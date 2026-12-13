@@ -155,7 +155,7 @@ test('Giao diện: đi hết luồng chính trên trình duyệt', { skip: !fs.e
     const dlg = page.getByRole('dialog', { name: 'Thêm tuyến vận chuyển' });
     await dlg.getByRole('textbox', { name: /^Mã tuyến/ }).fill('VC.016');
     await dlg.getByRole('textbox', { name: /^Tên tuyến/ }).fill('Xã Quế Sơn - Cảng Chu Lai');
-    await dlg.getByRole('spinbutton', { name: /^Cự ly \(km\)/ }).fill('65');
+    await dlg.getByRole('textbox', { name: /^Cự ly \(km\)/ }).fill('65');
     await dlg.getByRole('textbox', { name: /^Điểm đến/ }).fill('Cảng Chu Lai, Quảng Nam');
     await shot('them-tuyen');
     await dlg.getByRole('button', { name: 'Lưu' }).click();

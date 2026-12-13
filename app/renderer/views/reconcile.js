@@ -70,16 +70,16 @@
           D.table({ rows: d.overlaps, columns: [{ key: 'plateNo', label: 'Biển số' }, { key: 'contractA', label: 'Hợp đồng A' }, { key: 'rangeA', label: 'Hiệu lực A' }, { key: 'contractB', label: 'Hợp đồng B' },
             { key: 'rangeB', label: 'Hiệu lực B' }, { key: 'overlap', label: 'Chồng nhau' },
             { key: 's', label: '', render: (o) => h('span', { class: `tag ${o.sameCustomer ? 'err' : 'warn'}` }, o.sameCustomer ? 'Cùng bên thuê — nguy cơ tính 2 lần' : 'Khác bên thuê — kiểm tra lại') }] }),
-          h('p', { class: 'small muted', style: { padding: '0 14px 12px' } }, 'Sửa ở Hợp đồng vận chuyển → Xe của hợp đồng: đặt "Hiệu lực đến" cho hợp đồng cũ trước ngày xe chuyển sang hợp đồng mới.')));
+          h('p', { class: 'small muted u-p-0_14_12' }, 'Sửa ở Hợp đồng vận chuyển → Xe của hợp đồng: đặt "Hiệu lực đến" cho hợp đồng cũ trước ngày xe chuyển sang hợp đồng mới.')));
       }
     };
     body.append(h('div', { class: 'card' },
-      h('p', { style: { marginTop: 0 } }, 'Tìm phiếu cân của xe thuộc hợp đồng bản cài này vận chuyển mà ', h('b', {}, 'chưa được tính ở kỳ nào'), '. Thường gặp: phiếu cân của xe A, B gửi về sau khi đã chốt kỳ và gửi bảng kê cho bên thuê.'),
-      h('ul', { class: 'small', style: { margin: '0 0 10px 18px', padding: 0 } },
+      h('p', { class: 'u-mt-0' }, 'Tìm phiếu cân của xe thuộc hợp đồng bản cài này vận chuyển mà ', h('b', {}, 'chưa được tính ở kỳ nào'), '. Thường gặp: phiếu cân của xe A, B gửi về sau khi đã chốt kỳ và gửi bảng kê cho bên thuê.'),
+      h('ul', { class: 'small u-m-0_0_10_18 u-p-0' },
         h('li', {}, h('b', {}, 'Về muộn'), ': ngày cân thuộc kỳ đã xác nhận / đã khóa → mở kỳ, Trả về nháp, Tính lại, Xác nhận, rồi xuất lại gói kỳ tính. Bên thuê nhập gói mới sẽ thay bản cũ.'),
         h('li', {}, h('b', {}, 'Lọt khe'), ': ngày cân không thuộc kỳ nào nhưng đã qua kỳ đã chốt gần nhất → lập kỳ bổ sung hoặc lùi Từ ngày của kỳ sau.'),
         h('li', {}, h('b', {}, 'Chờ kỳ sau'), ': phiếu sau kỳ đã chốt gần nhất — bình thường.')),
-      f, h('div', { class: 'btns', style: { marginTop: '10px' } }, h('label', { class: 'check' }, wait, 'Hiện cả phiếu chờ kỳ sau'),
+      f, h('div', { class: 'btns u-mt-10' }, h('label', { class: 'check' }, wait, 'Hiện cả phiếu chờ kỳ sau'),
         h('button', { class: 'btn primary', onclick: load }, 'Kiểm tra'), h('button', { class: 'btn', onclick: () => saveXlsx('AUDIT', params(), `KiemTraPhieuChuaTinh_${D.today()}`) }, 'Tải Excel'))), out);
     await load();
   }
@@ -194,10 +194,10 @@
       // Header tổng quan đợt đối chiếu
       const batchTitle = d.batch ? `${d.batch.batchName} · Đơn vị: ${d.batch.partnerName || 'Đối tác'}` : `${d.source.fileName} (${d.source.sourceText})`;
       out.append(
-        h('div', { class: 'card', style: { borderLeft: '4px solid var(--pri, #0284c7)' } },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+        h('div', { class: 'card u-bl-4_solid_v-pri' },
+          h('div', { class: 'u-d-flex u-jc-between u-ai-center' },
             h('div', {},
-              h('h2', { style: { margin: '0 0 4px 0' } }, `BẢNG ĐỐI CHIẾU THUÊ VẬN CHUYỂN TOÀN DIỆN`),
+              h('h2', { class: 'u-m-0_0_4_0' }, `BẢNG ĐỐI CHIẾU THUÊ VẬN CHUYỂN TOÀN DIỆN`),
               h('div', { class: 'small' },
                 h('b', {}, batchTitle),
                 d.period ? ` · Gán vào kỳ tính công ty: ${d.period.periodCode}` : '',
@@ -221,7 +221,7 @@
       if (!F.hasTheirFuel) out.append(h('div', { class: 'card small' }, h('b', {}, 'Chưa có dầu của đối tác để so. '), 'Dầu đọc từ mẫu Excel dầu (nút "Tải file mẫu Excel — dầu"), file .json hoặc gói .dgvc có dòng giao nhận dầu.'));
 
       // KPI tổng kết phiếu cân và dầu
-      out.append(h('div', { class: 'kpis', style: { marginTop: '10px' } },
+      out.append(h('div', { class: 'kpis u-mt-10' },
         kpi('Khớp', D.vn(S.KHOP.count), `${D.vn(S.KHOP.mineKg)} kg`, 'main'),
         kpi('Lệch số liệu', D.vn(S.LECH.count), `chênh ${D.vn(S.LECH.theirKg - S.LECH.mineKg)} kg`, S.LECH.count ? 'bad' : ''),
         kpi('Khác số phiếu', D.vn(S.KHAC_SO_PHIEU.count), 'cùng xe, ngày, KL'),
@@ -231,7 +231,7 @@
 
       // KPI tổng kết 3 tiêu chuẩn
       out.append(
-        h('div', { class: 'kpis', style: { marginTop: '8px' } },
+        h('div', { class: 'kpis u-mt-8' },
           kpi('Khối lượng chuẩn (File)', `${D.vn(T.theirTon)} tấn`, `${D.vn(T.theirTrips)} chuyến · Trạm cân: ${D.vn(T.mineTon)} tấn`, T.diffTon ? 'bad' : 'main'),
           kpi('Dầu thực nhận (File)', `${D.vnAuto(F.totals.theirLiter)} L`, `Cây xăng cấp: ${D.vnAuto(F.totals.mineLiter)} L`, (F.totals.theirLiter !== F.totals.mineLiter) ? 'bad' : ''),
           kpi('Thành tiền cước thuê', `${D.vn(T.theirRentAmount)} đ`, `@ ${D.vn(T.rentUnitPrice)} đ/tấn`),
@@ -243,7 +243,7 @@
 
       // ─────────────────── KHỐI CHÍNH: BẢNG ĐỐI CHIẾU 3 TIÊU CHUẨN THEO TỪNG XE ───────────────────
       out.append(
-        h('div', { class: 'card flush', style: { marginTop: '16px' } },
+        h('div', { class: 'card flush u-mt-16' },
           h('div', { class: 'card-h row' },
             h('h2', { class: 'grow' }, 'Bảng đối chiếu đồng bộ 3 tiêu chuẩn từng xe'),
             h('span', { class: 'small muted' }, '① Khối lượng phiếu cân · ② Dầu nhận · ③ Đơn giá & Thực trả')
@@ -264,7 +264,7 @@
               { key: 'rentUnitPrice', label: 'Đơn giá thuê', num: true, render: (r) => (r.rentUnitPrice ? D.vn(r.rentUnitPrice) : '—') },
               { key: 'theirRentAmount', label: 'Tiền cước (VNĐ)', num: true, render: (r) => D.vn(r.theirRentAmount) },
               { key: 'theirFuelAmount', label: 'Trừ tiền dầu (VNĐ)', num: true, render: (r) => (r.theirDeductFuel ? D.vn(r.theirDeductFuel) : '—') },
-              { key: 'theirPayable', label: 'Thực trả bên thuê', num: true, render: (r) => h('b', { style: { color: 'var(--pri, #0284c7)' } }, D.vn(r.theirPayable)) },
+              { key: 'theirPayable', label: 'Thực trả bên thuê', num: true, render: (r) => h('b', { class: 'text-pri' }, D.vn(r.theirPayable)) },
               // Trạng thái đối chiếu
               { key: 'matchText', label: 'Tình trạng', render: (r) => h('span', { class: `tag ${MATCH_TAG[r.matchStatus] || 'mute'}` }, r.matchText) }
             ],
@@ -287,7 +287,7 @@
       );
 
       // Thẻ chi tiết phiếu cân & chi tiết dầu nhận
-      const detailsTabs = h('div', { class: 'tabs', style: { marginTop: '20px' } });
+      const detailsTabs = h('div', { class: 'tabs u-mt-20' });
       const detailsContent = h('div');
       let curDetail = 'tickets';
 
@@ -388,16 +388,16 @@
     } }, 'Lưu thành đợt…') : null;
     body.append(
       h('div', { class: 'card' },
-        h('h2', { style: { marginTop: 0 } }, 'Chọn file của đối tác để đối chiếu'),
+        h('h2', { class: 'u-mt-0' }, 'Chọn file của đối tác để đối chiếu'),
         h('p', { class: 'small muted' }, 'Phiếu cân: Excel mẫu phiếu cân, .json hoặc gói .dgvc. ', h('b', {}, 'Dầu: dùng mẫu Excel dầu / .json / .dgvc'), ' (file Excel có thể có một hoặc cả hai sheet NL_VC và NL_GIAONHANDAU). Đợt đã lưu chỉ là bản sao phục vụ đối chiếu, không vào kỳ.'),
-        h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap' } },
+        h('div', { class: 'row u-gap-10 u-ai-center u-mb-8 u-fwr-wrap' },
           h('button', { class: 'btn primary', onclick: pick }, 'Chọn file…'),
           D.writer() ? h('button', { class: 'btn', title: 'Tải file Excel mẫu phiếu cân (sheet NL_VC) để gửi / nhận với đối tác', onclick: () => downloadTemplate('PHIEU_CAN') }, 'Tải file mẫu Excel — phiếu cân') : null,
           D.writer() ? h('button', { class: 'btn', title: 'Tải file Excel mẫu dầu (sheet NL_GIAONHANDAU) — chỉ cần Ngày nhận dầu, Biển số xe, Số lượng (lít)', onclick: () => downloadTemplate('GIAO_NHAN_DAU') }, 'Tải file mẫu Excel — dầu') : null,
           fileLbl
         ),
         f,
-        h('div', { class: 'btns', style: { marginTop: '12px' } },
+        h('div', { class: 'btns u-mt-12' },
           h('label', { class: 'check' }, deductFuelCheck, 'Khấu trừ tiền dầu vào cước'),
           h('label', { class: 'check' }, allPlatesCheck, 'So cả xe ngoài danh sách'),
           h('button', { class: 'btn', onclick: run }, 'Đối chiếu lại'),
@@ -414,7 +414,7 @@
   async function batchesTab(body) {
     const holder = h('div');
     const draw = async () => { holder.innerHTML = ''; holder.append(await D.partnerBatch.listCard({ onCompare: (r) => D.go('reconcile', { tab: 'compare', batchId: r.batchId }), onChanged: () => D.go('reconcile', { tab: 'batches' }) })); };
-    body.append(h('div', { class: 'card' }, h('p', { style: { marginTop: 0 } }, 'Đợt là ', h('b', {}, 'bản sao dữ liệu của đối tác'), ' (phiếu cân, dầu) lưu lại để đối chiếu nhiều lần. Đợt ', h('b', {}, 'không vào kỳ'), ' và không đổi số tiền của kỳ nào; xóa đợt chỉ xóa bản sao.'),
+    body.append(h('div', { class: 'card' }, h('p', { class: 'u-mt-0' }, 'Đợt là ', h('b', {}, 'bản sao dữ liệu của đối tác'), ' (phiếu cân, dầu) lưu lại để đối chiếu nhiều lần. Đợt ', h('b', {}, 'không vào kỳ'), ' và không đổi số tiền của kỳ nào; xóa đợt chỉ xóa bản sao.'),
       h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => D.go('reconcile', { tab: 'compare' }) }, 'Chọn file đối tác để đối chiếu / lưu thành đợt'))), holder);
     await draw();
   }
@@ -558,15 +558,15 @@
     body.append(
       h('div', { class: 'card' },
         h('h2', {}, 'Kiểm soát hao hụt cung đường (Đối soát Trạm cân Đầu đi vs. Đầu đến)'),
-        h('p', { class: 'small muted', style: { marginTop: 0 } },
+        h('p', { class: 'small muted u-mt-0' },
           'So khớp từng chuyến xe giữa trạm cân xuất (Đầu đi - phiếu trong phần mềm) và trạm cân nhập (Đầu đến - file Excel / đợt đối tác nhận). Tự động phát hiện xe rơi vãi, rút ruột hoặc pha tạp nước dọc đường.'
         ),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' } },
+        h('div', { class: 'u-d-flex u-ai-center u-gap-10 u-mb-12' },
           pickDestBtn,
           fileLbl
         ),
         f,
-        h('div', { class: 'btns', style: { marginTop: '12px' } },
+        h('div', { class: 'btns u-mt-12' },
           h('button', { class: 'btn primary', onclick: run }, '🔍 Kiểm soát hao hụt'),
           h('button', { class: 'btn', onclick: () => saveXlsx('TRANSIT_LOSS', params(), `KiemSoatHaoHut_${D.today()}`) }, 'Tải Excel báo cáo hao hụt')
         )

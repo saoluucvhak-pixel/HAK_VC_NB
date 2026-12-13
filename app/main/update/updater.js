@@ -9,6 +9,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { finished } = require('node:stream/promises');
 
 const REPO = 'saoluucvhak-pixel/HAK_VC_NB';
 const API_HOSTS = new Set(['api.github.com']);
@@ -83,7 +84,8 @@ async function downloadUpdate(release, dir, { fetchImpl = globalThis.fetch, onPr
       hash.update(chunk); if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
       if (onProgress) onProgress(size, release.setup.size);
     }
-    await new Promise((res2, rej) => out.end((e) => (e ? rej(e) : res2())));
+    out.end();
+    await finished(out);
     if (size !== release.setup.size) throw new Error('Bộ cài tải về thiếu dữ liệu.');
     if (hash.digest('hex') !== expected) throw new Error('SHA-256 của bộ cài tải về không khớp — không cài.');
     fs.renameSync(tmp, file);

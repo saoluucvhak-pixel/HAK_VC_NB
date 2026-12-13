@@ -9,6 +9,8 @@ const { sha256, writeAtomic } = require('../repo/Journal');
 const { AppError } = require('../../shared/errors');
 const { canonicalPath, canonicalCompareKey, pathsOverlap, syncFolderKind } = require('./pathUtils');
 const APP_VERSION = require('../../package.json').version;
+/** Ngưỡng gợi ý chạy "Lưu trữ theo năm" (archive.*) khi dữ liệu phình lớn — chỉ GỢI Ý, không tự lưu trữ. */
+const ARCHIVE_HINT = { phieuCanRows: 200000, auditLogRows: 500000, dbBytes: 512 * 1024 * 1024, walBytes: 64 * 1024 * 1024 };
 
 const storageLifecycleMethods = {
   /** Kiểm tra tiền điều kiện thư mục / ổ đĩa (read-only/offline/locked) mà không tạo kho trắng. */
@@ -58,6 +60,21 @@ const storageLifecycleMethods = {
     return { storage: kind, dataFolder: folder, sqliteAvailable: sqliteOk, syncFolder: sync, migratedAt: marker ? marker.migratedAt : null, sourceDataVersion: marker ? marker.sourceDataVersion : null,
       canMigrate: kind === 'json' && sqliteOk && !sync, canRevert, blockedReason: kind !== 'json' ? '' : !sqliteOk ? 'Môi trường không hỗ trợ SQLite' : sync ? `Thư mục dữ liệu nằm trong vùng đồng bộ / ổ mạng (${sync}) — chuyển sang ổ cục bộ cố định (vd D:\\DGVC_DATA) trước` : '' };
   },
+  /**
+   * Thống kê dung lượng kho cho Cài đặt (action `storage.stats`, ADMIN, chỉ đọc):
+   * { storage:'json'|'sqlite', dbBytes, walBytes, shmBytes, phieuCanRows, auditLogRows, thresholds:{…}, suggestArchive:boolean, reasons:[mã] }
+   * reasons ⊂ ['PHIEU_CAN_ROWS','AUDIT_LOG_ROWS','DB_BYTES','WAL_BYTES']; suggestArchive=true → Cài đặt nên gợi ý vào Lưu trữ theo năm (archive.years / archive.preview).
+   */
+  storageStats() {
+    if (!this.store) throw new AppError('NOT_INITIALIZED', 'Kho dữ liệu chưa mở');
+    const st = this.store.storageStats();
+    const reasons = [];
+    if (st.phieuCanRows >= ARCHIVE_HINT.phieuCanRows) reasons.push('PHIEU_CAN_ROWS');
+    if (st.auditLogRows >= ARCHIVE_HINT.auditLogRows) reasons.push('AUDIT_LOG_ROWS');
+    if (st.dbBytes >= ARCHIVE_HINT.dbBytes) reasons.push('DB_BYTES');
+    if (st.walBytes >= ARCHIVE_HINT.walBytes) reasons.push('WAL_BYTES');
+    return { ...st, thresholds: { ...ARCHIVE_HINT }, suggestArchive: reasons.length > 0, reasons };
+  },
   /** Loại kho đang dùng của bản cài này. */
   storageKind() {
     const cfg = this.readConfig();
@@ -87,6 +104,17 @@ const storageLifecycleMethods = {
     await this.store.transaction((tx) => { for (const r of miss) { tx.insert('CONFIG', { ...r }); tx.audit('CONFIG_ADD', 'CONFIG', r.config_key, null, { value: r.config_value }, { reason: `cập nhật lên bản ${APP_VERSION}` }); } }, { user: 'system' });
     return miss.map((r) => r.config_key);
   },
+  /** Thư mục đích (hoặc thư mục cha hiện hữu gần nhất nếu chưa tạo) phải là thư mục ghi được: thử ghi tệp nháp rồi xóa. Lỗi → STORAGE_ERROR, chưa đổi gì. */
+  _assertDestWritable(dest) {
+    let probeDir = dest;
+    while (!fs.existsSync(probeDir)) { const up = path.dirname(probeDir); if (up === probeDir) break; probeDir = up; }
+    let st; try { st = fs.statSync(probeDir); } catch (e) { throw new AppError('STORAGE_ERROR', `Không truy cập được ${probeDir}: ${e.message}`); }
+    if (!st.isDirectory()) throw new AppError('STORAGE_ERROR', `${probeDir} không phải là thư mục — không thể tạo thư mục dữ liệu mới ở ${dest}`);
+    const probe = path.join(probeDir, `.dgvc-probe-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+    try { fs.writeFileSync(probe, 'ok', { flag: 'wx' }); }
+    catch (e) { throw new AppError('STORAGE_ERROR', `Không ghi được vào ${probeDir} (${e.code || e.message}) — chọn thư mục khác; kho hiện tại giữ nguyên`); }
+    finally { try { fs.rmSync(probe, { force: true }); } catch { /* bỏ qua */ } }
+  },
   /** Đổi thư mục dữ liệu (vd sang ổ D:): sao lưu an toàn → chép → mở ở chỗ mới. */
   async changeFolder({ newFolder, user }) {
     if (!newFolder) throw new AppError('VALIDATION_FAILED', 'Chọn thư mục mới');
@@ -95,6 +123,12 @@ const storageLifecycleMethods = {
     const old = this.store.root;
     // rà soát 1.8.2: thư mục mới nằm TRONG thư mục cũ (hoặc ngược lại) → chép đệ quy vào chính nó
     if (pathsOverlap(old, cleanNew)) throw new AppError('VALIDATION_FAILED', 'Thư mục mới không được nằm trong thư mục dữ liệu hiện tại (hoặc chứa nó) — chọn một thư mục riêng, vd D:\\DGVC_DATA');
+    // kho SQLite (WAL, -shm) không chịu được trình đồng bộ đám mây / ổ mạng — cùng quy tắc chặn với chuyển JSON→SQLite ở storageInfo()
+    const isSqlite = this.storageKind() === 'sqlite';
+    const syncNew = isSqlite ? (syncFolderKind(newFolder) || syncFolderKind(cleanNew)) : '';
+    if (syncNew) throw new AppError('BUSINESS_RULE', `Thư mục mới nằm trong vùng đồng bộ / ổ mạng (${syncNew}) — kho SQLite không chạy an toàn ở đó. Chọn ổ cục bộ cố định (vd D:\\DGVC_DATA)`, { code: 'E_STORAGE_BLOCKED' });
+    // tiền điều kiện quyền ghi: kiểm TRƯỚC khi sao lưu an toàn / ghi nhật ký / đóng kho (thất bại sớm thì kho đang dùng không bị đụng tới)
+    this._assertDestWritable(cleanNew);
     const cfgBefore = this.readConfig();
     const curMst = cfgBefore.licenseBinding?.mst || '';
     this._assertNoFolderConflict(cleanNew, { ignoreMst: curMst }, cfgBefore);

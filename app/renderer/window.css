@@ -1,0 +1,30 @@
+/* Hệ thiết kế dùng chung cho các cửa sổ phụ (kích hoạt, chọn công ty): cùng font đóng gói, cùng biến màu với luxe.css,
+   cùng bo góc / nút / thẻ / trạng thái với styles.css; theo theme Sáng/Tối + 4 bảng màu (đặt bởi window-theme.js). */
+:root { --font: 'Be Vietnam Pro', "Segoe UI", -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace; --radius: var(--r, 12px); --brand-text: var(--brand); --bad-fg: #a63508; }
+:root[data-theme="dark"] { --bad-fg: var(--red); }
+html[data-skin="classic"][data-theme="light"] { --brand-text: #0b6870; }
+html[data-skin="champagne"][data-theme="light"] { --brand-text: #7b5817; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+main { padding: 20px 24px; }
+h1 { font-size: 1.25rem; margin: 0 0 8px; font-weight: 700; }
+h2 { font-size: .95rem; margin: 18px 0 6px; font-weight: 600; }
+.muted { color: var(--mut-aa, var(--mut)); margin: 0 0 6px; }
+.notice { background: var(--warnBg); border: 1px solid var(--warnBd); color: var(--warnFg); padding: 8px 12px; border-radius: 8px; margin: 0 0 6px; }
+code, input, textarea { font-family: var(--mono); }
+.row { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
+.row.end { justify-content: flex-end; }
+input, textarea { flex: 1; width: 100%; border: 1px solid var(--ctl); border-radius: 8px; padding: 7px 11px; font-size: 13px; min-height: 38px; background: var(--field); color: var(--ink); }
+input:focus, textarea:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 .2rem var(--focus); }
+input[readonly] { background: var(--th); }
+textarea { resize: none; }
+button { border: 1px solid var(--brand); background: var(--brand); color: var(--onBrand, #fff); border-radius: 8px; padding: 7px 16px; min-height: 38px; font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+button:hover:not(:disabled) { background: var(--brandH); border-color: var(--brandH); }
+button.secondary { background: var(--field); color: var(--brand-text); border-color: var(--ctl); font-weight: 500; }
+button.secondary:hover:not(:disabled) { background: var(--hover); border-color: var(--brand-text); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+#status { min-height: 40px; margin: 10px 0 0; }
+::placeholder { color: var(--mut-aa, var(--mut)); opacity: 1; }
+#status.bad, .tag.bad { color: var(--bad-fg); }
+#status.good, .tag.good { color: var(--okFg); }

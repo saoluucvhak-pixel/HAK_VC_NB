@@ -30,7 +30,7 @@
           kpi('Dầu định mức (lít)', D.vnAuto(d.kpi.standardFuel)), kpi('Chênh lệch dầu (lít)', D.vnAuto(d.kpi.fuelDiff)), kpi('Đơn giá VC bình quân', D.vn(d.kpi.avgTransportPrice), true),
           kpi('Số tuyến', D.vn(d.kpi.routes)), kpi('Phiếu chưa tính / cảnh báo', `${D.vn(d.freeTickets)} / ${D.vn(d.flaggedTickets)}`)),
         h('div', { class: 'grid g2' },
-          h('div', { class: 'card flush' }, h('div', { style: { padding: '14px 18px 0' } }, h('h2', {}, 'Hợp đồng và kỳ tính')),
+          h('div', { class: 'card flush' }, h('div', { class: 'u-p-14_18_0' }, h('h2', {}, 'Hợp đồng và kỳ tính')),
             D.table({ columns: [{ key: 'contractCode', label: 'Hợp đồng' }, { key: 'role', label: 'Vai trò', fmt: 'tag' }, { key: 'x', label: 'Hai bên', render: (r) => `${r.carrier} → ${r.customer}` },
               { key: 'k', label: 'Kỳ gần nhất', render: (r) => (r.lastPeriod ? r.lastPeriod.periodCode : h('span', { class: 'muted' }, 'chưa có')) },
               { key: 's', label: 'Trạng thái', render: (r) => (r.lastPeriod ? h('span', {}, D.tag(r.lastPeriod.status), ' ', r.lastPeriod.origin === 'IMPORTED' ? D.tag('IMPORTED') : '') : '') },
@@ -38,10 +38,10 @@
             rows: d.contracts, onRow: (r) => (r.lastPeriod ? D.go(r.role === 'CARRIER' ? 'calc' : 'bkvc', { periodId: r.lastPeriod.periodId }) : D.go('calc', { contractId: r.contractId })) })),
           h('div', { class: 'card' }, h('h2', {}, 'Việc cần làm'), d.todo.length ? h('ul', { class: 'issues' }, d.todo.map((t) => h('li', {},
             h('span', { class: `tag ${t.kind === 'SYNC_REMINDER' ? 'info' : 'warn'}` }, { PERIOD_DRAFT: 'Kỳ nháp', NEEDS_RECALC: 'Tính lại', SYNC_REMINDER: 'Danh mục', BACKUP_OLD: 'Sao lưu' }[t.kind] || t.kind),
-            h('span', { style: { flex: 1 } }, t.message),
+            h('span', { class: 'u-flex-1' }, t.message),
             h('button', { class: 'btn small', onclick: () => (t.kind === 'SYNC_REMINDER' ? D.go('sync') : t.kind === 'BACKUP_OLD' ? D.go('settings', { tab: 'backup' }) : D.go('calc', { periodId: t.periodId })) }, 'Mở')))) : h('p', { class: 'muted' }, 'Không có việc tồn đọng.'))));
       };
-      const page = D.page('Tổng quan', 'Dashboard', [], h('div', { class: 'card', style: { padding: '12px 18px' } }, filterBar), out);
+      const page = D.page('Tổng quan', 'Dashboard', [], h('div', { class: 'card u-p-12_18' }, filterBar), out);
       await load();
       return page;
     },
@@ -236,7 +236,7 @@
             h('h3', {}, h('span', {}, '🔍'), `Radar kiểm soát rủi ro & Thất thoát (${anomalies.length} cảnh báo)`),
             h('span', { class: 'small muted' }, 'Tự động phát hiện bất thường tiêu hao và quay vòng xe')
           ),
-          h('div', { class: 'stack', style: { gap: '4px' } }, anomalies.map((a) =>
+          h('div', { class: 'stack u-gap-4' }, anomalies.map((a) =>
             h('div', { class: 'anomaly-item' },
               h('span', { class: `anomaly-badge ${a.type}` }, a.badge),
               h('span', { class: 'anomaly-text' }, a.text)
@@ -263,7 +263,7 @@
         if (!saved) { card.append(h('p', { class: 'muted' }, 'Đang xem trước — chưa lưu. Bấm TÍNH GIÁ để lưu kỳ nháp.')); return card; }
         const st = saved.status; const flow = ['NHAP', 'DA_XAC_NHAN', 'DA_KHOA'];
         card.append(h('div', { class: 'row' }, h('span', { class: 'mono' }, saved.period_code), saved.origin === 'IMPORTED' ? D.tag('IMPORTED') : null),
-          h('div', { class: 'status-flow', style: { margin: '10px 0' } }, flow.map((s) => h('span', { class: `s ${s === st ? 'on' : ''}` }, { NHAP: 'Nháp', DA_XAC_NHAN: 'Đã xác nhận', DA_KHOA: 'Đã khóa' }[s])), st === 'HUY' ? D.tag('HUY') : null),
+          h('div', { class: 'status-flow u-m-10_0' }, flow.map((s) => h('span', { class: `s ${s === st ? 'on' : ''}` }, { NHAP: 'Nháp', DA_XAC_NHAN: 'Đã xác nhận', DA_KHOA: 'Đã khóa' }[s])), st === 'HUY' ? D.tag('HUY') : null),
           saved.needs_recalc ? h('p', {}, D.tag('NHAP', 'Cần tính lại'), ' Dữ liệu nguồn đã sửa sau lần tính.') : null,
           h('p', { class: 'small muted' }, `Lần tính ${saved.calc_version} · ${saved.calculated_by || ''} · ${D.dt(saved.calculated_at)}`));
         const act = (label, fn, o = {}) => h('button', { class: `btn ${o.primary ? 'primary' : ''} ${o.danger ? 'danger' : ''}`, onclick: fn }, label);
@@ -302,8 +302,8 @@
         } finally { e.target.disabled = false; }
       };
       const page = D.page('Tính giá vận chuyển', '6 · Tính giá', [],
-        h('div', { class: 'card' }, h('div', { class: 'filters' }, f), h('div', { class: 'row', style: { marginTop: '10px' } }, h('label', { class: 'check', for: 'moveDraft' }, move, 'Lấy cả phiếu / dầu đang ở kỳ nháp khác (kỳ đó phải tính lại)'),
-          h('span', { style: { flex: 1 } }), h('button', { class: 'btn', onclick: preview }, 'Xem trước'), D.writer() ? h('button', { class: 'btn primary', 'data-hotkey': 'primary', onclick: calc }, 'TÍNH GIÁ') : null)), out);
+        h('div', { class: 'card' }, h('div', { class: 'filters' }, f), h('div', { class: 'row u-mt-10' }, h('label', { class: 'check', for: 'moveDraft' }, move, 'Lấy cả phiếu / dầu đang ở kỳ nháp khác (kỳ đó phải tính lại)'),
+          h('span', { class: 'u-flex-1' }), h('button', { class: 'btn', onclick: preview }, 'Xem trước'), D.writer() ? h('button', { class: 'btn primary', 'data-hotkey': 'primary', onclick: calc }, 'TÍNH GIÁ') : null)), out);
       if (period) {
         const g = await D.api('periods.get', { periodId: period.period_id });
         const ex = (g.exclusions && g.exclusions.receipts) || [];
@@ -327,32 +327,32 @@
     const renderList = (list) => h('ol', { class: 'trace' }, list.map((s) => h('li', {}, h('b', {}, s.label || s.name), h('div', { class: 'f' }, s.formula), h('div', { class: 'v' }, `${s.expr || ''} = `, h('b', {}, s.unit === '%' ? D.vn(s.value * 100, 2) : D.vnAuto(Math.round(s.value * 1e6) / 1e6)), ` ${s.unit || ''}`))));
 
     const content = p1.length && p2.length ? [
-      h('div', { class: 'card flush', style: { padding: '12px', marginBottom: '12px', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: '8px' } },
-        h('h3', { style: { margin: '0 0 4px', fontSize: '13.5px', color: 'var(--brand)' } }, '1. CÔNG THỨC TÍNH ĐƠN GIÁ DỰ KIẾN KÝ HỢP ĐỒNG (Cơ sở danh mục)'),
-        h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Bóc tách chi phí cước và tiền dầu theo định mức cơ sở để xác định Đơn giá ký HĐ:'),
+      h('div', { class: 'card flush u-p-12 u-mb-12 u-bg-card u-bd u-br-8' },
+        h('h3', { class: 'u-m-0_0_4 u-fs-13p5 u-c-brand' }, '1. CÔNG THỨC TÍNH ĐƠN GIÁ DỰ KIẾN KÝ HỢP ĐỒNG (Cơ sở danh mục)'),
+        h('p', { class: 'small muted u-m-0_0_8' }, 'Bóc tách chi phí cước và tiền dầu theo định mức cơ sở để xác định Đơn giá ký HĐ:'),
         renderList(p1)
       ),
-      h('div', { class: 'card flush', style: { padding: '12px', marginBottom: '12px', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: '8px' } },
-        h('h3', { style: { margin: '0 0 4px', fontSize: '13.5px', color: 'var(--brand)' } }, '2. CÔNG THỨC TÍNH GIÁ KHI THỰC HIỆN KỲ (Liên hoàn bù trừ dầu phát sinh)'),
-        h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Tổng hợp phiếu cân + dầu thực nhận kỳ này, tính chênh lệch dầu thực tế:'),
+      h('div', { class: 'card flush u-p-12 u-mb-12 u-bg-card u-bd u-br-8' },
+        h('h3', { class: 'u-m-0_0_4 u-fs-13p5 u-c-brand' }, '2. CÔNG THỨC TÍNH GIÁ KHI THỰC HIỆN KỲ (Liên hoàn bù trừ dầu phát sinh)'),
+        h('p', { class: 'small muted u-m-0_0_8' }, 'Tổng hợp phiếu cân + dầu thực nhận kỳ này, tính chênh lệch dầu thực tế:'),
         renderList(p2)
       ),
-      h('div', { class: 'slip', style: { padding: '10px 12px', background: 'var(--row-alt)', borderRadius: '8px', border: '1px solid var(--line)', marginBottom: '10px' } },
+      h('div', { class: 'slip u-p-10_12 u-bg-alt u-br-8 u-bd u-mb-10' },
         h('b', {}, 'MẮC XÍCH LIÊN HOÀN 2 CÔNG THỨC:'),
-        h('div', { style: { fontFamily: 'var(--mono)', fontSize: '12.5px', marginTop: '3px', color: 'var(--brand)' } },
+        h('div', { class: 'u-ff-mono u-fs-12p5 u-mt-3 u-c-brand' },
           'Đơn giá VC thực hiện = ĐG ký HĐ (từ Công thức 1) + ĐG CL Diesel (từ Công thức 2)'
         ),
-        h('div', { style: { marginTop: '4px', fontSize: '13.5px' } },
+        h('div', { class: 'u-mt-4 u-fs-13p5' },
           '= ', h('b', {}, D.vn(r.contractPrice)), ' + ', h('b', {}, D.vn(r.fuelAdjustPrice, 2)), ' = ',
-          h('b', { class: 'money', style: { fontSize: '16px' } }, D.vn(r.transportPrice)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`
+          h('b', { class: 'money u-fs-16' }, D.vn(r.transportPrice)), ` ${r.uom === 'M3' ? 'đ/m³' : 'đ/tấn'}`
         )
       )
     ] : [renderList(steps)];
 
     const body = h('div', {},
-      h('p', { class: 'small muted', style: { marginBottom: '10px' } }, `Tuyến ${r.routeCode} · phiên bản giá ${trace && trace.priceId}`),
+      h('p', { class: 'small muted u-mb-10' }, `Tuyến ${r.routeCode} · phiên bản giá ${trace && trace.priceId}`),
       ...content,
-      r.calcId ? h('div', { class: 'btns', style: { margin: '10px 0' } },
+      r.calcId ? h('div', { class: 'btns u-m-10_0' },
         h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.tickets', { calcId: r.calcId }); D.modal({ title: `${t.total} phiếu cân cấu thành`, wide: true, body: D.table({ columns: TICKET_COLS, rows: t.items, footer: { ticket_no: `${t.total} phiếu`, net_kg: t.totals.kg } }) }); } }, 'Xem phiếu cân →'),
         h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.fuel', { calcId: r.calcId }); D.modal({ title: `${t.total} dòng dầu`, wide: true, body: D.table({ columns: FUEL_COLS, rows: t.items, footer: { receive_date: `${t.total} dòng`, qty_liter: t.totals.liters } }) }); } }, 'Xem dòng dầu →')
       ) : null,
@@ -412,7 +412,7 @@
                 h('h3', {}, h('span', {}, '⏱️'), `Radar Điểm nghẽn Trạm cân (${d.bottlenecks.length} chuyến chờ quá lâu)`),
                 h('span', { class: 'small muted' }, 'Thời gian từ Cân lần 1 đến Cân lần 2 vượt quá 45 phút — gây ứ đọng cả đoàn xe')
               ),
-              h('div', { class: 'stack', style: { gap: '4px' } }, d.bottlenecks.slice(0, 10).map((b) =>
+              h('div', { class: 'stack u-gap-4' }, d.bottlenecks.slice(0, 10).map((b) =>
                 h('div', { class: 'anomaly-item' },
                   h('span', { class: `anomaly-badge ${b.severity === 'err' ? 'danger' : 'warn'}` }, b.issue),
                   h('span', { class: 'anomaly-text' }, `Xe ${b.plateNo} · Phiếu ${b.ticketNo} · Ngày ${D.dmy(b.date)}: Vào cân ${b.weigh1Time} → Ra cân ${b.weigh2Time} (${b.durationMin} phút, Tuyến ${b.routeCode}, ${b.netTon} tấn)`)
@@ -504,7 +504,7 @@
         [],
         h('div', { class: 'card' },
           h('div', { class: 'filters' }, f),
-          h('div', { class: 'btns', style: { marginTop: '8px' } },
+          h('div', { class: 'btns u-mt-8' },
             h('button', { class: 'btn primary', onclick: load }, '🔍 Xem lịch trình & Năng suất')
           )
         ),

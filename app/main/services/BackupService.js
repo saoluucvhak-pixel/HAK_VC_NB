@@ -30,6 +30,21 @@ function identity(manifest, taxCode) {
     databaseId: manifest.databaseId || `legacy:${manifest.installId}`, schemaVersion: manifest.schemaVersion, installId: manifest.installId };
 }
 
+const MB = 1024 * 1024;
+const MAX_ZIP_BYTES = 512 * MB; const MAX_ZIP_ENTRIES = 5000; const MAX_ZIP_INFLATED = 1024 * MB;
+function assertZipBytes(bytes, action) {
+  if (bytes > MAX_ZIP_BYTES) throw new AppError('VALIDATION_FAILED',
+    `File sao lưu quá lớn (${Math.ceil(bytes / MB)} MB > ${MAX_ZIP_BYTES / MB} MB) — không ${action}`);
+}
+
+/** Đếm entry và cộng dung lượng giải nén KHAI BÁO ở central directory (adm-zip cắt mỗi entry đúng bằng kích thước khai) — vượt trần thì từ chối trước khi giải nén. */
+function assertZipLimits(zip, action) {
+  const entries = zip.getEntries();
+  if (entries.length > MAX_ZIP_ENTRIES) throw new AppError('VALIDATION_FAILED', `File sao lưu có ${entries.length} mục > ${MAX_ZIP_ENTRIES.toLocaleString('vi-VN')} — không ${action}`);
+  let total = 0; for (const e of entries) total += e.header.size;
+  if (total > MAX_ZIP_INFLATED) throw new AppError('VALIDATION_FAILED', `File sao lưu giải nén vượt ${MAX_ZIP_INFLATED / MB / 1024} GB (${Math.ceil(total / MB)} MB) — không ${action}`);
+}
+
 function verifyStoreManifest(manifest) {
   if (manifest?.app !== 'DGVC' || !manifest.installId || !manifest.unitCode || manifest.schemaVersion !== SCHEMA.schemaVersion) {
     throw new AppError('INTEGRITY_ERROR', 'Bản sao lưu khác sản phẩm hoặc phiên bản lược đồ chưa được hỗ trợ.');
@@ -151,8 +166,11 @@ class BackupService {
       this.store.get('DON_VI', m.unitCode)?.tax_code), info.createdAt, this.store.storageKind);
     const createdAt = new Date(info.createdAt);
     const name = `DGVC_${m.unitCode}_${stamp(createdAt)}-${String(createdAt.getMilliseconds()).padStart(3, '0')}_${kind}${note ? `_${note.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}` : ''}_${crypto.randomUUID()}.zip`;
-    const file = path.join(this._dir(kind), name);
+    // Dùng cùng giới hạn với verify() trước khi ghi, mirror hoặc xoay vòng bản sao tốt.
+    assertZipLimits(zip, 'tạo');
     const buf = zip.toBuffer();
+    assertZipBytes(buf.length, 'tạo');
+    const file = path.join(this._dir(kind), name);
     try {
       fs.writeFileSync(`${file}.part`, buf);
       fs.renameSync(`${file}.part`, file);
@@ -281,7 +299,10 @@ class BackupService {
       if (path.basename(file).toLowerCase() !== 'manifest.json') throw new AppError('VALIDATION_FAILED', 'Chọn file sao lưu .zip, hoặc file manifest.json nằm trong thư mục dữ liệu JSON (cùng thư mục với tables/)');
       zip = this._zipFromJsonFolder(path.dirname(file));
     } else {
+      // file sao lưu là dữ liệu KHÔNG tin cậy: trần kích thước / số entry / tổng giải nén TRƯỚC khi trích (chống zip bomb)
+      assertZipBytes(fs.statSync(file).size, 'mở');
       try { zip = new AdmZip(file); } catch (e) { throw new AppError('INTEGRITY_ERROR', `File sao lưu hỏng: ${e.message}`); }
+      assertZipLimits(zip, 'mở');
     }
     const dbBuf = zip.readFile('dgvc.db');
     if (dbBuf) {

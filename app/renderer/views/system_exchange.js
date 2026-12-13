@@ -33,7 +33,7 @@
             h('p', {}, 'Tổng thanh toán: ', h('span', { class: 'money' }, D.vn(pv.totals.totalInclVat))))
             : h('p', {}, Object.entries(pv.totals.catalog).map(([t, n]) => `${t}: ${n}`).join(' · ') || `${pv.totals.tickets} phiếu cân${pv.fuelInPackage && !pv.ticketsOnly ? ` · ${pv.fuelInPackage} dòng dầu` : ''}`))),
           h('div', { class: 'card flush' }, D.table({ rows: Object.entries(pv.summary).map(([t, s]) => ({ t, ...s })), columns: [{ key: 't', label: 'Bảng' }, ...Object.keys(ACT).map((k) => ({ key: k, label: ACT[k][1], fmt: 'int' }))] })),
-          h('details', { class: 'card small' }, h('summary', {}, h('b', {}, 'Các chữ trong bảng nghĩa là gì?')), h('ul', { style: { margin: '8px 0 0 18px', padding: 0 } },
+          h('details', { class: 'card small' }, h('summary', {}, h('b', {}, 'Các chữ trong bảng nghĩa là gì?')), h('ul', { class: 'u-m-8_0_0_18 u-p-0' },
             h('li', {}, h('b', {}, 'Mới'), ': máy này chưa có — thêm vào.'), h('li', {}, h('b', {}, 'Đã có'), ': giống hệt dữ liệu đang có — bỏ qua.'),
             h('li', {}, h('b', {}, 'Cập nhật'), ': bên gửi sửa sau (danh mục, dòng dầu của kỳ gửi lại) — cập nhật theo.'),
             h('li', {}, h('b', {}, 'Xung đột'), ': hai bên khác nhau (cùng sửa 1 mục, hoặc CÙNG kỳ nhưng gửi từ máy khác) — anh/chị chọn Giữ bản này / Lấy bản đến, mặc định giữ.'),
@@ -44,16 +44,16 @@
             pv.ticketsInPackage && !pv.ticketsOnly ? h('div', { class: 'btns' }, h('button', { class: 'btn primary', onclick: () => show(fp, true) }, `Chỉ nhập ${D.vn(pv.ticketsInPackage)} phiếu cân trong gói`),
               h('span', { class: 'small muted' }, 'Phiếu đã có tự bỏ qua; phiếu thuộc kỳ đã chốt sẽ hiện ở Đối chiếu dữ liệu.')) : null) : null,
           pv.ticketsOnly ? h('div', { class: 'card small' }, h('b', {}, 'Chỉ nhập phiếu cân'), ' trong gói — bỏ qua kỳ tính, dầu, danh mục.') : null,
-          pv.fuelSkipped && pv.fuelSkipped.length ? h('div', { class: 'card small' }, h('b', {}, 'Dòng dầu chưa nhận được'), h('ul', { style: { margin: '6px 0 0 18px', padding: 0 } }, pv.fuelSkipped.map((x) => h('li', {}, `${D.vn(x.count)} dòng: ${x.note}`)))) : null,
+          pv.fuelSkipped && pv.fuelSkipped.length ? h('div', { class: 'card small' }, h('b', {}, 'Dòng dầu chưa nhận được'), h('ul', { class: 'u-m-6_0_0_18 u-p-0' }, pv.fuelSkipped.map((x) => h('li', {}, `${D.vn(x.count)} dòng: ${x.note}`)))) : null,
           pv.conflicts.length ? h('div', { class: 'card' }, h('h2', {}, `Xung đột (${pv.conflicts.length}) — chọn giữ bản này hay lấy bản đến`), pv.conflicts.map((c) => {
             const sup = c.kind === 'SUPERSEDE'; const dup = c.kind === 'POSSIBLE_DUPLICATE'; // nghi trùng dòng dầu: SKIP (mặc định) / KEEP
             const sel = dup ? h('select', { 'aria-label': 'Xử lý dòng dầu nghi trùng', onchange: (e) => { decisions[`${c.table}:${c.id}`] = e.target.value; } }, h('option', { value: 'SKIP' }, 'Bỏ qua (đã có ở máy này)'), h('option', { value: 'KEEP' }, 'Vẫn nhập (ghi thêm)'))
               : h('select', { onchange: (e) => { decisions[`${c.table}:${c.id}`] = e.target.value; } }, h('option', { value: 'KEEP' }, sup ? 'Giữ kỳ cũ (không nhận kỳ này)' : 'Giữ bản này'), h('option', { value: 'TAKE' }, sup ? 'Thay kỳ cũ bằng kỳ này' : 'Lấy bản đến'));
             const label = dup ? 'Dòng dầu nghi trùng —' : sup ? `Kỳ tính mới thay kỳ ${(c.supersedeCodes || []).join(', ')} —` : c.table === 'KY_TINH' ? 'Kỳ tính' : c.table;
-            return h('div', { style: { borderBottom: '1px dashed var(--line)', padding: '10px 0' } },
+            return h('div', { class: 'u-bb-dash u-p-10_0' },
               h('div', { class: 'row' }, h('b', { class: 'grow' }, `${label} `, h('span', { class: 'mono' }, c.id)), h('span', { class: 'small muted' }, 'Chọn:'), sel),
-              c.note ? h('div', { class: 'small muted', style: { margin: '4px 0' } }, c.note) : null,
-              (c.changes || []).length ? h('table', { class: 't', style: { marginTop: '6px', maxWidth: '720px' } }, h('thead', {}, h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Bản đang có (giữ bản này)'), h('th', {}, 'Bản đến (lấy bản đến)'))),
+              c.note ? h('div', { class: 'small muted u-m-4_0' }, c.note) : null,
+              (c.changes || []).length ? h('table', { class: 't u-mt-6 u-mxw-720' }, h('thead', {}, h('tr', {}, h('th', {}, 'Mục'), h('th', {}, 'Bản đang có (giữ bản này)'), h('th', {}, 'Bản đến (lấy bản đến)'))),
                 h('tbody', {}, c.changes.map((x) => h('tr', {}, h('td', {}, x.field), h('td', { class: 'wrap' }, String(x.local ?? '')), h('td', { class: 'wrap' }, h('b', {}, String(x.incoming ?? ''))))))) : null);
           })) : null,
           h('div', { class: 'btns sticky-act' }, h('button', { class: 'btn primary', disabled: !pv.canImport || !D.writer(), onclick: async () => {
@@ -63,7 +63,7 @@
           res.style.scrollMarginTop = '90px'; res.scrollIntoView({ block: 'start' }); // chọn gói mới → cuộn tới kết quả, thấy ngay nút Nhập gói
         };
         body.append(h('div', { class: 'card' }, h('p', {}, 'Nhận gói .dgvc hoặc .json do nhà máy / đối tác gửi: kỳ tính (bên vận chuyển gửi bên thuê), danh mục (nhà máy nào sửa danh mục cũng gửi được), phiếu cân kèm dầu.'), (D.writer() ? h('button', { class: 'btn primary', onclick: pick }, 'Chọn gói…') : h('p', { class: 'small muted' }, 'Vai trò Chỉ xem không nhận gói.'))), res,
-          h('details', { class: 'card small' }, h('summary', {}, h('b', {}, 'Đối tác gửi gì → làm gì?')), h('ul', { style: { margin: '8px 0 0 18px', padding: 0 } },
+          h('details', { class: 'card small' }, h('summary', {}, h('b', {}, 'Đối tác gửi gì → làm gì?')), h('ul', { class: 'u-m-8_0_0_18 u-p-0' },
             h('li', {}, h('b', {}, 'Gói Kỳ tính / Danh mục / Phiếu cân (.dgvc hoặc .json)'), ': nhập ở đây (Chọn gói…) — ghi vào máy này sau khi xem trước.'),
             h('li', {}, h('b', {}, 'File Excel phiếu cân hoặc Excel dầu, hoặc muốn chỉ SO SÁNH mà không ghi vào máy'), ': vào ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); D.go('reconcile', { tab: 'compare' }); } }, 'Đối chiếu dữ liệu → Đối chiếu 3 tiêu chí'), ' → Chọn file (có nút tải file mẫu).'))));
       } else if (tab === 'export') {
@@ -75,7 +75,7 @@
           { key: 'format', label: 'Định dạng file', type: 'select', options: [['dgvc', 'Gói nén .dgvc (khuyên dùng)'], ['json', 'File .json (mở xem được bằng trình soạn thảo)']] }], { packageType: kind0, format: 'dgvc' });
         const periods = (await D.api('periods.list', {})).items.filter((x) => x.origin === 'LOCAL' && x.role === 'CARRIER' && ['DA_XAC_NHAN', 'DA_KHOA'].includes(x.status));
         const checks = periods.map((x) => ({ x, c: h('input', { type: 'checkbox', value: x.period_id }) }));
-        const kyBox = h('div', {}, h('h2', { style: { marginTop: '14px' } }, 'Kỳ cần gửi (gói Kỳ tính)'), checks.length ? h('div', {}, checks.map(({ x, c }) => h('label', { class: 'check' }, c, `${x.period_code} → ${x.customer}`))) : h('p', { class: 'muted small' }, 'Chưa có kỳ đã xác nhận để gửi.'));
+        const kyBox = h('div', {}, h('h2', { class: 'u-mt-14' }, 'Kỳ cần gửi (gói Kỳ tính)'), checks.length ? h('div', {}, checks.map(({ x, c }) => h('label', { class: 'check' }, c, `${x.period_code} → ${x.customer}`))) : h('p', { class: 'muted small' }, 'Chưa có kỳ đã xác nhận để gửi.'));
         const labelOf = (k) => f.inputs[k].closest('label');
         const noteEl = h('p', { class: 'small muted', 'aria-live': 'polite' });
         const sync = () => {
@@ -85,9 +85,9 @@
         };
         const note = { DANH_MUC: 'Gói danh mục cập nhật đơn vị, xe, tuyến, đơn giá, hợp đồng ở nhà máy nhận.', KY_TINH: 'Gói kỳ tính chứa kết quả tính cước, bảng kê sản lượng, phiếu cân và dầu của kỳ đã chốt — bên thuê nhập để xem / in lại (không sửa được).', PHIEU_CAN: 'Gói phiếu cân kèm dòng giao nhận dầu trong khoảng ngày — đối tác kiểm tra trước khi lập kỳ, hoặc nạp vào Đối chiếu dữ liệu.' };
         f.inputs.packageType.addEventListener('change', sync); sync();
-        body.append(h('div', { class: 'card' }, h('p', { class: 'small muted', style: { marginTop: 0 } }, 'Một cổng duy nhất để gửi dữ liệu cho nhà máy / đối tác: chọn loại gói, bấm Xuất gói. Kỳ đã xác nhận / khóa chỉ được gửi đi, không bị đổi số.'), f,
+        body.append(h('div', { class: 'card' }, h('p', { class: 'small muted u-mt-0' }, 'Một cổng duy nhất để gửi dữ liệu cho nhà máy / đối tác: chọn loại gói, bấm Xuất gói. Kỳ đã xác nhận / khóa chỉ được gửi đi, không bị đổi số.'), f,
           noteEl, kyBox,
-          h('div', { class: 'btns', style: { marginTop: '14px' } }, h('button', { class: 'btn primary', disabled: !D.writer(), onclick: async () => {
+          h('div', { class: 'btns u-mt-14' }, h('button', { class: 'btn primary', disabled: !D.writer(), onclick: async () => {
             const v = f.values(); const type = v.packageType; const ext = v.format === 'json' ? 'json' : 'dgvc';
             const req = { packageType: type, targetUnitCode: v.targetUnitCode }; let base = 'GOI_DANH_MUC';
             if (type === 'KY_TINH') {

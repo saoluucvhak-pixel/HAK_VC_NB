@@ -4,13 +4,12 @@
  *  - Trong bản cài Electron: electronPdfRenderer (webContents.printToPDF của một cửa sổ ẩn, không cần mạng).
  *  - Khi lập trình / kiểm thử (không có Electron): chromiumPdfRenderer dùng playwright-core + Chromium có sẵn.
  */
+const { withHtmlWindow } = require('../electron/htmlWindow');
+
 function electronPdfRenderer(BrowserWindow) {
   return async (html, { landscape = false } = {}) => {
-    const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
-    try {
-      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      return await win.webContents.printToPDF({ pageSize: 'A4', landscape, printBackground: true, preferCSSPageSize: true });
-    } finally { win.destroy(); }
+    // ghi tệp tạm + loadFile (data: URL bị giới hạn ~2 MB); cửa sổ ẩn và tệp tạm luôn được dọn trong finally
+    return withHtmlWindow(BrowserWindow, html, (win) => win.webContents.printToPDF({ pageSize: 'A4', landscape, printBackground: true, preferCSSPageSize: true }));
   };
 }
 

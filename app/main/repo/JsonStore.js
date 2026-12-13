@@ -165,6 +165,12 @@ class JsonStore {
   get databaseId() { return this.manifest.databaseId || `legacy:${this.manifest.installId}`; }
   get schemaVersion() { return this.manifest.schemaVersion; }
   /** Thống kê cho kiểm tra sức khỏe: số tệp dữ liệu (tùy loại kho) và số dòng từng bảng. */
+  /** Thống kê dung lượng cho Cài đặt (kho JSON: tổng tệp bảng + journal; không có WAL). */
+  storageStats() {
+    const sum = (dir) => { let n = 0; try { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); n += e.isDirectory() ? sum(f) : fs.statSync(f).size; } } catch { /* thiếu thư mục */ } return n; };
+    return { storage: 'json', dbBytes: sum(path.join(this.root, 'tables')) + sum(path.join(this.root, 'journal')), walBytes: 0, shmBytes: 0,
+      phieuCanRows: (this.data.PHIEU_CAN || []).length, auditLogRows: (this.data.AUDIT_LOG || []).length };
+  }
   stats() { return { files: Object.keys(this.manifest.files).length, rows: Object.fromEntries(Object.keys(this.data).map((t) => [t, this.data[t].length])) }; }
   /** Có file định dạng cũ → nên chạy compact() (app tự làm khi mở). */
   get needsCompaction() { return this.oldFormatFiles > 0; }

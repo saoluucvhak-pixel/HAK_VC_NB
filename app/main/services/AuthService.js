@@ -106,10 +106,12 @@ class AuthService {
     if (typeof password !== 'string' || password.length > 1024) throw new AppError('AUTH_FAILED', 'Mật khẩu quản trị hồ sơ không hợp lệ.');
     const name = session.user.username;
     let approved;
+    const u0 = this._user(name);
+    const pre = u0 && u0.password_salt && u0.password_hash ? { salt: u0.password_salt, hash: await hashAsync(password, u0.password_salt) } : null;
     const error = await this.store.transaction((tx) => {
       const current = this.check(token);
       if (current.user.role !== 'ADMIN' || current.user.username !== name) throw new AppError('FORBIDDEN', 'Phiên quản trị đã thay đổi.');
-      const problem = this._checkCredentials(tx, name, password);
+      const problem = this._checkCredentials(tx, name, password, pre);
       if (problem) return problem;
       approved = this.recoveryTarget(name);
       tx.update('USERS', name, { failed_attempts: 0, locked_until: '' });
@@ -124,6 +126,8 @@ class AuthService {
     const initial = this.check(token).user;
     const requested = usernameKey(username);
     const owner = mode === 'ACCOUNT' ? await ownerAccountAsync({ username, password }, this.store.unitCode) : null;
+    const u0 = mode === 'SINGLE' ? this._user(requested) : null;
+    const pre = u0 && u0.password_salt && u0.password_hash ? { salt: u0.password_salt, hash: await hashAsync(String(password || ''), u0.password_salt) } : null;
 
     const error = await this.store.transaction((tx) => {
       const session = this.check(token);
@@ -140,7 +144,7 @@ class AuthService {
         else tx.insert('USERS', owner);
       } else {
         if (requested !== session.user.username) throw new AppError('AUTH_FAILED', 'Nhập lại tên và mật khẩu của tài khoản đang đăng nhập');
-        const problem = this._checkCredentials(tx, requested, password);
+        const problem = this._checkCredentials(tx, requested, password, pre);
         if (problem) return problem;
         tx.update('USERS', requested, { failed_attempts: 0, locked_until: '' });
       }
@@ -185,10 +189,10 @@ class AuthService {
   }
 
   /** Sinh mã kích hoạt: trả { code, patch } — patch chỉ chứa băm + hạn. */
-  _issueSetupCode() {
+  async _issueSetupCode() {
     const code = newSetupCode(); const salt = crypto.randomBytes(16).toString('hex'); const hours = cfgNum(this.store, 'SETUP_CODE_HOURS', 24);
     const expires = new Date(this.now() + hours * 3600000).toISOString();
-    return { code, expires, patch: { setup_code_hash: hash(code, salt), setup_code_salt: salt, setup_code_expires_at: expires } };
+    return { code, expires, patch: { setup_code_hash: await hashAsync(code, salt), setup_code_salt: salt, setup_code_expires_at: expires } };
   }
 
   usersNeedPassword() { return this.settings().mode === 'LEGACY' ? this.store.find('USERS', (u) => u.is_active && !u.password_hash).map((u) => u.username) : []; }
@@ -301,13 +305,14 @@ class AuthService {
     checkStrength(newPassword);
     if (newPassword.length > 1024) throw new AppError('VALIDATION_FAILED', 'Mật khẩu vượt quá độ dài cho phép.');
     const salt = crypto.randomBytes(16).toString('hex');
+    const pwHash = await hashAsync(newPassword, salt); // băm ở luồng nền TRƯỚC giao dịch
     await this.store.transaction((tx) => {
       assertGrant();
       const target = this.recoveryTarget(expected.name);
       if (target.id !== expected.id || target.version !== expected.version) {
         throw new AppError('FORBIDDEN', 'Tài khoản hoặc mật khẩu đã thay đổi. Tạo yêu cầu khôi phục mới.');
       }
-      tx.update('USERS', target.name, { password_hash: hash(newPassword, salt), password_salt: salt, password_algo: ALGO,
+      tx.update('USERS', target.name, { password_hash: pwHash, password_salt: salt, password_algo: ALGO,
         must_change_password: false, failed_attempts: 0, locked_until: '', ...NO_CODE });
       tx.audit('AUTH_RESET_BY_RECOVERY_QA', 'USERS', target.name, null, { requestHash: expected.requestHash });
     }, { user: expected.name });
@@ -387,7 +392,7 @@ class AuthService {
       if (!admins.length) throw new AppError('VALIDATION_FAILED', 'Phải còn ít nhất 1 ADMIN đang hoạt động');
       if (old.password_hash && !this._loginAdmins(username)) throw businessError('E_LAST_ADMIN', 'Đây là ADMIN cuối cùng đăng nhập được — không ngừng dùng / hạ vai trò (đặt mật khẩu cho ADMIN khác trước)');
     }
-    const issued = old ? null : this._issueSetupCode(); // tài khoản mới: cấp mã kích hoạt (mã gốc chỉ trả một lần, không lưu)
+    const issued = old ? null : await this._issueSetupCode(); // tài khoản mới: cấp mã kích hoạt (mã gốc chỉ trả một lần, không lưu)
     const out = await this.store.transaction((tx) => {
       if (old) { const { before, after } = tx.update('USERS', username, patch, { expectedRowVersion: rowVersion }); tx.audit('UPDATE', 'USERS', username, pick(before, patch), patch); return after; }
       const r = tx.insert('USERS', { username, ...patch, password_hash: '', password_salt: '', password_algo: '', must_change_password: true, failed_attempts: 0, locked_until: '', last_login_at: '', ...issued.patch });
@@ -402,7 +407,7 @@ class AuthService {
     if (u.role === 'ADMIN' && u.is_active && u.password_hash && !this._loginAdmins(u.username)) {
       throw businessError('E_LAST_ADMIN', 'Đây là ADMIN cuối cùng đăng nhập được — không đặt lại mật khẩu (sẽ không còn ai vào được phần quản trị). Dùng "Đổi mật khẩu" hoặc đặt mật khẩu cho ADMIN khác trước');
     }
-    const issued = this._issueSetupCode();
+    const issued = await this._issueSetupCode();
     await this.store.transaction((tx) => { tx.update('USERS', u.username, { password_hash: '', password_salt: '', password_algo: '', must_change_password: true, failed_attempts: 0, locked_until: '', ...issued.patch }); tx.audit('RESET_PASSWORD', 'USERS', u.username); }, { user: user.username });
     for (const [t, s] of this.sessions) if (s.user.username === u.username) this.sessions.delete(t);
     return { username: u.username, mustSetPassword: true, setupCode: issued.code, setupCodeExpiresAt: issued.expires };

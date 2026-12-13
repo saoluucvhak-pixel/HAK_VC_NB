@@ -223,8 +223,8 @@
                   fields: [
                     { key: 'plate_no', label: 'Biển số xe', required: true },
                     { key: 'owner_unit_code', label: 'Chủ xe', type: 'select', options: D.unitOptions(), required: true },
-                    { key: 'payload_ton', label: 'Tải trọng định mức (tấn)', type: 'number', hint: 'Tùy chọn' },
-                    { key: 'volume_m3', label: 'Thể tích thùng (m³)', type: 'number', hint: 'Tùy chọn' },
+                    { key: 'payload_ton', label: 'Tải trọng định mức (tấn)', type: 'number', max: 100, hint: 'Tùy chọn; thập phân dùng dấu phẩy (18,5)' },
+                    { key: 'volume_m3', label: 'Thể tích thùng (m³)', type: 'number', max: 500, hint: 'Tùy chọn; thập phân dùng dấu phẩy (57,82)' },
                   ],
                   values: { plate_no: plateNo, owner_unit_code: D.state.boot?.install?.unitCode || '' },
                   submit: async (vals) => {
@@ -248,7 +248,7 @@
                   fields: [
                     { key: 'route_code', label: 'Mã tuyến', required: true },
                     { key: 'route_name', label: 'Tên tuyến', required: true },
-                    { key: 'trip_distance_km', label: 'Cự ly chuyến (km)', type: 'number', required: true },
+                    { key: 'trip_distance_km', label: 'Cự ly chuyến (km)', type: 'number', required: true, max: 5000 },
                     { key: 'uom', label: 'ĐVT', type: 'select', options: [['TAN', 'Tấn'], ['M3', 'm³']], required: true },
                   ],
                   values: { route_code: routeCode, route_name: `Tuyến ${routeCode}`, trip_distance_km: 10, uom: 'TAN' },
@@ -268,8 +268,8 @@
         D.pager({ total: filtered.length, page, pageSize, goto: (next) => { page = next; drawPreview(); } }));
     };
     const body = h('div', {},
-      h('label', { class: 'field', style: { maxWidth: '520px', marginBottom: '8px' } }, h('span', {}, 'Kiểu số trong file'), styleSel),
-      ambiguous ? h('p', { class: 'small', style: { color: 'var(--red-text)' } }, 'Có dòng số dạng chữ như "17,470" đọc được hai cách (khác nhau 1.000 lần). Chọn đúng "Kiểu số trong file" ở trên để xem trước lại.') : null,
+      h('label', { class: 'field u-mxw-520 u-mb-8' }, h('span', {}, 'Kiểu số trong file'), styleSel),
+      ambiguous ? h('p', { class: 'small u-c-v-red-text' }, 'Có dòng số dạng chữ như "17,470" đọc được hai cách (khác nhau 1.000 lần). Chọn đúng "Kiểu số trong file" ở trên để xem trước lại.') : null,
       importType === 'PHIEU_CAN' ? h('div', { class: 'row' }, D.tag('info', `Cách đọc: ${pv.readConfig?.name || 'Tự nhận diện'}`),
         sourceBatchId ? h('span', { class: 'small muted' }, `Theo cấu hình đợt ${sourceBatchId}`) : h('button', { class: 'btn small', onclick: async (event) => {
           const control = event.currentTarget;
@@ -282,11 +282,11 @@
         } }, 'Đổi cách đọc')) : null,
       h('div', { class: 'row small' }, h('span', { class: 'mono' }, pv.fileName), `· sheet "${pv.sheet}" · dòng tiêu đề ${pv.headerRowNo}`, Object.keys(pv.fixedValues || {}).length ? D.tag('info', `Mã tuyến chung: ${pv.fixedValues.route_code}`) : null),
       pv.sameFileImportedBefore ? h('p', {}, h('span', { class: 'tag warn' }, 'Cảnh báo'), ' File này đã import trước đây (cùng SHA-256).') : null,
-      h('div', { class: 'kpis', style: { marginTop: '10px' } }, [['Tổng dòng', S.total], ['Hợp lệ', S.ok], ['Cảnh báo', S.warning], ...(S.update ? [['Cập nhật / khôi phục', S.update]] : []), ['Đã có (bỏ qua)', S.duplicate], ['Lỗi', S.error]].map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, D.vn(v))))),
+      h('div', { class: 'kpis u-mt-10' }, [['Tổng dòng', S.total], ['Hợp lệ', S.ok], ['Cảnh báo', S.warning], ...(S.update ? [['Cập nhật / khôi phục', S.update]] : []), ['Đã có (bỏ qua)', S.duplicate], ['Lỗi', S.error]].map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, D.vn(v))))),
       pv.trial ? h('details', {}, h('summary', {}, 'Tổng kg, tổng công bố và cảnh báo đọc file'), D.importTrialResult(pv.trial)) : null,
       h('details', {}, h('summary', {}, 'Ghép cột'), D.table({ columns: [{ key: 'h', label: 'Cột trong file' }, { key: 'f', label: 'Cột dữ liệu' }], rows: previewMapping, maxHeight: '220px' })),
       h('label', { class: 'field' }, h('span', {}, 'Lọc dòng xem trước'), status), preview,
-      h('label', { class: 'check', for: 'acc', style: { marginTop: '10px' } }, accept, S.update ? 'Chấp nhận các dòng cảnh báo và cập nhật phiếu đã có theo file' : 'Chấp nhận các dòng cảnh báo'));
+      h('label', { class: 'check u-mt-10', for: 'acc' }, accept, S.update ? 'Chấp nhận các dòng cảnh báo và cập nhật phiếu đã có theo file' : 'Chấp nhận các dòng cảnh báo'));
     for (const r of rows) if (r.status === 'ERROR') skip.add(r.rowNo);
     const confirmCount = () => rows.filter((row) => ['OK', 'WARNING', 'UPDATE'].includes(row.status) && !skip.has(row.rowNo)).length;
     const refreshConfirm = () => { if (modal) modal.box.querySelector('.foot button.primary').textContent = `Xác nhận import ${confirmCount()} dòng`; };
@@ -351,7 +351,7 @@
         if (d.total && pg > Math.ceil(d.total / PAGE)) { pg = Math.ceil(d.total / PAGE); return load(); } // sau khi xóa hết trang cuối
         out.innerHTML = '';
         const deletedView = (sfState.one || {}).usage === 'DELETED';
-        out.append(h('div', { class: 'row', style: { padding: '10px 14px', borderBottom: '1px solid var(--line)' } },
+        out.append(h('div', { class: 'row u-row-pad' },
           h('span', { class: 'small muted grow' }, deletedView ? 'Phiếu đã xóa — bấm vào 1 phiếu để khôi phục (import lại file có phiếu đó cũng tự khôi phục).' : 'Bấm vào 1 phiếu để xem / sửa / xóa. Import lại file đã sửa số liệu sẽ cập nhật phiếu đã có (trừ phiếu ở kỳ đã chốt).'),
           D.writer() && !deletedView && d.total ? h('button', { class: 'btn small danger', onclick: () => bulkDelete(toServer(sfState), load) }, `Xóa ${D.vn(d.total)} phiếu đang lọc…`) : null));
         out.append(D.table({ rows: d.items, onRow: (r) => ticketDrawer(r.ticket_id, load), footer: { ticket_no: `${D.vn(d.totals.trips)} phiếu`, net_kg: d.totals.kg },
@@ -381,12 +381,26 @@
       { key: 'route_code', label: 'Mã tuyến', type: 'select', options: D.routeOptions(false), readonly: locked }, { key: 'ldd', label: 'LDĐ' }, { key: 'origin', label: 'Nguồn gốc' }, { key: 'customer', label: 'Khách hàng' },
       { key: 'weigh_type', label: 'Kiểu cân' }, { key: 'transport_unit_name', label: 'Đơn vị VC' }, { key: 'reason', label: 'Lý do sửa', full: true }];
     const form = D.form(fields, t);
+    // cảnh báo trực quan khi KL hàng lệch |Cân 2 − Cân 1| quá dung sai (cùng luật với khi nhập từ Excel: W_KG_MISMATCH, dung sai KG_CHECK_TOLERANCE)
+    const tol = Number((D.state.boot.config || {}).KG_CHECK_TOLERANCE || 0);
+    const mismatch = h('p', { class: 'small warn-line', role: 'status', 'data-testid': 'kg-mismatch', hidden: true });
+    const checkKg = () => {
+      const v = form.values(); const w1 = v.weight1_kg; const w2 = v.weight2_kg; const net = v.net_kg;
+      const ok = [w1, w2, net].every((x) => typeof x === 'number' && Number.isFinite(x));
+      const diff = ok ? Math.abs(w2 - w1) : 0;
+      const bad = ok && Math.abs(net - diff) > tol;
+      mismatch.hidden = !bad;
+      mismatch.textContent = bad ? `Lệch cân: |Cân lần 2 − Cân lần 1| = ${D.vnAuto(diff)} kg nhưng KL hàng = ${D.vnAuto(net)} kg (lệch ${D.vnAuto(Math.round(Math.abs(net - diff) * 100) / 100)} kg${tol ? `, dung sai ${D.vnAuto(tol)} kg` : ''}). Kiểm tra lại trước khi lưu.` : '';
+      for (const k of ['weight1_kg', 'weight2_kg', 'net_kg']) form.inputs[k].classList.toggle('kg-mismatch', bad);
+    };
+    for (const k of ['weight1_kg', 'weight2_kg', 'net_kg']) form.inputs[k].addEventListener('input', checkKg);
+    checkKg();
     const body = h('div', {}, h('p', {}, h('b', { class: 'mono' }, `Phiếu ${t.ticket_no}`), ` · ${D.dmy(t.weigh1_date)} · ${t.plate_no}`),
       t.warehouse ? h('p', { class: 'small' }, `Kho: ${t.warehouse}`) : null,
       t.import_note ? h('p', { class: 'small' }, `Ghi chú nhập: ${t.import_note}`) : null,
       locked ? h('p', { class: 'small' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được cột mô tả (bắt buộc lý do).') : null,
       h('h2', {}, 'Kỳ đang dùng'), g.usages.length ? h('ul', {}, g.usages.map((u) => h('li', {}, D.tag(u.status), ' ', u.periodCode))) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào'),
-      D.writer() ? form : null, h('h2', { style: { marginTop: '14px' } }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono', style: { whiteSpace: 'pre-wrap' } }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
+      D.writer() ? form : null, D.writer() ? mismatch : null, h('h2', { class: 'u-mt-14' }, 'Dữ liệu gốc trong file'), h('pre', { class: 'small mono u-ws-prewrap' }, JSON.stringify(g.raw || JSON.parse(t.raw_row_json || '{}'), null, 1)),
       h('h2', {}, 'Lịch sử sửa'), D.table({ columns: [{ key: 'ts', label: 'Lúc', fmt: 'datetime' }, { key: 'username', label: 'Người' }, { key: 'action', label: 'Việc' }, { key: 'after_json', label: 'Nội dung' }, { key: 'reason', label: 'Lý do' }], rows: g.audit, maxHeight: '220px' }));
     if (t.is_deleted) {
       D.modal({ title: 'Phiếu cân đã xóa', drawer: true, body, actions: D.writer() ? [{ label: 'Khôi phục phiếu', primary: true, run: async () => { await D.api('tickets.restore', { ticketId, reason: 'Khôi phục' }); D.toast(`Đã khôi phục phiếu ${t.ticket_no}`, 'ok'); reload(); return true; } }] : [] });
@@ -395,6 +409,7 @@
     const actions = D.writer() ? [{ label: 'Xóa phiếu', danger: true, run: async () => { const r = await D.confirm({ title: 'Xóa phiếu cân', message: 'Xóa mềm — vẫn còn trong lịch sử.', reason: true, danger: true }); if (!r) return false; await D.api('tickets.softDelete', { ticketId, reason: r }); reload(); return true; } },
       ...(t.validation_flags && !t.flags_ack ? [{ label: 'Xác nhận cảnh báo (giữ nguyên)', run: async () => { const r = await D.confirm({ title: 'Giữ nguyên dữ liệu', message: `Cảnh báo: ${t.validation_flags}`, reason: true }); if (!r) return false; await D.api('tickets.ackFlags', { ticketIds: [ticketId], note: r }); reload(); return true; } }] : []),
       { label: 'Lưu thay đổi', primary: true, run: async () => {
+        const bad = form.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
         const v = form.values(); const changes = {}; for (const f of fields) if (f.key !== 'reason' && String(v[f.key] ?? '') !== String(t[f.key] ?? '')) changes[f.key] = v[f.key];
         if (!Object.keys(changes).length) return true;
         const r = await D.api('tickets.update', { ticketId, changes, rowVersion: t.row_version, reason: v.reason });
@@ -459,7 +474,7 @@
         const v = f.values(); if (!v.contractId) return;
         const d = await D.api('fuel.list', { contractId: v.contractId }); allRows = d.items;
         const rs = await D.api('contracts.routeSources', { contractId: v.contractId }, { quiet: true }).catch(() => ({ items: [] }));
-        fixedNote.replaceChildren(...(rs.allFixed === true ? [h('p', { class: 'small', style: { margin: '8px 0 0' } }, D.tag('info', 'Đơn giá cố định'), ' Hợp đồng toàn tuyến cố định — không cần nhập dầu (vẫn nhập được nếu có). Dầu chỉ dùng cho tuyến theo giá dầu.')] : []));
+        fixedNote.replaceChildren(...(rs.allFixed === true ? [h('p', { class: 'small u-m-0 u-mt-8' }, D.tag('info', 'Đơn giá cố định'), ' Hợp đồng toàn tuyến cố định — không cần nhập dầu (vẫn nhập được nếu có). Dầu chỉ dùng cho tuyến theo giá dầu.')] : []));
         acts.innerHTML = '';
         if (D.writer() && isCarrier()) acts.append(h('button', { class: 'btn', onclick: () => manualFuel(v.contractId, load) }, 'Nhập tay'), h('button', { class: 'btn', onclick: () => D.importTemplate({ importType: 'GIAO_NHAN_DAU', contractId: v.contractId }) }, 'Tải file mẫu'), h('button', { class: 'btn primary', onclick: () => D.importWizard({ importType: 'GIAO_NHAN_DAU', contractId: v.contractId, onDone: load }) }, 'Import từ Excel'));
         draw();
@@ -471,7 +486,7 @@
         sfInfo = { kept: res.kept, total: res.total, unsupported: res.unsupported };
         out.innerHTML = '';
         // bản 1.2.6: file dầu tải lên sai → lọc theo ngày rồi xóa 1 lần, tải lại file đúng
-        out.append(h('div', { class: 'row', style: { padding: '10px 14px', borderBottom: '1px solid var(--line)' } },
+        out.append(h('div', { class: 'row u-row-pad' },
           h('span', { class: 'small muted grow' }, 'Bấm vào 1 dòng để sửa / xóa. Tải file dầu sai: lọc đúng khoảng ngày của file → "Xóa … dòng đang lọc" → Import lại file đúng.'),
           D.writer() && isCarrier() && rows.length ? h('button', { class: 'btn small danger', onclick: () => bulkDeleteFuel(rows, load) }, `Xóa ${D.vn(rows.length)} dòng đang lọc…`) : null));
         out.append(D.table({ rows, onRow: D.writer() && isCarrier() ? (r) => fuelEdit(r, load) : null, footer: { receive_date: `${rows.length} dòng`, qty_liter: liters, fuel_price_excl_vat: `TB ${D.vn(avgPrice, 2)}` },
@@ -483,7 +498,7 @@
       const page = D.page('Giao nhận dầu', '3 · Bảng kê dầu theo hợp đồng', [acts],
         D.writer() && isCarrier() ? D.smartDropzone(load, () => f.values().contractId) : null,
         h('div', { class: 'card' }, f, (sfMount = D.smartFilter.mount(sfCfg)).el,
-        h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Đơn giá dầu của kỳ = trung bình cộng các dòng; dầu trong bảng kê tính hết vào kỳ (kể cả dòng nhận trước ngày bắt đầu).'), fixedNote), out);
+        h('p', { class: 'small muted u-m-0 u-mt-8' }, 'Đơn giá dầu của kỳ = trung bình cộng các dòng; dầu trong bảng kê tính hết vào kỳ (kể cả dòng nhận trước ngày bắt đầu).'), fixedNote), out);
       await load();
       return page;
     },
@@ -508,25 +523,76 @@
       { key: 'purchase_date', label: 'Ngày mua dầu', type: 'date' }, { key: 'giver_unit_code', label: 'Bên giao dầu', type: 'select', options: D.unitOptions(), readonly: !!(last && last.giver_unit_code), hint: last && last.giver_unit_code ? '1 hợp đồng chỉ 1 bên giao — theo các dòng dầu đã có' : '' },
       { key: 'fuel_depot', label: 'Kho nhận dầu', hint: 'kho / cây xăng xe nhận dầu — nhiều kho vẫn tính chung' }], { receive_date: D.today(), giver_unit_code: giver });
     D.modal({ title: 'Nhập tay dòng dầu', body: f, actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu', primary: true, run: async () => {
-      const r = await D.api('fuel.saveRows', { contractId, rows: [f.values()], acceptWarnings: true, clientRequestId: D.rid() }); D.toast(`Đã thêm ${r.inserted} dòng`, 'ok'); reload(); return true; } }] });
+      const bad = f.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
+      const rows = [f.values()];
+      // lần 1 KHÔNG tự chấp nhận cảnh báo: backend trả cảnh báo (vượt ngưỡng lít / đơn giá, bù trừ, khác bên giao…) → liệt kê cho người dùng chủ động xác nhận rồi mới gửi lại (mã yêu cầu mới)
+      let accept = false;
+      for (;;) {
+        try {
+          const r = await D.api('fuel.saveRows', { contractId, rows, acceptWarnings: accept, clientRequestId: D.rid() }, { quiet: true });
+          if (!r.inserted) { D.toast(r.duplicates ? 'Dòng này trùng với dòng dầu đã có (cùng ngày, xe, số lít, đơn giá, bên giao) — không thêm.' : 'Không có dòng nào được thêm.', 'err', 7000); return false; }
+          D.toast(`Đã thêm ${r.inserted} dòng${r.duplicates ? ` · bỏ ${r.duplicates} dòng trùng` : ''}`, 'ok'); reload(); return true;
+        } catch (e) {
+          if (e.stale) throw e;
+          const issues = ((e.details && e.details.rows) || []).flatMap((x) => x.issues || []);
+          if (!accept && e.code === 'VALIDATION_FAILED' && issues.length) { // cảnh báo → hỏi
+            if (!(await fuelWarnConfirm(issues))) return false; accept = true; continue;
+          }
+          D.toast(issues.length ? `${e.message}: ${issues.map((i) => i.message).join(' · ')}` : D.errorText(e), 'err', 9000); return false;
+        }
+      }
+    } }] });
+  }
+  /** Hộp thoại liệt kê CHI TIẾT từng cảnh báo của dòng dầu nhập tay; trả true khi người dùng chủ động xác nhận lưu. */
+  function fuelWarnConfirm(issues) {
+    return new Promise((resolve) => {
+      let done = false;
+      D.modal({ title: 'Cảnh báo khi nhập dầu — cần bạn xác nhận', body: h('div', { 'data-testid': 'fuel-warnings' },
+        h('p', {}, `Có ${issues.length} cảnh báo. Giá trị vẫn hợp lệ nhưng bất thường — kiểm tra lại số liệu rồi mới xác nhận lưu.`),
+        h('ul', { class: 'fuel-warn-list' }, issues.map((i) => h('li', {}, h('span', { class: 'tag warn' }, 'Cảnh báo'), ' ', i.message, ' ', h('span', { class: 'mono small muted' }, i.code))))),
+      actions: [{ label: 'Quay lại sửa', run: () => { done = true; resolve(false); } }, { label: 'Xác nhận và lưu', primary: true, run: () => { done = true; resolve(true); } }],
+      onClose: () => { if (!done) resolve(false); } });
+    });
   }
   function fuelEdit(r, reload) {
-    const fields = [{ key: 'receive_date', label: 'Ngày nhận', type: 'date' }, { key: 'fuel_vehicle_code', label: 'Mã xe' }, { key: 'qty_liter', label: 'Số lít', type: 'number' },
-      { key: 'fuel_price_excl_vat', label: 'Đơn giá (chưa VAT)', type: 'number' }, { key: 'purchase_date', label: 'Ngày mua', type: 'date' }, { key: 'giver_unit_code', label: 'Đơn vị (bên giao dầu)', type: 'select', options: D.unitOptions() }, { key: 'fuel_depot', label: 'Kho nhận dầu' }, { key: 'reason', label: 'Lý do', full: true }];
+    // dòng dầu thuộc kỳ đã xác nhận / khóa: chỉ sửa được kho nhận dầu (mô tả) kèm lý do — khớp RecordService.updateFuel
+    const locked = !!(r.period && r.period.status !== 'NHAP');
+    const routes = D.routeOptions(false); if (r.route_code && !routes.some(([c]) => c === r.route_code)) routes.push([r.route_code, `${r.route_code} (không còn trong danh mục đang dùng)`]);
+    const fields = [{ key: 'receive_date', label: 'Ngày nhận', type: 'date', readonly: locked }, { key: 'route_code', label: 'Mã tuyến', type: 'select', options: routes, readonly: locked }, { key: 'fuel_vehicle_code', label: 'Mã xe', readonly: locked },
+      { key: 'qty_liter', label: 'Số lít (bù trừ: số âm)', type: 'number', readonly: locked }, { key: 'fuel_price_excl_vat', label: 'Đơn giá (chưa VAT)', type: 'number', readonly: locked }, { key: 'purchase_date', label: 'Ngày mua', type: 'date', readonly: locked },
+      { key: 'giver_unit_code', label: 'Đơn vị (bên giao dầu)', type: 'select', options: D.unitOptions(), readonly: locked }, { key: 'fuel_depot', label: 'Kho nhận dầu' }, { key: 'reason', label: locked ? 'Lý do (bắt buộc)' : 'Lý do', required: locked, full: true }];
     const f = D.form(fields, r);
-    D.modal({ title: `Dòng dầu ${r.receipt_id}`, body: f, actions: [{ label: 'Xóa', danger: true, run: async () => { const x = await D.confirm({ title: 'Xóa dòng dầu', message: 'Xóa mềm.', reason: true, danger: true }); if (!x) return false; await D.api('fuel.softDelete', { receiptId: r.receipt_id, reason: x }); reload(); return true; } },
-      { label: 'Lưu', primary: true, run: async () => { const v = f.values(); const changes = {}; for (const k of ['receive_date', 'fuel_vehicle_code', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot']) if (String(v[k] ?? '') !== String(r[k] ?? '')) changes[k] = v[k];
+    const flagged = !!(r.validation_flags && !r.flags_ack);
+    const body = h('div', {}, h('div', { 'data-testid': 'fuel-period' }, h('h2', { class: 'u-mt-0' }, 'Kỳ đang dùng'),
+        r.period ? h('p', {}, D.tag(r.period.status), ' ', h('span', { class: 'mono' }, r.period.periodCode)) : h('p', { class: 'muted' }, 'Chưa vào kỳ nào (chưa tính)')),
+      locked ? h('p', { class: 'small', role: 'note' }, h('span', { class: 'tag ok' }, 'Đã xác nhận / khóa'), ' Chỉ sửa được Kho nhận dầu (kèm lý do). Số liệu khác phải mở lại kỳ.') : null,
+      r.validation_flags ? h('p', { class: 'small', 'data-testid': 'fuel-flags' }, h('span', { class: `tag ${flagged ? 'warn' : 'mute'}` }, flagged ? 'Cảnh báo' : 'Đã xác nhận cảnh báo'), ` ${r.validation_flags}`) : null, f);
+    D.modal({ title: `Dòng dầu ${r.receipt_id}`, body, actions: [{ label: 'Xóa', danger: true, run: async () => { const x = await D.confirm({ title: 'Xóa dòng dầu', message: 'Xóa mềm.', reason: true, danger: true }); if (!x) return false; await D.api('fuel.softDelete', { receiptId: r.receipt_id, reason: x }); reload(); return true; } },
+      ...(flagged ? [{ label: 'Xác nhận cảnh báo (giữ nguyên)', run: async () => { const x = await D.confirm({ title: 'Giữ nguyên dữ liệu', message: `Cảnh báo: ${r.validation_flags}`, reason: true }); if (!x) return false; await D.api('fuel.ackFlags', { receiptIds: [r.receipt_id], note: x }); reload(); return true; } }] : []),
+      { label: 'Lưu', primary: true, run: async () => {
+        const bad = f.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; }
+        const v = f.values(); const changes = {};
+        for (const k of locked ? ['fuel_depot'] : ['receive_date', 'route_code', 'fuel_vehicle_code', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot']) if (String(v[k] ?? '') !== String(r[k] ?? '')) changes[k] = v[k];
+        if (!Object.keys(changes).length) return true;
         await D.api('fuel.update', { receiptId: r.receipt_id, changes, rowVersion: r.row_version, reason: v.reason }); reload(); return true; } }] });
   }
 
   // ───────── Kiểm tra dữ liệu ─────────
+  /** Mở hộp sửa dòng dầu từ màn Kiểm tra dữ liệu: nạp lại danh sách dầu của hợp đồng để có kỳ đang dùng / cờ cảnh báo / rowVersion mới nhất. */
+  async function openFuelById(receiptId, contractId) {
+    if (!contractId) { D.toast(`Không mở được dòng dầu ${receiptId}`, 'err'); return; }
+    const list = await D.api('fuel.list', { contractId }); const row = list.items.find((x) => x.receipt_id === receiptId);
+    if (!row) { D.toast(`Dòng dầu ${receiptId} không còn trong danh sách`, 'err'); return; }
+    fuelEdit(row, () => D.go('validation'));
+  }
   D.views.validation = {
     async render() {
       const d = await D.api('validation.run', {});
       return D.page('Kiểm tra dữ liệu', 'Cảnh báo chưa xử lý của phiếu cân / dầu', [],
         h('div', { class: 'kpis' }, Object.entries(d.byCode).map(([c, n]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, c), h('div', { class: 'v' }, D.vn(n)), h('div', { class: 'small muted' }, d.messages[c] || '')))),
         h('div', { class: 'card flush' }, D.table({ rows: d.items, columns: [{ key: 'code', label: 'Mã' }, { key: 'entity', label: 'Loại' }, { key: 'label', label: 'Bản ghi' },
-          { key: 'x', label: '', render: (r) => (r.entity === 'PHIEU_CAN' ? h('button', { class: 'btn small', onclick: () => ticketDrawer(r.id, () => D.go('validation')) }, 'Mở') : '') }], empty: 'Không có cảnh báo tồn đọng' })));
+          { key: 'x', label: '', render: (r) => (r.entity === 'PHIEU_CAN' ? h('button', { class: 'btn small', onclick: () => ticketDrawer(r.id, () => D.go('validation')) }, 'Mở')
+            : r.entity === 'GIAO_NHAN_DAU' ? h('button', { class: 'btn small', onclick: () => openFuelById(r.id, r.contractId) }, 'Mở') : '') }], empty: 'Không có cảnh báo tồn đọng' })));
     },
   };
 })();

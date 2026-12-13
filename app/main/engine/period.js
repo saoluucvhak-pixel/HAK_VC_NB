@@ -15,6 +15,7 @@ const F = require('./formulas');
 const { issue } = require('./issues');
 const { buildFormulaTrace } = require('./trace');
 const { numberToVietnameseWords } = require('./words');
+const { roundDigits } = require('./rounding');
 
 const USED = new Set(['CONFIRMED', 'LOCKED']);
 const inRange = (d, from, to) => d >= from && d <= to;
@@ -345,14 +346,28 @@ function buildConfirmation(results, tickets, units, cfg, vehicles = [], routes =
   const routeByCode = new Map((routes || []).map((r) => [r.route_code, r]));
   const vehMap = new Map((vehicles || []).map((v) => [v.plate_no, v]));
   const by = new Map();
+  // ĐVT của DÒNG giá (calc_basis) ưu tiên hơn ĐVT tuyến. Dòng cũ không cờ: CỐ ĐỊNH theo ĐVT tuyến (đ/m³ khi tuyến m³); THEO GIÁ DẦU luôn đ/tấn (chia KL_TB — như Excel/1.6.0).
+  const isM3Of = (routeCode) => {
+    const route = routeByCode.get(routeCode); const rRes = resultOf.get(routeCode);
+    return !!(route && rRes && (rRes.priceMethod === 'CO_DINH' ? rRes.uom === 'M3' : rRes.basisM3));
+  };
+  // Gộp theo biển số chỉ an toàn khi mọi tuyến của biển số đó trong kỳ cùng đơn giá và cùng ĐVT; khác nhau → tách dòng theo (biển số, tuyến)
+  // để không dồn cả khối lượng vào đơn giá của tuyến gặp đầu tiên. Ca thường (1 biển số 1 tuyến / các tuyến cùng giá) giữ nguyên.
+  const plateSig = new Map(); const plateSplit = new Set();
+  if (cfg.bkvcGroupBy === 'PLATE') {
+    for (const t of tickets) {
+      if (!priceOf.has(t.route_code)) continue;
+      const sig = `${priceOf.get(t.route_code)}|${isM3Of(t.route_code) ? 'M3' : 'TAN'}`;
+      if (!plateSig.has(t.plate_no)) plateSig.set(t.plate_no, sig);
+      else if (plateSig.get(t.plate_no) !== sig) plateSplit.add(t.plate_no);
+    }
+  }
   for (const t of tickets) {
     if (!priceOf.has(t.route_code)) continue;
-    const k = cfg.bkvcGroupBy === 'PLATE' ? t.plate_no : `${t.plate_no}|${t.route_code}`;
-    const route = routeByCode.get(t.route_code);
+    const k = (cfg.bkvcGroupBy === 'PLATE' && !plateSplit.has(t.plate_no)) ? t.plate_no : `${t.plate_no}|${t.route_code}`;
     const veh = vehMap.get(t.plate_no);
     const rRes = resultOf.get(t.route_code);
-    // ĐVT của DÒNG giá (calc_basis) ưu tiên hơn ĐVT tuyến. Dòng cũ không cờ: CỐ ĐỊNH theo ĐVT tuyến (đ/m³ khi tuyến m³); THEO GIÁ DẦU luôn đ/tấn (chia KL_TB — như Excel/1.6.0).
-    const isM3 = !!(route && rRes && (rRes.priceMethod === 'CO_DINH' ? rRes.uom === 'M3' : rRes.basisM3));
+    const isM3 = isM3Of(t.route_code);
     if (!by.has(k)) by.set(k, { plateNo: t.plate_no, routeCode: t.route_code, ownerUnitCode: t.owner_unit_code, tripCount: 0, kg: 0, m3: 0, uom: isM3 ? 'M3' : 'TAN' });
     const b = by.get(k);
     b.tripCount += 1;
@@ -373,17 +388,36 @@ function buildConfirmation(results, tickets, units, cfg, vehicles = [], routes =
       : F.calculateConfirmationLine({ kg: b.kg, unitPrice, vatRate: cfg.vatRate }, cfg);
     return { seq: i + 1, ...b, ton: c.ton, unitPrice, amount: c.amount, vatRate: cfg.vatRate, vat: c.vat, amountInclVat: c.amountInclVat };
   });
-  // VAT_ROUND_BASIS = TOTAL: VAT = làm tròn(tổng tiền hàng × thuế suất) như phần mềm hóa đơn (MISA); chênh với tổng VAT từng dòng dồn vào dòng cuối
+  // VAT theo tổng hóa đơn. Khi giảm, chỉ trừ số VAT đang có trên từng dòng dương.
   if (cfg.vatRoundBasis === 'TOTAL' && lines.length) {
-    const sumAmt = lines.reduce((a, l) => a + l.amount, 0);
-    const vatTotal = F.calculateInvoiceVat(sumAmt, cfg.vatRate, cfg);
-    const diff = vatTotal - lines.reduce((a, l) => a + l.vat, 0);
-    if (diff) { const last = lines[lines.length - 1]; last.vat += diff; last.amountInclVat += diff; last.vatAdjust = diff; }
+    const roundMoney = (value) => roundDigits(value, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+    const sumAmt = lines.reduce((sum, line) => sum + line.amount, 0);
+    let remaining = roundMoney(F.calculateInvoiceVat(sumAmt, cfg.vatRate, cfg) - lines.reduce((sum, line) => sum + line.vat, 0));
+    for (let i = lines.length - 1; i >= 0 && remaining; i--) {
+      const line = lines[i];
+      if (line.amount <= 0 || (remaining < 0 && line.vat <= 0)) continue;
+      const adjustment = remaining > 0 ? remaining : Math.max(remaining, -line.vat);
+      line.vat = roundMoney(line.vat + adjustment);
+      line.amountInclVat = line.amount + line.vat;
+      line.vatAdjust = adjustment;
+      remaining = roundMoney(remaining - adjustment);
+    }
+    // Kỳ có dòng điều chỉnh âm có thể có VAT tổng âm.
+    if (remaining) {
+      const credit = lines.findLast((line) => line.amount < 0);
+      if (credit) {
+        credit.vat = roundMoney(credit.vat + remaining);
+        credit.amountInclVat = credit.amount + credit.vat;
+        credit.vatAdjust = remaining;
+      }
+    }
   }
   const totals = lines.reduce((s, l) => ({ trips: s.trips + l.tripCount, kg: s.kg + l.kg, ton: s.ton + l.ton, amount: s.amount + l.amount, vat: s.vat + l.vat, total: s.total + l.amountInclVat }),
     { trips: 0, kg: 0, ton: 0, amount: 0, vat: 0, total: 0 });
   if (!lines.some((l) => l.uom === 'M3')) {
     totals.ton = totals.kg / 1000;
+  } else {
+    totals.ton = roundDigits(totals.ton, 2); // loại sai số dấu phẩy động khi cộng các dòng m³ đã làm tròn 2 số (vd 0,6000000000000001)
   }
   const amountInWords = lines.length ? numberToVietnameseWords(totals.total, { thousand: cfg.amountWordsThousand, suffix: cfg.amountWordsSuffix }) : '';
   return { lines, totals, amountInWords };

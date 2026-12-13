@@ -1,25 +1,6 @@
-:root { color-scheme: light; --ink: #1f2933; --muted: #52606d; --line: #cbd2d9; --accent: #0b5cad; --bad: #a12020; --good: #1b6b3a; --bg: #f5f7fa; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
-main { padding: 20px 24px; }
-h1 { font-size: 18px; margin: 0 0 8px; }
-h2 { font-size: 14px; margin: 16px 0 6px; }
-.muted { color: var(--muted); margin: 0 0 6px; }
-.notice { background: #fff4e5; border: 1px solid #f0c987; padding: 8px 10px; border-radius: 4px; margin: 0 0 4px; }
-code, input { font-family: Consolas, "Cascadia Mono", monospace; }
-.row { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
-.row.end { justify-content: flex-end; }
-input, textarea { flex: 1; width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font-size: 13px; background: #fff; color: var(--ink); }
-textarea { font-family: Consolas, "Cascadia Mono", monospace; resize: none; }
-button { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 4px; padding: 6px 14px; font: inherit; cursor: pointer; }
-button.secondary { background: #fff; color: var(--accent); }
-button:disabled { opacity: .5; cursor: default; }
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
-#status { min-height: 40px; margin: 10px 0 0; }
-#status.bad { color: var(--bad); }
-#status.good { color: var(--good); }
-
+/* Cửa sổ kích hoạt: nền tảng dùng chung ở ../window.css (font, màu, nút, ô nhập). Phần riêng bên dưới. */
 #recovery { margin-top: 14px; }
 #recovery summary { cursor: pointer; font-weight: 600; }
 #recovery label { display: block; margin-top: 8px; }
 #recovery button { margin-top: 6px; }
+#recovery p { color: var(--mut-aa, var(--mut)); }

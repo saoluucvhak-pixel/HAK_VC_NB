@@ -9,6 +9,8 @@ const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const { AppError } = require('../../shared/errors');
 
+/** Trần tệp nhập (nạp nguyên vào RAM; .xlsx còn nở ra nhiều lần khi giải nén) — chặn trước khi đọc. */
+const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
 const pad = (n) => String(n).padStart(2, '0');
 function normCell(v) {
   if (v === null || v === undefined) return null;
@@ -63,6 +65,8 @@ function hasClockFormat(format = '') {
 /** Mở file → { fileName, fileSha256, sheets:[{name, hidden, rowCount}], rows(sheetName) → mảng các dòng (mảng ô, cột A = chỉ số 0) }. */
 async function openWorkbook(filePath) {
   if (!fs.existsSync(filePath)) throw new AppError('NOT_FOUND', `Không thấy file: ${filePath}`);
+  const bytes = fs.statSync(filePath).size;
+  if (bytes > MAX_IMPORT_BYTES) throw new AppError('VALIDATION_FAILED', `File nhập quá lớn (${Math.ceil(bytes / 1048576)} MB > ${MAX_IMPORT_BYTES / 1048576} MB): ${path.basename(filePath)} — tách thành nhiều file nhỏ`);
   const buf = fs.readFileSync(filePath);
   const fileSha256 = crypto.createHash('sha256').update(buf).digest('hex');
   const fileName = path.basename(filePath);

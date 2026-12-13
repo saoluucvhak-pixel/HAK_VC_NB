@@ -133,6 +133,7 @@ function calculateFuelPrice(receipts, cfg) {
   if (cfg.fuelPriceMethod === 'WEIGHTED') {
     let q = 0; let m = 0;
     for (const r of receipts) { q += r.qty_liter; m += r.qty_liter * cast(r.fuel_price_excl_vat); }
+    if (!(q > 0)) return null; // tổng lít ≤ 0 (không có lít dương / bù trừ triệt tiêu) → không chia, trả null để báo lỗi thiếu giá
     return m / q;
   }
   // dòng bù trừ (số lít âm) chỉ trừ lít, không kéo đơn giá trung bình (chốt 05/10/2026);

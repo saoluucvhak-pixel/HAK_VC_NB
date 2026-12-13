@@ -258,7 +258,7 @@
     saveButton.disabled = true;
     const cancelBtn = onCancel ? button('✕ Đóng', onCancel, 'small') : null;
     root.append(
-      h('div', { class: 'row', style: 'justify-content: space-between; align-items: center; margin-bottom: 8px;' },
+      h('div', { class: 'row u-jc-between u-ai-center u-mb-8' },
         heading, cancelBtn
       ),
       stepperContainer,
