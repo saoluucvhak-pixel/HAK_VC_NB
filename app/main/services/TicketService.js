@@ -13,6 +13,7 @@
 const { idempotentMethod } = require('./idempotent');
 const { AppError, businessError } = require('../../shared/errors');
 const { draftFinder } = require('./periodCoverage');
+const M = require('../import/mapping');
 
 const IDENTITY = ['ticket_no', 'weigh1_date', 'plate_no'];
 const CORE = ['weigh1_time', 'weigh2_date', 'weigh2_time', 'weight1_kg', 'weight2_kg', 'net_kg', 'route_code', 'owner_unit_code'];
@@ -33,11 +34,11 @@ class TicketService {
   constructor(store) { this.store = store; this.done = store.requestMap('ticket'); idempotentMethod(this, 'bulkUpdateDescriptive'); }
 
   /** Các kỳ (chưa hủy) đang dùng phiếu: [{period, state}] */
-  _usages(ticketIds) {
+  _usages(ticketIds, reader = this.store) { // reader = store, hoặc tx khi kiểm lại TRONG giao dịch
     const want = new Set(ticketIds); const out = new Map();
-    for (const d of this.store.all('TRANSPORT_DETAIL')) {
+    for (const d of reader.all('TRANSPORT_DETAIL')) {
       if (!d.is_current || d.usage_state === 'RELEASED' || !want.has(d.ticket_id)) continue;
-      const p = this.store.get('KY_TINH', d.period_id);
+      const p = reader.get('KY_TINH', d.period_id);
       if (!p || p.status === 'HUY') continue;
       if (!out.has(d.ticket_id)) out.set(d.ticket_id, []);
       out.get(d.ticket_id).push(p);
@@ -61,6 +62,13 @@ class TicketService {
     if (unknown.length) throw new AppError('VALIDATION_FAILED', `Không sửa được cột: ${unknown.join(', ')}`);
     if (fields.some((f) => IDENTITY.includes(f))) throw businessError('E_TICKET_IDENTITY', 'Không sửa số phiếu / ngày cân 1 / biển số (định danh phiếu) — xóa mềm rồi nhập lại');
     for (const f of ['weight1_kg', 'weight2_kg', 'net_kg']) if (f in changes && !(Number.isFinite(changes[f]) && changes[f] >= 0)) throw new AppError('VALIDATION_FAILED', `${f} phải là số ≥ 0`);
+    // cùng luật với nhập từ Excel (ImportService): KL hàng > 0; ngày/giờ cân 2 không trước cân 1; chủ xe phải có trong danh mục đơn vị
+    if ('net_kg' in changes && !(changes.net_kg > 0)) throw new AppError('VALIDATION_FAILED', 'KL hàng (net_kg) phải lớn hơn 0');
+    const merged = { ...t, ...changes };
+    if (['weigh1_time', 'weigh2_date', 'weigh2_time'].some((f) => f in changes) && M.weighOrderInvalid(merged.weigh1_date, merged.weigh1_time, merged.weigh2_date, merged.weigh2_time)) {
+      throw new AppError('VALIDATION_FAILED', 'Ngày/giờ cân 2 không được trước ngày/giờ cân 1');
+    }
+    if ('owner_unit_code' in changes && changes.owner_unit_code && !this.store.get('DON_VI', changes.owner_unit_code)) throw new AppError('VALIDATION_FAILED', `Đơn vị ${changes.owner_unit_code} không có trong danh mục`);
     if ('route_code' in changes && !this.store.get('TUYEN_VC', changes.route_code)) throw new AppError('VALIDATION_FAILED', `Mã tuyến ${changes.route_code} không có trong danh mục`);
 
     const periods = this._usages([ticketId]).get(ticketId) || [];
@@ -72,6 +80,11 @@ class TicketService {
     this._guardDescriptive(periods, reason, user);
     const drafts = core.length ? [...new Set([...periods.filter((p) => p.status === 'NHAP').map((p) => p.period_id), ...draftFinder(this.store).forTicket({ ...t, ...changes })])] : []; // + kỳ nháp mà số liệu mới thuộc phạm vi (đổi tuyến / ngày cân 2)
     return this.store.transaction((tx) => {
+      // kiểm lại TRONG giao dịch: một lệnh xác nhận / khóa kỳ xếp hàng trước có thể đã chạy xong kể từ lần kiểm ở trên
+      const now = this._usages([ticketId], tx).get(ticketId) || [];
+      const hardNow = now.find((p) => p.status !== 'NHAP');
+      if (core.length && hardNow) throw businessError('E_TICKET_LOCKED', `Phiếu ${t.ticket_no} nằm trong kỳ ${hardNow.period_code} ${STATUS_TEXT[hardNow.status]} — không sửa được ${core.join(', ')}`);
+      if (!hard && hardNow) this._guardDescriptive(now, reason, user);
       const patch = Object.fromEntries(fields.map((f) => [f, changes[f]]));
       const { before, after } = tx.update('PHIEU_CAN', ticketId, patch, { expectedRowVersion: rowVersion });
       for (const pid of drafts) tx.update('KY_TINH', pid, { needs_recalc: true });

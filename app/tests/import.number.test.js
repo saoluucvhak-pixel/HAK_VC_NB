@@ -28,6 +28,9 @@ test('toNumber: các dạng số dạng chữ (AUTO / VN / EN)', () => {
   assert.equal(v('17.470', 'VN').value, 17470); assert.equal(v('17.470', 'EN').value, 17.47);
   assert.equal(v('1,234,567.5', 'EN').value, 1234567.5); assert.equal(v('1.234.567,5', 'VN').value, 1234567.5);
   assert.ok(v('abc').error);
+  // 1.14.1: nhóm đầu "0" không phải nhóm nghìn — "0.500" là 0,5 (trước đây đọc thành 500, sai 1.000 lần mà không báo)
+  assert.equal(v('0.500').value, 0.5); assert.equal(v('-0.250').value, -0.25); assert.equal(v('0.5').value, 0.5);
+  assert.equal(v('-1.250').value, -1250); assert.equal(v('100.000').value, 100000);
 });
 
 const HDR = ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số', 'Cân lần 1', 'Cân lần 2', 'KL hàng (kg)', 'Mã tuyến'];

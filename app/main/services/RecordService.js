@@ -14,9 +14,18 @@ const FUEL_EDITABLE = ['receive_date', 'route_code', 'fuel_vehicle_code', 'uom',
 class RecordService {
   constructor(store, { importService }) { this.store = store; this.imp = importService; this.done = store.requestMap('record'); idempotentMethod(this, 'saveFuelRows'); }
 
-  _periodsOf(detailTable, idField, id) {
-    return this.store.find(detailTable, (d) => d[idField] === id && d.is_current && d.usage_state !== 'RELEASED')
-      .map((d) => this.store.get('KY_TINH', d.period_id)).filter((p) => p && p.status !== 'HUY');
+  _periodsOf(detailTable, idField, id, reader = this.store) { // reader = store, hoặc tx khi kiểm lại TRONG giao dịch
+    return reader.all(detailTable).filter((d) => d[idField] === id && d.is_current && d.usage_state !== 'RELEASED')
+      .map((d) => reader.get('KY_TINH', d.period_id)).filter((p) => p && p.status !== 'HUY');
+  }
+  /** Các bản ghi (trong ids) đang ở kỳ đã xác nhận / khóa — đọc qua tx để thấy cả kỳ vừa được xác nhận bởi giao dịch xếp hàng trước. */
+  _hardIn(tx, detailTable, idField, ids) {
+    const want = new Set(ids); const out = new Map();
+    for (const d of tx.all(detailTable)) {
+      if (!want.has(d[idField]) || !d.is_current || d.usage_state === 'RELEASED' || out.has(d[idField])) continue;
+      const p = tx.get('KY_TINH', d.period_id); if (p && p.status !== 'HUY' && p.status !== 'NHAP') out.set(d[idField], p);
+    }
+    return out;
   }
   _guard(periods, what) {
     const hard = periods.find((p) => p.status !== 'NHAP');
@@ -29,6 +38,7 @@ class RecordService {
     const r = this.store.get(table, id); if (!r || r.is_deleted) throw new AppError('NOT_FOUND', `Không có ${label} ${id}`);
     const drafts = this._guard(this._periodsOf(detailTable, pk, id), `${label} ${id}`);
     return this.store.transaction((tx) => {
+      this._guard(this._periodsOf(detailTable, pk, id, tx), `${label} ${id}`); // kiểm lại trong giao dịch (kỳ có thể vừa được xác nhận)
       const { after } = tx.update(table, id, { is_deleted: true }, { expectedRowVersion: rowVersion }); // rowVersion tùy chọn: gửi thì kiểm
       for (const p of drafts) tx.update('KY_TINH', p, { needs_recalc: true });
       tx.audit('DELETE', table, id, { is_deleted: false }, { is_deleted: true }, { reason });
@@ -56,11 +66,16 @@ class RecordService {
       ps.forEach((p) => drafts.add(p.period_id)); ok.push(id);
     }
     if (!ok.length) return { deleted: 0, skipped, notFound, alreadyDeleted: already, affectedPeriods: [] };
+    let deleted = 0;
     await this.store.transaction((tx) => {
-      for (const id of ok) { tx.update('PHIEU_CAN', id, { is_deleted: true }); tx.audit('DELETE', 'PHIEU_CAN', id, { is_deleted: false }, { is_deleted: true }, { reason }); }
-      for (const p of drafts) tx.update('KY_TINH', p, { needs_recalc: true });
+      const late = this._hardIn(tx, 'TRANSPORT_DETAIL', 'ticket_id', ok); // kỳ vừa được xác nhận sau lần kiểm ở trên → bỏ qua như phiếu đã chốt
+      for (const id of ok) {
+        if (late.has(id)) { skipped.push({ ticketId: id, ticketNo: tx.get('PHIEU_CAN', id).ticket_no, periodCode: late.get(id).period_code }); continue; }
+        tx.update('PHIEU_CAN', id, { is_deleted: true }); tx.audit('DELETE', 'PHIEU_CAN', id, { is_deleted: false }, { is_deleted: true }, { reason }); deleted++;
+      }
+      for (const p of drafts) { const k = tx.get('KY_TINH', p); if (k && k.status === 'NHAP') tx.update('KY_TINH', p, { needs_recalc: true }); }
     }, { user: user.username });
-    return { deleted: ok.length, skipped, notFound, alreadyDeleted: already, affectedPeriods: [...drafts] };
+    return { deleted, skipped, notFound, alreadyDeleted: already, affectedPeriods: [...drafts] };
   }
   /** Khôi phục phiếu đã xóa. */
   async restoreTicket({ ticketId, reason = '', user }) {
@@ -87,11 +102,16 @@ class RecordService {
       ps.forEach((p) => drafts.add(p.period_id)); ok.push(id);
     }
     if (!ok.length) return { deleted: 0, skipped, notFound, alreadyDeleted: already, affectedPeriods: [] };
+    let deleted = 0;
     await this.store.transaction((tx) => {
-      for (const id of ok) { tx.update('GIAO_NHAN_DAU', id, { is_deleted: true }); tx.audit('DELETE', 'GIAO_NHAN_DAU', id, { is_deleted: false }, { is_deleted: true }, { reason }); }
-      for (const p of drafts) tx.update('KY_TINH', p, { needs_recalc: true });
+      const late = this._hardIn(tx, 'FUEL_DETAIL', 'receipt_id', ok); // kỳ vừa được xác nhận sau lần kiểm ở trên → bỏ qua như dòng đã chốt
+      for (const id of ok) {
+        if (late.has(id)) { skipped.push({ receiptId: id, periodCode: late.get(id).period_code }); continue; }
+        tx.update('GIAO_NHAN_DAU', id, { is_deleted: true }); tx.audit('DELETE', 'GIAO_NHAN_DAU', id, { is_deleted: false }, { is_deleted: true }, { reason }); deleted++;
+      }
+      for (const p of drafts) { const k = tx.get('KY_TINH', p); if (k && k.status === 'NHAP') tx.update('KY_TINH', p, { needs_recalc: true }); }
     }, { user: user.username });
-    return { deleted: ok.length, skipped, notFound, alreadyDeleted: already, affectedPeriods: [...drafts] };
+    return { deleted, skipped, notFound, alreadyDeleted: already, affectedPeriods: [...drafts] };
   }
   softDeleteFuel({ receiptId, reason, rowVersion, user }) { return this._softDelete('GIAO_NHAN_DAU', 'receipt_id', 'FUEL_DETAIL', receiptId, reason, user, 'dòng dầu', rowVersion); }
   ackFuelFlags({ receiptIds, note, user }) { return this._ack('GIAO_NHAN_DAU', receiptIds, note, user); }
@@ -110,6 +130,7 @@ class RecordService {
     const used = descOnly ? [] : this._guard(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId), `Dòng dầu ${receiptId}`);
     const drafts = descOnly ? [] : [...new Set([...used, ...draftFinder(this.store).forFuel({ ...r, ...patch })])]; // + kỳ nháp mà số liệu mới thuộc phạm vi (đổi tuyến / hợp đồng)
     return this.store.transaction((tx) => {
+      if (!descOnly) this._guard(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId, tx), `Dòng dầu ${receiptId}`); // kiểm lại trong giao dịch (kỳ có thể vừa được xác nhận)
       const { before, after } = tx.update('GIAO_NHAN_DAU', receiptId, { ...patch, validation_flags: v.record.validation_flags }, { expectedRowVersion: rowVersion });
       for (const p of drafts) tx.update('KY_TINH', p, { needs_recalc: true });
       tx.audit('UPDATE', 'GIAO_NHAN_DAU', receiptId, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason });
