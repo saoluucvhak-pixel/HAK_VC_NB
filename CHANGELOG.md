@@ -2,6 +2,15 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [1.14.1] — Bản sửa lỗi (13/12/2026; thông tin bộ cài chính thức ghi vào GitHub Release sau khi phát hành)
+- Nhập số kiểu Việt: ô đơn giá dầu, đơn giá thuê/dầu (đối chiếu, thầu phụ), ngưỡng cảnh báo, cân lần 1/2, KL hàng gõ từng phím "19.500" lưu đúng 19500 (trước đây ô thập phân đổi thành 19,5 trong lúc gõ); ô đồng hồ km đọc "125.430" là 125430 và ô trống không còn xóa âm thầm lần chốt đã lưu; nhập Excel đọc "0.500" là 0,5 (trước đây 500), "0,500" vẫn hỏi lại như cũ.
+- Khóa kỳ: sửa/xóa phiếu cân, xóa nhiều phiếu, sửa/xóa dòng dầu kiểm lại kỳ đã xác nhận/khóa ngay trong giao dịch, nên thao tác chạy song song với Xác nhận kỳ bị chặn đúng (`E_TICKET_LOCKED`); `tickets.update` chặn KL hàng ≤ 0, giờ cân 2 trước cân 1 và đơn vị chủ hàng không có trong danh mục (cùng luật nhập Excel).
+- Quyền và danh mục: dòng dầu mở từ Kiểm tra dữ liệu chỉ cho xem với tài khoản XEM hoặc hợp đồng mà bản cài không phải bên vận chuyển; tuyến đã ngừng dùng được giữ nguyên trên phiếu cân, dòng dầu và đợt tính, ghi rõ "(không còn trong danh mục đang dùng)".
+- Bảng: sắp xếp để ô trống luôn cuối, số theo giá trị, chữ theo thứ tự tiếng Việt (`aria-sort`); dòng tổng định dạng theo cột.
+- Giao diện đồng bộ: thang bo góc chung (`--r-xs`…`--r-pill`), màu nhãn trạng thái / bước / dùng thử theo theme Sáng/Tối, kiểu cho khung lỗi, thẻ KPI đạt/cảnh báo, ô trống, `.stack`, `h3`; nút Xóa đợt thầu phụ đúng kiểu nguy hiểm; định dạng số vi-VN ở Đối chiếu, Điều độ, Thầu phụ, Trao đổi dữ liệu.
+- Test: `race.confirm-vs-edit`, `ui.vn-number-1141`, bổ sung `import.number` và `ui.vehicle-log`; `previousStable` trong BUILD_INFO = 1.14.0.
+- Không đổi: công thức giá, cấu trúc dữ liệu, `PRODUCT`, `appId`, khóa công khai HAK V4, cấu trúc gói `.dgvc`.
+
 ## [1.14.0] — Ứng viên phát hành (nhánh `codex/1.14.0`; thông tin bộ cài chính thức ghi vào `HAK_ACCEPTANCE.md` sau khi phát hành)
 - Giao diện: cửa sổ kích hoạt và cửa sổ chọn công ty dùng chung hệ thiết kế với app chính (font offline Be Vietnam Pro / IBM Plex Mono, biến màu luxe, theme Sáng/Tối, CSP cho font); `ui.contrast-scan` quét thêm hai cửa sổ này (0 lỗi trên 4 skin × Sáng/Tối); 167 style nội tuyến tĩnh chuyển thành class, views không còn mã màu hex cứng; sửa tiêu đề dài bị cắt (1093 px), cột "Xuất" ở Báo cáo bị bóp, thanh bên thu gọn khi cửa sổ ≤ 1100 px; `ui.layout-pro` kiểm không tràn ngang, bảng số canh phải + tabular-nums + tiêu đề cố định ở 1366/1093/910.
 - Nhập liệu: Giao nhận dầu cảnh báo chi tiết trước khi ghi (`acceptWarnings:false` rồi xác nhận), sửa dòng dầu có Mã tuyến, kỳ đang dùng, xác nhận cờ cảnh báo, khóa số liệu khi kỳ đã xác nhận/khóa; màn Kiểm tra dữ liệu mở được dòng dầu; lỗi nội tuyến dưới từng ô nhập (aria-invalid, focus ô lỗi đầu), cảnh báo lệch cân trong phiếu cân; ô số đọc kiểu Việt/quốc tế (xem lưu ý trong `docs/PHAT_HANH_1.14.0.md`); ADMIN chỉnh 3 ngưỡng cảnh báo nhập trong Cài đặt → Tham số tính; staging xem trước nhập Excel có TTL 60 phút và tối đa 10 lô; tự khóa màn hình sau `SESSION_IDLE_MINUTES` không thao tác (không áp dụng chế độ SINGLE).
