@@ -27,7 +27,7 @@ const { InstallAdmin, verifyWindowsSid } = require('./installAdmin');
 const { expiryNotice } = require('../licensing/expiryNotice');
 const { withHtmlWindow } = require('./htmlWindow');
 const { lockWebContents, lockSessionPermissions, lockAllWebContents } = require('./windowSecurity');
-const { launchWindowsUpdate } = require('./selfUpdate');
+const { startWindowsUpdate } = require('./selfUpdate');
 
 app.commandLine.appendSwitch('lang', 'vi');
 // chạy thử / kiểm thử tự động: tách thư mục cấu hình máy
@@ -326,7 +326,7 @@ async function updateFlow({ silent }) {
     await closeForTransition(() => {
       if (process.platform === 'win32') {
         // PowerShell tuyệt đối chờ app thoát (tối đa 45 giây) rồi cài im lặng; /MODE=update giữ dữ liệu; /RELAUNCH mở lại. Đường dẫn đi qua biến môi trường, không nội suy chuỗi lệnh.
-        launchWindowsUpdate(file);
+        return startWindowsUpdate(file);
       } else shell.showItemInFolder(file);
     });
   } catch (e) {

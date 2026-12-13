@@ -5,6 +5,12 @@
  * và Start-Process nhận mảng đối số cố định — đường dẫn chứa & % ^ ' " hay dấu cách không thể thành lệnh.
  */
 const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const execFileAsync = promisify(execFile);
+const FLAGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand'];
+const encoded = (script) => Buffer.from(script, 'utf16le').toString('base64');
 
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
@@ -21,6 +27,12 @@ const SCRIPT = [
   'exit $installer.ExitCode',
 ].join('\n');
 
+const BOOTSTRAP = [
+  "$ErrorActionPreference = 'Stop'",
+  "$ProgressPreference = 'SilentlyContinue'",
+  "Start-Process -FilePath $env:DGVC_UPDATE_POWERSHELL -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $env:DGVC_UPDATE_SCRIPT)",
+].join('\n');
+
 function powershellPath(systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows') {
   return path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
@@ -31,19 +43,20 @@ function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = pr
   if (!Number.isInteger(parentPid) || parentPid <= 0 || parentPid > 0x7fffffff) throw new Error('PID cập nhật không hợp lệ');
   return {
     command: powershellPath(env.SystemRoot || env.windir),
-    args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
-    // Windows PowerShell có thể thoát trước khi chạy -EncodedCommand với DETACHED_PROCESS.
-    // stdio ignore và child.unref() cho phép DGVC thoát, còn Windows tiếp tục chạy PowerShell.
-    options: { detached: false, stdio: 'ignore', windowsHide: true, env: { ...env, DGVC_PARENT_PID: String(parentPid), DGVC_SETUP_FILE: setupFile } },
+    args: [...FLAGS, encoded(SCRIPT)],
+    options: { windowsHide: true, env: { ...env, DGVC_PARENT_PID: String(parentPid), DGVC_SETUP_FILE: setupFile } },
   };
 }
 
-function launchWindowsUpdate(setupFile, spawn = require('node:child_process').spawn, options) {
-  const l = buildWindowsUpdateLaunch(setupFile, options);
-  const child = spawn(l.command, l.args, l.options);
-  if (typeof child.on === 'function') child.on('error', () => {}); // không có powershell.exe / bị chặn: không để sự kiện 'error' không được bắt làm sập tiến trình chính
-  child.unref();
-  return child;
+async function startWindowsUpdate(setupFile, options, run = execFileAsync) {
+  const worker = buildWindowsUpdateLaunch(setupFile, options);
+  // Chờ PowerShell mở trình cập nhật trong cửa sổ ẩn riêng trước khi Electron thoát.
+  // PowerShell được spawn với DETACHED_PROCESS có thể thoát ngay mà bỏ qua -EncodedCommand.
+  await run(worker.command, [...FLAGS, encoded(BOOTSTRAP)], {
+    windowsHide: true,
+    timeout: 15000,
+    env: { ...worker.options.env, DGVC_UPDATE_POWERSHELL: worker.command, DGVC_UPDATE_SCRIPT: worker.args.at(-1) },
+  });
 }
 
-module.exports = { SCRIPT, powershellPath, buildWindowsUpdateLaunch, launchWindowsUpdate };
+module.exports = { SCRIPT, powershellPath, buildWindowsUpdateLaunch, startWindowsUpdate };

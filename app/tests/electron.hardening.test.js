@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildWindowsUpdateLaunch, SCRIPT, launchWindowsUpdate } = require('../main/electron/selfUpdate');
+const { buildWindowsUpdateLaunch, SCRIPT, startWindowsUpdate } = require('../main/electron/selfUpdate');
 const { withHtmlWindow } = require('../main/electron/htmlWindow');
 const { electronPdfRenderer } = require('../main/reports/pdf');
 const { lockWebContents, lockSessionPermissions, lockAllWebContents } = require('../main/electron/windowSecurity');
@@ -14,7 +14,7 @@ const { toCsv } = require('../main/reports/csvExport');
 
 const decode = (args) => Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
 
-test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, đường dẫn độc hại chỉ nằm trong biến môi trường', () => {
+test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, đường dẫn độc hại chỉ nằm trong biến môi trường', async () => {
   const nasty = ['C:\\Users\\A & B\\AppData\\Local\\Temp\\dgvc-update\\DGVC Setup 1.14.0.exe', "C:\\x\\a%PATH%^b'c;calc.exe\\setup.exe", 'C:\\a"b&whoami\\s.exe', "C:\\O'Brien (x86)\\s.exe"];
   for (const f of nasty) {
     const l = buildWindowsUpdateLaunch(f, { parentPid: 4321, env: { SystemRoot: 'C:\\Windows' } });
@@ -29,14 +29,20 @@ test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, �
     for (const part of [f, ...f.split('\\').filter((x) => x.length > 3)]) assert.ok(!script.includes(part) && !l.args.join(' ').includes(part), `đường dẫn lọt vào lệnh: ${part}`);
     assert.equal(l.options.env.DGVC_SETUP_FILE, f);
     assert.equal(l.options.env.DGVC_PARENT_PID, '4321');
-    assert.equal(l.options.detached, false); assert.equal(l.options.windowsHide, true);
+    assert.equal(l.options.windowsHide, true);
   }
   assert.throws(() => buildWindowsUpdateLaunch('a\r\nb.exe'), /không hợp lệ/);
   assert.throws(() => buildWindowsUpdateLaunch(''), /không hợp lệ/);
   assert.throws(() => buildWindowsUpdateLaunch('setup.exe', { parentPid: 0 }), /PID/);
-  let seen = null;
-  launchWindowsUpdate('C:\\a b\\s.exe', (c, a, o) => { seen = { c, a, o }; return { unref() { seen.unref = true; } }; });
-  assert.ok(seen.unref && seen.o.env.DGVC_SETUP_FILE === 'C:\\a b\\s.exe');
+  const file = 'C:\\a b\\s.exe';
+  await startWindowsUpdate(file, { parentPid: 4321 }, async (command, args, options) => {
+    assert.equal(options.env.DGVC_UPDATE_POWERSHELL, command);
+    assert.equal(options.env.DGVC_SETUP_FILE, file);
+    assert.equal(Buffer.from(options.env.DGVC_UPDATE_SCRIPT, 'base64').toString('utf16le'), SCRIPT);
+    assert.match(decode(args), /Start-Process -FilePath \$env:DGVC_UPDATE_POWERSHELL -WindowStyle Hidden/);
+    assert.ok(!decode(args).includes(file));
+  });
+  await assert.rejects(startWindowsUpdate(file, { parentPid: 4321 }, async () => { throw new Error('PowerShell'); }), /PowerShell/);
 });
 
 function fakeWindowClass(log, { failLoad = false } = {}) {

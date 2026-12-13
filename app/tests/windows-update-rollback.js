@@ -10,7 +10,7 @@ const { Readable } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 const { checkForUpdate, downloadUpdate } = require('../main/update/updater');
-const { launchWindowsUpdate, powershellPath } = require('../main/electron/selfUpdate');
+const { buildWindowsUpdateLaunch, powershellPath } = require('../main/electron/selfUpdate');
 const { newStore } = require('../main/repo/createStore');
 const { install, KETOAN, rid } = require('./install');
 
@@ -22,8 +22,8 @@ function powershell(script, env = {}) {
     { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, ...env } }).trim();
 }
 
-async function until(condition, message) {
-  const deadline = Date.now() + 30000;
+async function until(condition, message, timeout = 30000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (condition()) return;
     await delay(400);
@@ -69,12 +69,13 @@ async function run() {
   // NSIS yêu cầu /D đứng cuối và không được bọc trong dấu ngoặc kép.
   const installVersion = (setup) => execFileSync(setup, ['/S', '/MODE=update', `/D=${installDir}`],
     { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000, env });
-  const launchTrackedUpdate = (setup, parentPid) => launchWindowsUpdate(setup, (command, args, options) => {
-    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+  const launchTrackedUpdate = (setup, parentPid) => {
+    const launch = buildWindowsUpdateLaunch(setup, { parentPid, env });
+    const child = spawn(launch.command, launch.args, { ...launch.options, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.pipe(process.stdout, { end: false });
     child.stderr.pipe(process.stderr, { end: false });
     return child;
-  }, { parentPid, env });
+  };
 
   let app;
   let hold;
@@ -82,8 +83,11 @@ async function run() {
   let failure;
   try {
     installVersion(previous);
-    const { extractFile } = await import('@electron/asar');
-    const currentVersion = () => JSON.parse(extractFile(asar, 'package.json').toString('utf8')).version;
+    const { extractFile, uncache } = await import('@electron/asar');
+    const currentVersion = () => {
+      uncache(asar);
+      return JSON.parse(extractFile(asar, 'package.json').toString('utf8')).version;
+    };
     assert.equal(currentVersion(), '1.13.1');
     const previousAsar = digest(asar);
 
@@ -166,16 +170,18 @@ async function run() {
     await app.firstWindow({ timeout: 30000 });
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
     const parentPid = app.process().pid;
-    const update = launchTrackedUpdate(setup, parentPid);
-    update.ref();
-    const updateExit = once(update, 'exit');
+    const launcher = path.join(temp, 'launch.cjs');
+    const updateModule = require.resolve('../main/electron/selfUpdate');
+    fs.writeFileSync(launcher, `require(${JSON.stringify(updateModule)}).startWindowsUpdate(process.argv[2], {
+      parentPid: Number(process.argv[3])
+    }).catch((error) => { console.error(error); process.exitCode = 1; });`);
+    execFileSync(process.execPath, [launcher, setup, String(parentPid)], { env, stdio: 'inherit', windowsHide: true, timeout: 30000 });
     await delay(1200);
-    assert.equal(update.exitCode, null, 'Trình cập nhật phải đợi DGVC thoát');
-    assert.equal(digest(asar), previousAsar);
+    assert.equal(digest(asar), previousAsar, 'Trình cập nhật phải đợi DGVC thoát');
     await app.close();
     app = undefined;
-    const [exit] = await updateExit;
-    assert.equal(exit, 0, 'Trình cài chạy qua PowerShell phải thành công');
+    await until(() => powershell("(Get-ItemProperty -LiteralPath 'HKCU:\\Software\\DGVC' -Name Version).Version") === version,
+      'Bộ cài chưa cập nhật phiên bản đã đăng ký', 90000);
     assert.equal(currentVersion(), version);
     await until(() => localPids().length > 0, 'Bộ cài chưa mở lại DGVC');
     await stopRelaunched();
