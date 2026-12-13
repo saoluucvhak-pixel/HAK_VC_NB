@@ -43,6 +43,17 @@ test('Form nhập liệu: lỗi nội tuyến, số kiểu Việt/quốc tế, s
     assert.equal(await qty.getAttribute('aria-invalid'), 'true');
     assert.match(await dlg.locator('label', { hasText: 'Số lít' }).locator('.field-err').innerText(), /Số nhập sai/);
     assert.match(await dlg.locator('label', { hasText: 'Đơn giá dầu' }).locator('.field-err').innerText(), /Số nhập sai/);
+    for (const invalid of ['75kg2', '1e3', '120 đ', '1 2']) {
+      await qty.fill(invalid);
+      await qty.blur();
+      assert.equal(await qty.inputValue(), invalid, 'giữ chuỗi sai để người dùng sửa');
+      assert.equal(await qty.getAttribute('aria-invalid'), 'true');
+      assert.match(await dlg.locator('label', { hasText: 'Số lít' }).locator('.field-err').innerText(), /Số nhập sai/);
+    }
+    const unitPrice = dlg.getByLabel(/Đơn giá dầu/);
+    await unitPrice.fill('1,2,3');
+    await unitPrice.blur();
+    assert.equal(await unitPrice.getAttribute('aria-invalid'), 'true');
     // sửa đúng → lỗi tự hết
     await qty.fill('-100'); assert.equal(await dlg.locator('label', { hasText: 'Số lít' }).locator('.field-err').isHidden(), true);
     await qty.blur(); assert.equal(await qty.inputValue(), '-100', 'số âm (bù trừ) không bị mất');

@@ -1,0 +1,193 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execFileSync, spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const { Readable } = require('node:stream');
+const { setTimeout: delay } = require('node:timers/promises');
+const { _electron: electron } = require('playwright-core');
+const { checkForUpdate, downloadUpdate } = require('../main/update/updater');
+const { launchWindowsUpdate, powershellPath } = require('../main/electron/selfUpdate');
+const { newStore } = require('../main/repo/createStore');
+const { install, KETOAN, rid } = require('./install');
+
+const digest = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+function powershell(script, env = {}) {
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+    { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, ...env } }).trim();
+}
+
+async function until(condition, message) {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    if (condition()) return;
+    await delay(400);
+  }
+  throw new Error(message);
+}
+
+async function run() {
+  assert.equal(process.platform, 'win32', 'Bài này chỉ chạy trên Windows');
+  assert.ok(process.env.RUNNER_TEMP && process.env.GITHUB_ACTIONS === 'true', 'Cần GitHub-hosted runner cô lập');
+  assert.equal(powershell("if (Test-Path 'HKCU:\\Software\\DGVC') { 'present' }"), '',
+    'Runner đang có DGVC đã đăng ký. Không thử trên bản cài đang dùng.');
+
+  const candidate = path.resolve(process.argv[2]);
+  const previous = path.resolve(process.argv[3]);
+  const version = require('../package.json').version;
+  const setupName = `DGVC-Setup-${version}.exe`;
+  assert.equal(path.basename(candidate), setupName);
+  const temp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'DGVC update-'));
+  const installDir = path.join(temp, 'Chương trình');
+  const executable = path.join(installDir, 'DGVC.exe');
+  const asar = path.join(installDir, 'resources', 'app.asar');
+  const env = {
+    ...process.env,
+    DGVC_USER_DATA: path.join(temp, 'userData'),
+    DGVC_DOCUMENTS: path.join(temp, 'Documents'),
+    DGVC_NO_UPDATE_CHECK: '1',
+  };
+
+  delete env.DGVC_LICENSE_TEST_KEY;
+  delete env.DGVC_QA_ISSUER_PRIVATE;
+  delete env.DGVC_LICENSE_DIR;
+
+  const localPids = () => powershell(
+    'Get-Process -Name DGVC -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DGVC_CHECK_EXE } | ForEach-Object { $_.Id }',
+    { DGVC_CHECK_EXE: executable }).split(/\s+/).filter(Boolean).map(Number);
+  const stopRelaunched = async () => {
+    for (const pid of localPids()) {
+      try { process.kill(pid); } catch (err) { if (err.code !== 'ESRCH') throw err; }
+    }
+    await until(() => localPids().length === 0, 'DGVC chưa đóng hoàn toàn');
+  };
+  // NSIS yêu cầu /D đứng cuối và không được bọc trong dấu ngoặc kép.
+  const installVersion = (setup) => execFileSync(setup, ['/S', '/MODE=update', `/D=${installDir}`],
+    { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000, env });
+
+  let app;
+  let hold;
+  let dataRoot;
+  try {
+    installVersion(previous);
+    const { extractFile } = await import('@electron/asar');
+    const currentVersion = () => JSON.parse(extractFile(asar, 'package.json').toString('utf8')).version;
+    assert.equal(currentVersion(), '1.13.1');
+    const previousAsar = digest(asar);
+
+    const { store, dir, periods, contractId } = await install('DH', { kind: 'sqlite' });
+    dataRoot = dir;
+    let periodId;
+    try {
+      const result = await periods.calculate({ contractId, dateFrom: '2026-09-18', dateTo: '2026-09-23', routeCode: 'VC.007',
+        clientRequestId: rid(), user: KETOAN });
+      periodId = result.period.period_id;
+      await periods.confirm({ periodId, rowVersion: store.get('KY_TINH', periodId).row_version, user: KETOAN });
+      await periods.lock({ periodId, user: KETOAN });
+    } finally { store.close(); }
+    const financialHash = () => {
+      const db = newStore(dataRoot, {}, 'sqlite').open();
+      try {
+        assert.equal(db.get('KY_TINH', periodId).status, 'DA_KHOA');
+        const tables = ['PHIEU_CAN', 'GIAO_NHAN_DAU', 'KY_TINH', 'BKVC_LINE', 'TRANSPORT_DETAIL', 'FUEL_DETAIL'];
+        return crypto.createHash('sha256').update(JSON.stringify(tables.map((table) => db.all(table)))).digest('hex');
+      } finally { db.close(); }
+    };
+    const fixtureRoot = dataRoot;
+    dataRoot = path.join(env.DGVC_DOCUMENTS, 'DGVC_DATA');
+    fs.mkdirSync(env.DGVC_DOCUMENTS, { recursive: true });
+    fs.cpSync(fixtureRoot, dataRoot, { recursive: true, force: false, errorOnExist: true });
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    fs.mkdirSync(env.DGVC_USER_DATA, { recursive: true });
+    fs.writeFileSync(path.join(env.DGVC_USER_DATA, 'dgvc-config.json'), JSON.stringify({ dataFolder: dataRoot, storage: 'sqlite' }));
+    const before = financialHash();
+
+    const base = 'https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v' + version + '/';
+    const releaseJson = {
+      tag_name: `v${version}`,
+      assets: [
+        { name: setupName, size: fs.statSync(candidate).size, browser_download_url: base + setupName },
+        { name: setupName + '.sha256', browser_download_url: base + setupName + '.sha256' },
+      ],
+    };
+    // Bộ cài và checksum là tệp thật từ chính run này. Phản hồi HTTP đi qua fixture để khỏi cần công khai tag.
+    const result = await checkForUpdate({ currentVersion: currentVersion(), fetchImpl: async () => Response.json(releaseJson) });
+    assert.equal(result.available, true);
+    const downloadDir = path.join(temp, "Tải & O'Brien 100% ^");
+    const sourceHash = digest(candidate);
+    const fetchAsset = (hash) => async (url) => url.endsWith('.sha256')
+      ? new Response(`${hash}  ${setupName}\r\n`)
+      : new Response(Readable.toWeb(fs.createReadStream(candidate)));
+    await assert.rejects(downloadUpdate(result.release, downloadDir, { fetchImpl: fetchAsset('0'.repeat(64)) }), /SHA-256.*không khớp/);
+    assert.deepEqual(fs.readdirSync(downloadDir), []);
+    assert.equal(digest(asar), previousAsar);
+    console.log('WINDOWS UPDATE: rejected wrong SHA-256 before install');
+
+    const setup = await downloadUpdate(result.release, downloadDir, { fetchImpl: fetchAsset(sourceHash) });
+    assert.equal(digest(setup), sourceHash);
+    hold = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' });
+    await once(hold, 'spawn');
+    const timeoutUpdate = launchWindowsUpdate(setup, undefined, { parentPid: hold.pid, env });
+    timeoutUpdate.ref();
+    const [timeoutExit] = await once(timeoutUpdate, 'exit');
+    assert.notEqual(timeoutExit, 0, 'Quá thời gian chờ phải từ chối gọi trình cài');
+    assert.equal(hold.exitCode, null, 'Tiến trình chờ vẫn đang chạy');
+    assert.equal(digest(asar), previousAsar, 'Hết thời gian chờ không thay chương trình');
+    assert.equal(financialHash(), before);
+    const holdExit = once(hold, 'exit');
+    hold.kill();
+    await holdExit;
+    hold = undefined;
+    console.log('WINDOWS UPDATE: finished real 45-second timeout without installing');
+
+    app = await electron.launch({ executablePath: executable, args: ['--no-sandbox'], env });
+    await app.firstWindow({ timeout: 30000 });
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
+    const parentPid = app.process().pid;
+    const update = launchWindowsUpdate(setup, undefined, { parentPid, env });
+    update.ref();
+    const updateExit = once(update, 'exit');
+    await delay(1200);
+    assert.equal(update.exitCode, null, 'Trình cập nhật phải đợi DGVC thoát');
+    assert.equal(digest(asar), previousAsar);
+    await app.close();
+    app = undefined;
+    const [exit] = await updateExit;
+    assert.equal(exit, 0, 'Trình cài chạy qua PowerShell phải thành công');
+    assert.equal(currentVersion(), version);
+    await until(() => localPids().length > 0, 'Bộ cài chưa mở lại DGVC');
+    await stopRelaunched();
+    assert.equal(financialHash(), before);
+    console.log('WINDOWS AUTO-UPDATE OK: verified EXE, waited for DGVC exit, installed and relaunched');
+
+    // Mô phỏng chương trình cài dở trong chính thư mục thử; dữ liệu SQLite nằm ngoài thư mục cài.
+    fs.renameSync(asar, path.join(temp, 'incomplete-update.asar'));
+    installVersion(previous);
+    assert.equal(currentVersion(), '1.13.1');
+    assert.equal(digest(asar), previousAsar, 'Cài lại bản Stable phục hồi đúng ASAR cũ');
+    app = await electron.launch({ executablePath: executable, args: ['--no-sandbox'], env });
+    await app.firstWindow({ timeout: 30000 });
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
+    await app.close();
+    app = undefined;
+    assert.equal(financialHash(), before);
+    console.log('WINDOWS MANUAL ROLLBACK OK: recovered executable after simulated incomplete program install, locked-period data unchanged');
+  } finally {
+    if (hold) hold.kill();
+    if (app) await app.close();
+    await stopRelaunched();
+    const uninstaller = path.join(installDir, 'Go-cai-dat.exe');
+    if (fs.existsSync(uninstaller)) {
+      execFileSync(uninstaller, ['/S', `_?=${installDir}`], { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000 });
+    }
+    fs.rmSync(temp, { recursive: true, force: true });
+    if (dataRoot) fs.rmSync(dataRoot, { recursive: true, force: true });
+  }
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

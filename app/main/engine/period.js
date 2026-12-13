@@ -388,16 +388,28 @@ function buildConfirmation(results, tickets, units, cfg, vehicles = [], routes =
       : F.calculateConfirmationLine({ kg: b.kg, unitPrice, vatRate: cfg.vatRate }, cfg);
     return { seq: i + 1, ...b, ton: c.ton, unitPrice, amount: c.amount, vatRate: cfg.vatRate, vat: c.vat, amountInclVat: c.amountInclVat };
   });
-  // VAT_ROUND_BASIS = TOTAL: VAT = làm tròn(tổng tiền hàng × thuế suất) như phần mềm hóa đơn (MISA); chênh với tổng VAT từng dòng dồn vào dòng cuối
+  // VAT theo tổng hóa đơn. Khi giảm, chỉ trừ số VAT đang có trên từng dòng dương.
   if (cfg.vatRoundBasis === 'TOTAL' && lines.length) {
-    const sumAmt = lines.reduce((a, l) => a + l.amount, 0);
-    const vatTotal = F.calculateInvoiceVat(sumAmt, cfg.vatRate, cfg);
-    const diff = vatTotal - lines.reduce((a, l) => a + l.vat, 0);
-    if (diff) {
-      // dồn vào dòng CUỐI CÓ TIỀN (amount > 0); dòng amount = 0 không được nhận chênh lệch (tránh VAT ≠ 0 / âm ở dòng 0 đồng)
-      let last = lines[lines.length - 1];
-      for (let i = lines.length - 1; i >= 0; i--) if (lines[i].amount > 0) { last = lines[i]; break; }
-      last.vat += diff; last.amountInclVat += diff; last.vatAdjust = diff;
+    const roundMoney = (value) => roundDigits(value, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+    const sumAmt = lines.reduce((sum, line) => sum + line.amount, 0);
+    let remaining = roundMoney(F.calculateInvoiceVat(sumAmt, cfg.vatRate, cfg) - lines.reduce((sum, line) => sum + line.vat, 0));
+    for (let i = lines.length - 1; i >= 0 && remaining; i--) {
+      const line = lines[i];
+      if (line.amount <= 0 || (remaining < 0 && line.vat <= 0)) continue;
+      const adjustment = remaining > 0 ? remaining : Math.max(remaining, -line.vat);
+      line.vat = roundMoney(line.vat + adjustment);
+      line.amountInclVat = line.amount + line.vat;
+      line.vatAdjust = adjustment;
+      remaining = roundMoney(remaining - adjustment);
+    }
+    // Kỳ có dòng điều chỉnh âm có thể có VAT tổng âm.
+    if (remaining) {
+      const credit = lines.findLast((line) => line.amount < 0);
+      if (credit) {
+        credit.vat = roundMoney(credit.vat + remaining);
+        credit.amountInclVat = credit.amount + credit.vat;
+        credit.vatAdjust = remaining;
+      }
     }
   }
   const totals = lines.reduce((s, l) => ({ trips: s.trips + l.tripCount, kg: s.kg + l.kg, ton: s.ton + l.ton, amount: s.amount + l.amount, vat: s.vat + l.vat, total: s.total + l.amountInclVat }),

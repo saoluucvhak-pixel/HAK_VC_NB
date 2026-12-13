@@ -138,6 +138,9 @@ jobs:
           ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1131" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.13.1') -PreviousVersion 1.13.1 -ProductionCheck -Isolated
           if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.13.1 → bản mới không đạt' }
           'Production candidate: cài 1.13.1 thật, cài đè bản mới, kiểm version và khóa chính thức trong ASAR, mở qua cổng kích hoạt, gỡ và cài lại giữ thư mục thử: ĐẠT. Nâng cấp với dữ liệu đã kích hoạt production: BLOCKED nếu chưa có giấy phép thử từ issuer trên máy Windows cô lập.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Tự cập nhật và phục hồi bản Stable trên Windows cô lập
+        timeout-minutes: 12
+        run: node tests/windows-update-rollback.js "dist/DGVC-Setup-$env:VERSION.exe" "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1131"
       - name: SHA-256 + BUILD_INFO + kích thước
         run: |
           $f = "dist\DGVC-Setup-$env:VERSION.exe"

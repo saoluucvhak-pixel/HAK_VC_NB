@@ -260,9 +260,14 @@
   /** Số hiển thị kiểu vi-VN, KHÔNG làm tròn (tối đa 6 số lẻ): 150000 → "150.000"; 0,4 → "0,4"; dùng cho ô nhập số của form. */
   const exactFmt = new Intl.NumberFormat('vi-VN', { useGrouping: true, minimumFractionDigits: 0, maximumFractionDigits: 6 });
   D.vnExact = (x) => (x === '' || x === null || x === undefined || Number.isNaN(Number(x)) ? '' : exactFmt.format(Number(x)));
+  // Chỉ bỏ khoảng trắng quanh ô hoặc giữa những nhóm nghìn hợp lệ.
+  const normalizeNumberSpaces = (value) => {
+    const s = String(value ?? '').trim();
+    return /^-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(s) ? s.replace(/[ \u00a0\u202f]/g, '') : s;
+  };
   /** Đọc số kiểu vi-VN trong ô form: ',' là thập phân, '.' là ngăn nghìn khi đúng nhóm 3 chữ số (150.000), còn lại '.' là thập phân (0.4). Rỗng → ''; chữ lạ → NaN. */
   D.parseVn = (v, money = false, negative = false) => {
-    let s = String(v ?? '').trim().replace(/\s/g, ''); if (!s) return '';
+    let s = normalizeNumberSpaces(v); if (!s) return '';
     if (negative && s[0] === '-') { const r = s.length > 1 ? D.parseVn(s.slice(1), money, false) : NaN; return typeof r === 'number' && !Number.isNaN(r) ? (r === 0 ? 0 : -r) : NaN; } // ô cho phép số âm (vd bù trừ dầu -100): dấu trừ chỉ ở đầu
     if (/^\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '').replace('.', ','); // kiểu quốc tế 1,234.56 (dấu phẩy ngăn nghìn đứng TRƯỚC dấu chấm thập phân) = 1234,56 — không nhập nhằng với kiểu Việt
     if (money && /^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, '')); // ô tiền: ',' + đúng 3 chữ số = ngăn nghìn (150,000 → 150000), như D.parseMoney cũ; thập phân khi rõ ràng (1,5)
@@ -273,7 +278,10 @@
   };
   /** Định dạng số đang gõ: nghìn '.', thập phân ','. Ô tiền: '.' luôn là ngăn nghìn. Ô số thập phân: '.' cuối nhóm không đủ 3 chữ số = dấu thập phân (gõ 0.4 → 0,4). */
   D.liveNumber = (s, decimal, negative = false) => {
-    s = String(s).replace(/[^\d.,-]/g, ''); let ip; let fp = null;
+    const original = String(s);
+    s = normalizeNumberSpaces(original);
+    if (/[^\d.,-]/.test(s)) return original;
+    let ip; let fp = null;
     if (negative && s[0] === '-') return `-${D.liveNumber(s.slice(1), decimal)}`; // ô cho phép số âm: dấu trừ đầu chuỗi giữ nguyên, phần còn lại định dạng như số dương
     if (s.includes('-')) return s;
     if (/^\d{1,3}(,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, '').replace('.', ','); // dán kiểu quốc tế 1,234.56 → 1234,56 (trước đây bị đọc nhầm thành 1,23456) // dấu trừ: không ô số nào dùng số âm → giữ nguyên để báo "nhập sai" (trước đây bị bỏ im lặng, đổi dấu mà không báo)
@@ -281,7 +289,9 @@
     const ci = s.indexOf(',');
     const grouped = (t) => /^\d{1,3}(\.\d{3})+$/.test(t);
     // ô thập phân: chuỗi sai quy cách (0.4.5, 1,234,567, 1.2,5) → giữ nguyên để báo "nhập sai", KHÔNG đoán (đoán sai có thể lệch 10–100 lần)
-    if (decimal && ((s.match(/,/g) || []).length > 1 || (ci >= 0 && s.slice(0, ci).includes('.') && !grouped(s.slice(0, ci))) || (ci < 0 && (s.match(/\./g) || []).length > 1 && !grouped(s)))) return s;
+    if ((s.match(/,/g) || []).length > 1 || (ci >= 0 && (
+      s.slice(ci + 1).includes('.') || (s.slice(0, ci).includes('.') && !grouped(s.slice(0, ci)))
+    )) || (ci < 0 && (s.match(/\./g) || []).length > 1 && !grouped(s))) return original;
     if (ci >= 0) { ip = s.slice(0, ci).replace(/\./g, ''); fp = s.slice(ci + 1).replace(/[.,]/g, ''); }
     else if (decimal && s.includes('.')) { const parts = s.split('.'); const last = parts[parts.length - 1]; if (parts.length === 2 && (last.length !== 3 || /^0+$/.test(parts[0]))) { ip = parts[0]; fp = last; } else ip = parts.join(''); }
     else ip = s.replace(/\./g, '');

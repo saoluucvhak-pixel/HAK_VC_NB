@@ -64,6 +64,28 @@ test('BackupService.verify: tổng dung lượng giải nén khai báo > 1 GB b�
   rejects(() => new BackupService({}).verify(f), 'VALIDATION_FAILED', /1 GB/);
 });
 
+for (const kind of require('./install').storageKinds()) {
+  test(`Sao lưu ${kind}: vượt giới hạn mở thì giữ bản sao tốt và nguồn`, async (t) => {
+    const { install } = require('./install');
+    const { store, dir: root } = await install('DH', { kind, withData: false });
+    t.after(() => { store.close(); fs.rmSync(root, { recursive: true, force: true }); });
+    await store.transaction((tx) => tx.update('CONFIG', 'BACKUP_DAILY_KEEP', { config_value: '1' }));
+    let now = new Date(2026, 11, 12);
+    const backup = new BackupService(store, { now: () => now });
+    const good = await backup.backup({ kind: 'daily' });
+    assert.equal(backup.verify(good.file).storageFormat, kind);
+
+    const source = path.join(root, 'subcontract', 'files');
+    fs.mkdirSync(source, { recursive: true });
+    for (let i = 0; i < 5001; i++) fs.writeFileSync(path.join(source, `${i}.json`), '{}');
+    now = new Date(2026, 11, 13);
+    await assert.rejects(backup.backup({ kind: 'daily' }), (error) => error.code === 'VALIDATION_FAILED' && /5[.,]000/.test(error.message));
+    assert.deepEqual(fs.readdirSync(path.dirname(good.file)), [path.basename(good.file)]);
+    assert.equal(backup.verify(good.file).storageFormat, kind);
+    assert.equal(fs.readdirSync(source).length, 5001);
+  });
+}
+
 test('excelReader.openWorkbook: tệp nhập > 100 MB bị chặn trước khi nạp RAM (xlsx và csv)', async () => {
   for (const name of ['big.xlsx', 'big.csv']) {
     const f = sparse(name, 100 * MB + 1);

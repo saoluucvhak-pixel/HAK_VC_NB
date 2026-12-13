@@ -57,6 +57,19 @@ test('BKVC VAT TOTAL: ca thường (dòng cuối có tiền) vẫn dồn vào d�
   assert.equal(r.totals.total, r.totals.amount + r.totals.vat);
 });
 
+test('BKVC VAT TOTAL: giảm theo VAT còn lại, bỏ qua dòng cuối không có VAT', () => {
+  const c = cfg({ vatRoundBasis: 'TOTAL', bkvcGroupBy: 'PLATE' });
+  const results = [res('A', 7), res('Z', 1)];
+  for (const [count, expectedVat] of [[2, 1], [5, 3]]) {
+    const taxed = Array.from({ length: count }, (_, i) => tk(`P${i}`, 'A', 1000));
+    const r = buildConfirmation(results, [...taxed, tk('Z', 'Z', 1000)], [], c);
+    assert.equal(r.totals.vat, expectedVat);
+    assert.equal(r.lines.at(-1).vat, 0);
+    assert.ok(r.lines.every((l) => l.vat >= 0 && l.amountInclVat === l.amount + l.vat));
+    assert.equal(r.lines.reduce((sum, l) => sum + (l.vatAdjust || 0), 0), expectedVat - count);
+  }
+});
+
 test('BKVC kỳ có dòng m3: tổng tấn làm tròn 2 số, không còn đuôi dấu phẩy động', () => {
   const results = [res('M', 1000, { priceMethod: 'CO_DINH', uom: 'M3' })];
   const routes = [{ route_code: 'M' }];

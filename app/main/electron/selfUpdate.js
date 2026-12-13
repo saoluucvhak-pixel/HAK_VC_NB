@@ -10,8 +10,14 @@ const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '$parentPid = [int]$env:DGVC_PARENT_PID',
   '$setup = $env:DGVC_SETUP_FILE',
-  'Wait-Process -Id $parentPid -Timeout 45 -ErrorAction SilentlyContinue',
-  "Start-Process -FilePath $setup -ArgumentList @('/S', '/MODE=update', '/RELAUNCH')",
+  '$parent = Get-Process -Id $parentPid -ErrorAction SilentlyContinue',
+  'if ($null -ne $parent) {',
+  '  try { Wait-Process -InputObject $parent -Timeout 45 -ErrorAction Stop }',
+  '  catch { if (-not $parent.HasExited) { throw } }',
+  '}',
+  "$installer = Start-Process -FilePath $setup -ArgumentList @('/S', '/MODE=update', '/RELAUNCH') -PassThru",
+  '$installer.WaitForExit()',
+  'exit $installer.ExitCode',
 ].join('\n');
 
 function powershellPath(systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows') {
@@ -21,6 +27,7 @@ function powershellPath(systemRoot = process.env.SystemRoot || process.env.windi
 /** Trả { command, args, options } để spawn — không thực thi. */
 function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = process.env } = {}) {
   if (typeof setupFile !== 'string' || !setupFile || /[\0\r\n]/.test(setupFile)) throw new Error('Đường dẫn bộ cài không hợp lệ');
+  if (!Number.isInteger(parentPid) || parentPid <= 0 || parentPid > 0x7fffffff) throw new Error('PID cập nhật không hợp lệ');
   return {
     command: powershellPath(env.SystemRoot || env.windir),
     args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
@@ -28,8 +35,8 @@ function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = pr
   };
 }
 
-function launchWindowsUpdate(setupFile, spawn = require('node:child_process').spawn) {
-  const l = buildWindowsUpdateLaunch(setupFile);
+function launchWindowsUpdate(setupFile, spawn = require('node:child_process').spawn, options) {
+  const l = buildWindowsUpdateLaunch(setupFile, options);
   const child = spawn(l.command, l.args, l.options);
   if (typeof child.on === 'function') child.on('error', () => {}); // không có powershell.exe / bị chặn: không để sự kiện 'error' không được bắt làm sập tiến trình chính
   child.unref();

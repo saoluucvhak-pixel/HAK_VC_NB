@@ -22,7 +22,8 @@ test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, �
     assert.ok(!/cmd\.exe|ping/i.test(l.command + l.args.join(' ')));
     const script = decode(l.args);
     assert.equal(script, SCRIPT);
-    assert.match(script, /Wait-Process -Id \$parentPid -Timeout 45/);
+    assert.match(script, /Wait-Process -InputObject \$parent -Timeout 45 -ErrorAction Stop/);
+    assert.match(script, /exit \$installer.ExitCode/);
     assert.match(script, /-ArgumentList @\('\/S', '\/MODE=update', '\/RELAUNCH'\)/);
     for (const part of [f, ...f.split('\\').filter((x) => x.length > 3)]) assert.ok(!script.includes(part) && !l.args.join(' ').includes(part), `đường dẫn lọt vào lệnh: ${part}`);
     assert.equal(l.options.env.DGVC_SETUP_FILE, f);
@@ -31,6 +32,7 @@ test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, �
   }
   assert.throws(() => buildWindowsUpdateLaunch('a\r\nb.exe'), /không hợp lệ/);
   assert.throws(() => buildWindowsUpdateLaunch(''), /không hợp lệ/);
+  assert.throws(() => buildWindowsUpdateLaunch('setup.exe', { parentPid: 0 }), /PID/);
   let seen = null;
   launchWindowsUpdate('C:\\a b\\s.exe', (c, a, o) => { seen = { c, a, o }; return { unref() { seen.unref = true; } }; });
   assert.ok(seen.unref && seen.o.env.DGVC_SETUP_FILE === 'C:\\a b\\s.exe');
