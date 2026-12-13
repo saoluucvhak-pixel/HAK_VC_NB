@@ -11,9 +11,9 @@ const SCRIPT = [
   '$parentPid = [int]$env:DGVC_PARENT_PID',
   '$setup = $env:DGVC_SETUP_FILE',
   '$parent = Get-Process -Id $parentPid -ErrorAction SilentlyContinue',
-  'if ($null -ne $parent) {',
-  '  try { Wait-Process -InputObject $parent -Timeout 45 -ErrorAction Stop }',
-  '  catch { if (-not $parent.HasExited) { throw } }',
+  'if ($null -ne $parent -and -not $parent.WaitForExit(45000)) {',
+  "  [Console]::Error.WriteLine('DGVC updater: parent process is still running after 45 seconds.')",
+  '  exit 75',
   '}',
   "$installer = Start-Process -FilePath $setup -ArgumentList @('/S', '/MODE=update', '/RELAUNCH') -PassThru",
   '$installer.WaitForExit()',
@@ -30,7 +30,7 @@ function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = pr
   if (!Number.isInteger(parentPid) || parentPid <= 0 || parentPid > 0x7fffffff) throw new Error('PID cập nhật không hợp lệ');
   return {
     command: powershellPath(env.SystemRoot || env.windir),
-    args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
+    args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
     options: { detached: true, stdio: 'ignore', windowsHide: true, env: { ...env, DGVC_PARENT_PID: String(parentPid), DGVC_SETUP_FILE: setupFile } },
   };
 }

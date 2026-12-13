@@ -22,7 +22,8 @@ test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, �
     assert.ok(!/cmd\.exe|ping/i.test(l.command + l.args.join(' ')));
     const script = decode(l.args);
     assert.equal(script, SCRIPT);
-    assert.match(script, /Wait-Process -InputObject \$parent -Timeout 45 -ErrorAction Stop/);
+    assert.match(script, /\$parent\.WaitForExit\(45000\)/);
+    assert.match(script, /exit 75/);
     assert.match(script, /exit \$installer.ExitCode/);
     assert.match(script, /-ArgumentList @\('\/S', '\/MODE=update', '\/RELAUNCH'\)/);
     for (const part of [f, ...f.split('\\').filter((x) => x.length > 3)]) assert.ok(!script.includes(part) && !l.args.join(' ').includes(part), `đường dẫn lọt vào lệnh: ${part}`);

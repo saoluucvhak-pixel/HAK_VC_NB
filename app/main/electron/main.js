@@ -325,7 +325,7 @@ async function updateFlow({ silent }) {
     if (go.response !== 0 || closing || tasks.draining) return;
     await closeForTransition(() => {
       if (process.platform === 'win32') {
-        // PowerShell tuyệt đối chờ app thoát (Wait-Process, tối đa 45 giây) rồi cài im lặng; /MODE=update giữ dữ liệu; /RELAUNCH mở lại. Đường dẫn đi qua biến môi trường, không nội suy chuỗi lệnh.
+        // PowerShell tuyệt đối chờ app thoát (tối đa 45 giây) rồi cài im lặng; /MODE=update giữ dữ liệu; /RELAUNCH mở lại. Đường dẫn đi qua biến môi trường, không nội suy chuỗi lệnh.
         launchWindowsUpdate(file);
       } else shell.showItemInFolder(file);
     });

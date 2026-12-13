@@ -70,7 +70,8 @@ async function run() {
   const installVersion = (setup) => execFileSync(setup, ['/S', '/MODE=update', `/D=${installDir}`],
     { windowsVerbatimArguments: true, windowsHide: true, timeout: 90000, env });
   const launchTrackedUpdate = (setup, parentPid) => launchWindowsUpdate(setup, (command, args, options) => {
-    const child = spawn(command, args, { ...options, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.pipe(process.stdout, { end: false });
     child.stderr.pipe(process.stderr, { end: false });
     return child;
   }, { parentPid, env });
@@ -137,13 +138,22 @@ async function run() {
     const setup = await downloadUpdate(result.release, downloadDir, { fetchImpl: fetchAsset(sourceHash) });
     assert.equal(digest(setup), sourceHash);
     console.log('WINDOWS UPDATE: downloaded and verified candidate EXE');
-    hold = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'ignore' });
-    await once(hold, 'spawn');
+    const holder = path.join(temp, 'hold.cjs');
+    fs.writeFileSync(holder, "setInterval(() => {}, 1000); process.send('ready');");
+    hold = spawn(process.execPath, [holder], { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    const [ready] = await Promise.race([
+      once(hold, 'message'),
+      once(hold, 'exit').then(([code]) => { throw new Error(`Tiến trình thử đã thoát với mã ${code}`); }),
+    ]);
+    assert.equal(ready, 'ready');
+    assert.equal(Number(powershell('(Get-Process -Id $env:DGVC_WAIT_PID -ErrorAction Stop).Id', { DGVC_WAIT_PID: String(hold.pid) })), hold.pid);
+    const timeoutStarted = performance.now();
     const timeoutUpdate = launchTrackedUpdate(setup, hold.pid);
     timeoutUpdate.ref();
     const [timeoutExit] = await once(timeoutUpdate, 'exit');
-    assert.notEqual(timeoutExit, 0, 'Quá thời gian chờ phải từ chối gọi trình cài');
     assert.equal(hold.exitCode, null, 'Tiến trình chờ vẫn đang chạy');
+    assert.equal(timeoutExit, 75, 'Quá thời gian chờ phải từ chối gọi trình cài');
+    assert.ok(performance.now() - timeoutStarted >= 44000, 'PowerShell chưa chờ đủ thời gian');
     assert.equal(digest(asar), previousAsar, 'Hết thời gian chờ không thay chương trình');
     assert.equal(financialHash(), before);
     const holdExit = once(hold, 'exit');
