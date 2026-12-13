@@ -222,7 +222,7 @@
           ...(pcs.items || []).map((c) => h('button', {
             class: `btn small${activeCode === c.price_code ? ' primary' : ''}`,
             onclick: () => { activeCode = c.price_code; selCode.value = c.price_code; sel.value = ''; load(); }
-          }, `${c.price_code} (${c.lineCount} ĐG)`)),
+          }, `${c.price_code} (${D.vn(c.lineCount)} ĐG)`)),
           h('button', { class: 'btn small u-ml-auto', onclick: () => D.go('pricecodes', { code: activeCode }) }, 'Quản lý Mã đơn giá (Cha) →')
         );
       };

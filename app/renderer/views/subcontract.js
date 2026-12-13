@@ -25,8 +25,8 @@
         { key: 'partnerName', label: 'Tên đơn vị đối tác (gửi file)', type: 'text', placeholder: 'Ví dụ: CÔNG TY VẬN TẢI TUẤN HƯNG' },
         { key: 'batchName', label: 'Tên đợt / ghi chú', type: 'text', placeholder: 'Ví dụ: Đợt 1 - tuyến VC.007 từ 18/09 - 23/09' },
         { key: 'periodId', label: 'Kỳ tính công ty liên quan (tùy chọn)', type: 'select', options: periodOpts, full: true },
-        { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', placeholder: 'Ví dụ: 155000' },
-        { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', placeholder: 'Ví dụ: 19500' },
+        { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', money: true, placeholder: 'vd 155.000' },
+        { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', money: true, placeholder: 'vd 19.500' },
         { key: 'deductFuel', label: 'Khấu trừ tiền dầu cấp vào cước thanh toán', type: 'check', full: true },
       ], { partnerName: pv.partnerSuggested || '', batchName: '', periodId: '', rentUnitPrice: '', fuelUnitPrice: '', deductFuel: true });
       const warn = [];
@@ -73,13 +73,13 @@
             { key: 'batchName', label: 'Tên đợt', render: (r) => h('b', {}, r.batchName) },
             { key: 'partnerName', label: 'Đơn vị đối tác', render: (r) => r.partnerName || '—' },
             { key: 'periodCode', label: 'Kỳ liên quan', render: (r) => (r.periodCode ? h('span', { class: 'mono b' }, r.periodCode) : h('span', { class: 'muted' }, 'Không gán')) },
-            { key: 'summary', label: 'Phiếu cân', render: (r) => `${D.vn(r.summary.ticketCount)} phiếu · ${D.vn(r.summary.totalTon)} tấn (${r.summary.plateCount} xe)` },
+            { key: 'summary', label: 'Phiếu cân', render: (r) => `${D.vn(r.summary.ticketCount)} phiếu · ${D.vn(r.summary.totalTon, 2)} tấn (${D.vn(r.summary.plateCount)} xe)` },
             { key: 'fuel', label: 'Dầu nhận', render: (r) => `${D.vn(r.summary.fuelCount)} lần · ${D.vnAuto(r.summary.totalFuelLiter)} L` },
             { key: 'rentUnitPrice', label: 'Đơn giá thuê', render: (r) => (r.rentUnitPrice ? `${D.vn(r.rentUnitPrice)} đ/tấn` : '—') },
             { key: 'createdAt', label: 'Ngày nạp', fmt: 'date' },
             { key: 'actions', label: 'Thao tác', render: (r) => h('div', { class: 'btns' },
               h('button', { class: 'btn small primary', title: 'Đối chiếu 3 tiêu chí (phiếu cân, dầu nhận, đơn giá & thành tiền)', onclick: () => onCompare(r) }, 'Đối chiếu'),
-              D.writer() ? h('button', { class: 'btn small err', title: 'Xóa đợt này (chỉ xóa bản sao, không đụng dữ liệu của kỳ)', onclick: async () => {
+              D.writer() ? h('button', { class: 'btn small danger', title: 'Xóa đợt này (chỉ xóa bản sao, không đụng dữ liệu của kỳ)', onclick: async () => {
                 if (!(await D.confirm({ title: 'Xóa đợt', message: `Xóa đợt "${r.batchName}"? Chỉ xóa bản sao dùng để đối chiếu.`, okLabel: 'Xóa đợt', danger: true }))) return;
                 await D.api('subcontract.delete', { batchId: r.batchId });
                 D.toast(`Đã xóa đợt ${r.batchName}`, 'ok');

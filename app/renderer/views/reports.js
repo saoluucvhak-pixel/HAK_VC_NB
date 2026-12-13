@@ -198,7 +198,7 @@
     const atSel = (v) => h('select', {}, h('option', { value: 'DAU_NGAY', selected: v === 'DAU_NGAY' }, 'Đầu ngày (trước các chuyến)'), h('option', { value: 'CUOI_NGAY', selected: v !== 'DAU_NGAY' }, 'Cuối ngày (sau các chuyến)'));
     const lines = [];
     const addLine = (r = {}) => {
-      const l = { date: h('input', { type: 'date', value: r.date || '' }), odo: h('input', { type: 'number', min: '0', step: 'any', value: r.odometer ?? '', class: 'u-w-130', placeholder: 'số đồng hồ' }),
+      const l = { date: h('input', { type: 'date', value: r.date || '' }), odo: D.numberInput({ class: 'u-w-130', placeholder: 'vd 125.430', 'aria-label': 'Số đồng hồ km' }, { money: true, value: r.odometer }),
         at: atSel(r.readAt || ''), note: h('input', { type: 'text', value: r.note || '', class: 'u-w-200' }), orig: r.date || '' };
       // gợi ý: ngày 01 của tháng → đầu ngày; ngày khác → cuối ngày
       l.date.addEventListener('change', () => { if (!r.date) l.at.value = l.date.value.endsWith('-01') ? 'DAU_NGAY' : 'CUOI_NGAY'; });
@@ -219,8 +219,11 @@
           if (l.orig && l.orig !== l.date.value) rows.push({ date: l.orig, odometer: '' }); // đổi ngày chốt = xóa ngày cũ
           if (!l.date.value) { if (l.odo.value !== '') { D.toast('Có lần chốt chưa chọn ngày', 'err'); return false; } continue; }
           if (seen.has(l.date.value)) { D.toast(`Trùng ngày chốt ${D.dmy(l.date.value)}`, 'err'); return false; } seen.add(l.date.value);
-          if (l.odo.value === '' && !l.orig) continue;
-          rows.push({ date: l.date.value, odometer: l.odo.value, readAt: l.at.value, note: l.note.value });
+          const odo = D.parseVn(l.odo.value, true);
+          if (typeof odo === 'number' && !(Number.isFinite(odo) && odo >= 0)) { D.toast(`Số đồng hồ ngày ${D.dmy(l.date.value)} nhập sai — chỉ dùng chữ số, dấu chấm ngăn nghìn (vd 125.430)`, 'err'); l.odo.focus(); return false; }
+          if (odo === '' && l.orig && !l.removed && l.orig === l.date.value) { D.toast(`Số đồng hồ ngày ${D.dmy(l.date.value)} đang trống — bấm "Xóa" nếu muốn bỏ lần chốt này`, 'err'); l.odo.focus(); return false; } // ô trống do gõ nhầm không được xóa âm thầm lần chốt đã lưu
+          if (odo === '' && !l.orig) continue;
+          rows.push({ date: l.date.value, odometer: odo, readAt: l.at.value, note: l.note.value });
         }
         const r = await D.api('vehicleKm.save', { plateNo: p.plateNo, rows });
         D.toast(`Đã lưu chốt đồng hồ: thêm ${r.added} · sửa ${r.updated} · xóa ${r.deleted}`, 'ok', 7000); await reload(); return true; } }] });

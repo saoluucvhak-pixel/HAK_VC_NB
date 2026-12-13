@@ -10,7 +10,7 @@
   function thresholdCard(items, admin) {
     const cur = Object.fromEntries(items.map((c) => [c.config_key, c.config_value]));
     const val = (k) => { const n = Number(cur[k]); return Number.isFinite(n) && n > 0 && n <= 1e9 ? n : 100000; };
-    const f = D.form([...THRESHOLDS.map(([key, label]) => ({ key, label, decimal: true, readonly: !admin, hint: 'Mặc định 100.000 · tối đa 1.000.000.000' })), ...(admin ? [{ key: 'reason', label: 'Lý do thay đổi (không bắt buộc)', full: true }] : [])],
+    const f = D.form([...THRESHOLDS.map(([key, label]) => ({ key, label, money: true, readonly: !admin, hint: 'Mặc định 100.000 · tối đa 1.000.000.000' })), ...(admin ? [{ key: 'reason', label: 'Lý do thay đổi (không bắt buộc)', full: true }] : [])],
       Object.fromEntries(THRESHOLDS.map(([k]) => [k, val(k)])));
     const save = async () => {
       const bad = f.validate(); const v = f.values(); let wrong = bad.length;
@@ -195,8 +195,8 @@
             h('button', { class: 'btn primary', onclick: () => D.formModal({ title: 'Thêm xe', fields: [
             { key: 'plateNo', label: 'Biển số', required: true, hint: 'vd 92H-00057' },
             { key: 'ownerUnitCode', label: 'Chủ xe', type: 'select', options: D.unitOptions() },
-            { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', hint: 'vd 18 tấn' },
-            { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', hint: 'vd 57.82 m³' },
+            { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', max: 100, hint: 'vd 18 hoặc 18,5 tấn' },
+            { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', max: 500, hint: 'vd 57,82 m³ (dấu phẩy)' },
             { key: 'fuelCode', label: 'Mã xe trong bảng kê dầu', hint: 'vd DH_92H00057' },
             { key: 'note', label: 'Ghi chú', full: true }
           ], values: { ownerUnitCode: D.state.boot.install.unitCode },
