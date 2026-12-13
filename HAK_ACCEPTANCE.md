@@ -1,6 +1,6 @@
 # HAK_ACCEPTANCE — DGVC 1.14.0 · PR #95
 
-**Ứng viên đã qua nghiệm thu kỹ thuật. Chờ duyệt bàn giao Stable.**
+**DGVC 1.14.0 đã phát hành sau khi chủ sở hữu duyệt.**
 
 ## Phạm vi và bằng chứng
 
@@ -46,7 +46,7 @@
 | TC27 · Giao diện thuận tiện | PASS | Chromium xác nhận hiển thị lỗi nội tuyến với dữ liệu sai. Bài tương phản và bố cục CI đạt, gồm kích thước quy đổi DPI cho các màn chính. |
 | TC28 · Kiểm thử bắt buộc | PASS | JSON, SQLite, Electron, Chromium, seed, kiểm song song RC1, audit và các bài nghiệm thu Windows đều đạt trong phạm vi hồ sơ. |
 | TC29 · Phiên bản, SHA-256 và nguồn | PASS | SHA-256 tính từ EXE và ASAR giải nén khớp BUILD_INFO.json và SHA256SUMS.txt. Kiểm phiên bản, số byte và SHA commit. |
-| TC30 · Kiểm độc lập và bàn giao | NOT_RUN | Ba phát hiện của kiểm độc lập trước sửa có test hồi quy. Chưa có lượt đánh giá độc lập sau sửa. Chờ chủ sở hữu duyệt bàn giao Stable. |
+| TC30 · Kiểm độc lập và bàn giao | NOT_RUN | Ba phát hiện của kiểm độc lập trước sửa có test hồi quy. Chưa có lượt đánh giá độc lập sau sửa. Bộ cài đã bàn giao theo phê duyệt của chủ sở hữu. |
 
 ## Đóng các phát hiện trước sửa
 
@@ -63,7 +63,12 @@ Lượt chạy trước phát hiện quá trình tải cần chờ đóng tệp 
 - Đối chiếu sáu tệp đã sửa trong ASAR với mã nguồn và xác minh ASAR sạch chính sách QA. SHA nguồn, SHA-256 EXE và ID chạy cũng khớp bản ghi nguồn gốc trên GitHub.
 - Dùng mô-đun tải/cài của mã ứng viên với phản hồi GitHub giả lập, bộ cài NSIS thật và DGVC 1.13.1 thật. Ca rollback cài lại Stable thủ công sau khi mô phỏng bản cài dở. Đối chiếu cùng kỳ đã khóa trước và sau hai bước.
 
-## Giới hạn và duyệt
+## Bộ cài Stable đã phát hành
 
-- Bản ứng viên chưa ký Authenticode. Chưa có thử SmartScreen trên Desktop riêng hay bộ dữ liệu production đã kích hoạt bằng giấy phép thật.
-- Ca lỗi nâng cấp và cơ chế quay lại được ghi theo đúng phạm vi đã kiểm. Bàn giao bản Stable cần chủ sở hữu duyệt. PR vẫn mở; workflow chạy với `publish=false`.
+- Phát hành lúc 09:20 ngày 13/12/2026 giờ Việt Nam từ commit `39d085f0de2ac148fb2fe52f1d9d6ce3aee36292` của `main`. [GitHub Release](https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.14.0)
+- CI trên commit phát hành và nghiệm thu Windows đều đạt. [CI `49053982873`](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49053982873) · [Release Windows `49053994057`](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49053994057)
+- `DGVC-Setup-1.14.0.exe` có 111,775,360 byte. SHA-256 tính lại từ bộ cài đã công bố là `4c5ee7abb07f63a0e5b326f21573c115724dffefc5f9b002a21c990d12c7d44a` và khớp tệp `.sha256`. [Tải bộ cài](https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v1.14.0/DGVC-Setup-1.14.0.exe)
+
+## Giới hạn đã kiểm
+
+- Bộ cài chưa ký Authenticode. Chưa có thử SmartScreen trên Desktop riêng hay bộ dữ liệu production đã kích hoạt bằng giấy phép thật.
