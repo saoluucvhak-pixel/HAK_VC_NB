@@ -18,6 +18,8 @@ const { AppError, businessError } = require('../../shared/errors');
 const { markTx } = require('./SyncReminderService');
 const { SCHEMA } = require('../repo/JsonStore');
 const { fuelContentKey } = require('../import/fuelKey');
+const { StagingStore } = require('../util/StagingStore');
+const { atomicWriteFileSync } = require('../util/safeFile');
 
 const APP_VERSION = require('../../package.json').version;
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]`
@@ -42,7 +44,12 @@ const DATA_ORDER = ['PHIEU_CAN', 'GIAO_NHAN_DAU', 'KY_TINH', 'TRANSPORT_CALCULAT
 const TYPE_TEXT = { DANH_MUC: 'Danh mục', PHIEU_CAN: 'Phiếu cân', KY_TINH: 'Kỳ tính' };
 
 class ExchangeService {
-  constructor(store, { backup } = {}) { this.store = store; this.backup = backup; this.staged = new Map(); }
+  constructor(store, { backup, now, stagingTtlMs, stagingMax } = {}) {
+    this.store = store; this.backup = backup;
+    this._importing = new Map();
+    // 1.14.2: phiên xem trước gói tự dọn (TTL 60 phút, tối đa 10) — gói đang nhập không bao giờ bị dọn
+    this.staged = new StagingStore({ now, ttlMs: stagingTtlMs, max: stagingMax, busy: (id) => this._importing.has(id) });
+  }
 
   // ─────────────────────────── XUẤT ───────────────────────────
   async exportPackage({ packageType, targetUnitCode = '', periodIds = [], dateFrom = '', dateTo = '', plates = [], targetPath, user }) {
@@ -111,8 +118,7 @@ class ExchangeService {
       const pkgObj = { header, contentSha256, tables };
       const buf = asJson ? Buffer.from(JSON.stringify(pkgObj, null, 2), 'utf8') : zlib.gzipSync(Buffer.from(JSON.stringify(pkgObj)));
       const file = targetPath || path.join(s.root, 'exports', defaultName(header));
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, buf);
+      atomicWriteFileSync(file, buf); // 1.14.2: ghi tạm rồi đổi tên — không bao giờ để lại gói ghi dở
       const id = tx.nextId('EX', 5);
       tx.insert('EXCHANGE_LOG', { exchange_id: id, direction: 'EXPORT', package_type: packageType, file_name: path.basename(file), package_sha256: contentSha256,
         source_install_id: s.installId, source_unit_code: s.unitCode, target_unit_code: header.targetUnitCode, counts_json: JSON.stringify(counts), status: 'DONE', message: '', created_at: tx.now, created_by: user.username });
@@ -369,7 +375,6 @@ class ExchangeService {
   async importPackage({ previewId, decisions = {}, user }) {
     const st = this.staged.get(previewId); if (!st) throw new AppError('NOT_FOUND', 'Hết phiên xem trước — hãy xem trước lại gói');
     // rà soát 1.8.2: bấm "Nhập" hai lần / hai yêu cầu cùng lúc → yêu cầu sau chờ và nhận CHUNG kết quả, không ghi lần hai
-    this._importing ||= new Map();
     if (this._importing.has(previewId)) return this._importing.get(previewId);
     const p = this._importPackage(st, { previewId, decisions, user }).finally(() => this._importing.delete(previewId));
     this._importing.set(previewId, p);

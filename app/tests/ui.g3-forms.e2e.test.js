@@ -65,9 +65,9 @@ test('Form nhập liệu: lỗi nội tuyến, số kiểu Việt/quốc tế, s
     await qty.fill('18.000'); await qty.blur(); assert.equal((await page.evaluate(() => document.querySelector('.modal .form').values())).qty_liter, 18000, '18.000 = 18 nghìn (kiểu Việt)');
     await qty.fill('-100');
     assert.equal((await page.evaluate(() => document.querySelector('.modal .form').values())).qty_liter, -100);
-    await dlg.getByRole('button', { name: 'Hủy' }).click().catch(() => {});
-    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-    for (const d of await page.locator('.modal').all()) await d.getByRole('button', { name: 'Đóng' }).click().catch(() => {});
+    await dlg.getByRole('button', { name: 'Hủy' }).click(); // 1.14.2: đang nhập dở → hỏi lại, chọn "Bỏ thay đổi"
+    const ask1 = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' }); await ask1.waitFor();
+    await ask1.getByRole('button', { name: 'Bỏ thay đổi' }).click(); await dlg.waitFor({ state: 'detached' });
 
     // ── Phiếu cân: lệch cân, lỗi nội tuyến, bảo vệ mất dữ liệu ──
     await nav('Phiếu cân'); await page.getByRole('heading', { name: 'Phiếu cân' }).first().waitFor(); await page.waitForTimeout(600);
@@ -85,8 +85,10 @@ test('Form nhập liệu: lỗi nội tuyến, số kiểu Việt/quốc tế, s
     assert.match(await dr.locator('label', { hasText: 'KL hàng' }).locator('.field-err').innerText(), /Số nhập sai/);
     assert.equal(await net.evaluate((e) => e === document.activeElement), true, 'focus ô lỗi');
     // gõ dở rồi đóng → hỏi lại (không mất im lặng)
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    assert.ok(dialogs.some((m) => /chưa lưu/.test(m)), 'hỏi trước khi bỏ dữ liệu đang gõ');
+    await page.keyboard.press('Escape');
+    const ask2 = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' }); await ask2.waitFor();
+    assert.match(await ask2.innerText(), /chưa lưu/, 'hỏi trước khi bỏ dữ liệu đang gõ');
+    await ask2.getByRole('button', { name: 'Hủy' }).click(); await ask2.waitFor({ state: 'detached' });
     assert.equal(await dr.count(), 1, 'chưa đóng');
     // lưu hợp lệ: 10.000 / 30.000 / 20.000 → ghi đúng số (không lệch 1000 lần)
     const id = await page.evaluate(() => 0); void id;

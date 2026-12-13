@@ -166,7 +166,11 @@
   };
 
   // ───────── modal, drawer, hộp xác nhận ─────────
-  D.modal = ({ title, body, actions = [], wide = false, drawer = false, onClose }) => {
+  /**
+   * Hộp thoại. beforeClose (1.14.2): hàm (đồng bộ / async) chạy trước khi đóng bằng ✕, Esc, bấm nền hoặc nút có cancel:true;
+   * trả false → giữ hộp mở (vd người dùng chọn "Hủy" ở hộp hỏi bỏ thay đổi). Nút lưu (run trả khác false) đóng thẳng, không qua beforeClose.
+   */
+  D.modal = ({ title, body, actions = [], wide = false, drawer = false, onClose, beforeClose }) => {
     const opener = document.activeElement; // trả focus về nơi mở hộp thoại khi đóng
     const close = () => { ov.remove(); document.removeEventListener('keydown', esc); document.removeEventListener('keydown', trap); if (opener && opener.isConnected && opener.focus) opener.focus(); if (onClose) onClose(); };
     // Tab / Shift+Tab xoay vòng TRONG hộp (aria-modal): không rò focus ra nền
@@ -180,26 +184,39 @@
     };
     // đang nhập dở (đã gõ / chọn gì đó) → không đóng khi bấm ra ngoài; Esc thì hỏi lại để khỏi mất dữ liệu
     let dirty = false; let downOnOv = false;
-    const askClose = () => { if (!dirty || window.confirm('Đóng cửa sổ? Dữ liệu đang nhập chưa lưu sẽ mất.')) close(); };
+    let asking = false;
+    const askClose = async () => {
+      if (asking || !ov.isConnected) return;
+      if (typeof beforeClose === 'function') {
+        asking = true; let ok = false;
+        try { ok = await beforeClose(); } catch { ok = false; } finally { asking = false; }
+        if (ok !== false && ov.isConnected) close();
+        return;
+      }
+      if (!dirty || window.confirm('Đóng cửa sổ? Dữ liệu đang nhập chưa lưu sẽ mất.')) close();
+    };
     const esc = (e) => { if (e.key === 'Escape' && ov.isConnected && ov === [...document.querySelectorAll('.overlay')].pop()) askClose(); };
-    const box = h('div', { class: drawer ? 'drawer' : 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, style: wide ? { width: 'min(1100px, 96vw)' } : null },
-      h('div', { class: 'row' }, h('h2', { style: { flex: 1, margin: 0 } }, title), h('button', { class: 'btn small', 'aria-label': 'Đóng', onclick: () => askClose() }, '✕')),
+    const box = h('div', { class: drawer ? 'drawer' : `modal${wide ? ' modal-wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'row' }, h('h2', { class: 'modal-title' }, title), h('button', { class: 'btn small', 'aria-label': 'Đóng', onclick: () => askClose() }, '✕')),
       h('div', { class: 'sep' }), body,
       actions.length ? h('div', { class: 'foot' }, actions.map((a) => h('button', { class: `btn ${a.primary ? 'primary' : ''} ${a.danger ? 'danger' : ''}`, onclick: async (e) => {
+        if (a.cancel) { await askClose(); return; } // nút Hủy / Đóng: đi qua beforeClose như ✕ / Esc
         e.target.disabled = true; try { const r = await a.run(); if (r !== false) close(); } catch (err) { /* đã báo */ } finally { e.target.disabled = false; }
       } }, a.label))) : null);
     box.addEventListener('input', () => { dirty = true; }); box.addEventListener('change', () => { dirty = true; });
     // chỉ đóng khi BẤM HẲN vào nền tối (nhấn và nhả chuột đều ở nền) và chưa nhập gì — kéo bôi đen chữ ra ngoài khung không đóng
     const ov = h('div', { class: `overlay ${drawer ? 'drawer-ov' : ''}`, onmousedown: (e) => { downOnOv = e.target === ov; },
-      onclick: (e) => { if (e.target === ov && downOnOv && !dirty) close(); downOnOv = false; } }, box);
+      onclick: (e) => { if (e.target === ov && downOnOv && !dirty) { if (beforeClose) askClose(); else close(); } downOnOv = false; } }, box);
     document.body.append(ov); document.addEventListener('keydown', esc); document.addEventListener('keydown', trap);
     const first = box.querySelector('input, select, textarea') || box.querySelector('.foot button.primary, .foot button, button'); if (first) first.focus();
-    return { close, box };
+    return { close, box, requestClose: askClose };
   };
+  /** beforeClose chung cho form (1.14.2): chưa sửa gì → đóng; đã sửa → hỏi Hủy / Bỏ thay đổi / Lưu (onSave tùy chọn, trả false = lưu không được). */
+  D.draftGuard = (isDirty, { message = 'Bạn đã sửa nhưng chưa lưu. Bỏ các thay đổi này?', onSave } = {}) => () => (!isDirty() ? true : D.confirmDraft({ message, onSave }));
   D.confirm = ({ title, message, okLabel = 'Đồng ý', reason = false, danger = false }) => new Promise((resolve) => {
     const inp = reason ? h('textarea', { rows: 3, 'aria-label': 'Lý do' }) : null;
     let done = false;
-    D.modal({ title, body: h('div', {}, h('p', { style: { whiteSpace: 'pre-line' } }, message), reason ? h('label', { class: 'field' }, h('span', {}, 'Lý do (bắt buộc)'), inp) : null),
+    D.modal({ title, body: h('div', {}, h('p', { class: 'pre-line' }, message), reason ? h('label', { class: 'field' }, h('span', {}, 'Lý do (bắt buộc)'), inp) : null),
       actions: [{ label: 'Hủy', run: () => { done = true; resolve(null); } }, { label: okLabel, primary: !danger, danger, run: () => {
         if (reason && !inp.value.trim()) { D.toast('Phải nhập lý do', 'err'); return false; }
         done = true; resolve(reason ? inp.value.trim() : true); return true;
@@ -231,7 +248,7 @@
     }
     D.modal({
       title,
-      body: h('p', { 'data-no-ctrl-enter': '1', style: { whiteSpace: 'pre-line' } }, message),
+      body: h('p', { 'data-no-ctrl-enter': '1', class: 'pre-line' }, message),
       actions,
       onClose: () => { if (!done) resolve(false); },
     });
@@ -379,7 +396,7 @@
   };
   D.formModal = ({ title, fields, values, submit, wide }) => {
     const f = D.form(fields, values);
-    D.modal({ title, body: f, wide, actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu', primary: true, run: async () => {
+    D.modal({ title, body: f, wide, beforeClose: D.draftGuard(f.isDirty), actions: [{ label: 'Hủy', cancel: true }, { label: 'Lưu', primary: true, run: async () => {
       const bad = f.validate();
       if (bad.length) {
         const miss = bad.filter((x) => x.message === 'Chưa nhập').map((x) => x.label); const wrong = bad.filter((x) => x.message !== 'Chưa nhập').map((x) => x.label);
@@ -396,7 +413,7 @@
   /** Thanh phân trang: "Hiện a–b / tổng" + Trước / Sau. goto(trang) do màn hình xử lý. */
   D.pager = ({ total, page, pageSize, goto }) => {
     const pages = Math.max(1, Math.ceil(total / pageSize)); const a = total ? (page - 1) * pageSize + 1 : 0; const b = Math.min(total, page * pageSize);
-    return h('div', { class: 'row', style: { padding: '8px 14px', borderTop: '1px solid var(--line)', gap: '10px', alignItems: 'center' }, role: 'navigation', 'aria-label': 'Phân trang' },
+    return h('div', { class: 'row pager', role: 'navigation', 'aria-label': 'Phân trang' },
       h('span', { class: 'small muted grow' }, `Hiện ${D.vn(a)}–${D.vn(b)} / ${D.vn(total)}`),
       pages > 1 ? h('button', { class: 'btn small', disabled: page <= 1, onclick: () => goto(page - 1) }, '‹ Trước') : null,
       pages > 1 ? h('span', { class: 'small' }, `Trang ${D.vn(page)} / ${D.vn(pages)}`) : null,
@@ -446,7 +463,7 @@
 
   const LV = { ERROR: ['err', 'Lỗi'], WARNING: ['warn', 'Cảnh báo'], INFO: ['info', 'Thông tin'] };
   D.issueList = (issues, actions) => (issues && issues.length ? h('ul', { class: 'issues' }, issues.map((i) => { const l = LV[i.level] || LV.INFO; const a = actions ? actions(i) : null; return h('li', {},
-    h('span', { class: `tag ${l[0]}` }, l[1]), h('span', {}, i.message, a && a.length ? h('span', { class: 'btns', style: { marginTop: '6px' } }, a) : null), h('span', { class: 'mono small muted' }, i.code)); })) : h('p', { class: 'muted' }, 'Không có lỗi / cảnh báo.'));
+    h('span', { class: `tag ${l[0]}` }, l[1]), h('span', {}, i.message, a && a.length ? h('span', { class: 'btns u-mt-6' }, a) : null), h('span', { class: 'mono small muted' }, i.code)); })) : h('p', { class: 'muted' }, 'Không có lỗi / cảnh báo.'));
 
   /** Chọn file qua hộp thoại Windows (Electron). Chạy thử trên trình duyệt: nhập đường dẫn. */
   D.pickFile = async ({ title = 'Chọn file', filters, save = false, defaultPath = '' } = {}) => {
@@ -617,7 +634,7 @@
         return h('li', { class: 'nav-group' }, head, ul);
       }))),
       h('div', { class: 'me' }, h('div', {}, b.user.fullName || b.user.username), h('div', {}, 'Dữ liệu: ', h('span', { class: 'mono' }, b.install.dataFolder)),
-        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+        h('div', { class: 'chip-row' },
           h('button', { class: 'theme-btn', 'aria-label': 'Đổi giao diện sáng/tối', onclick: (e) => { D.cycleTheme(); e.currentTarget.textContent = `Giao diện: ${THEMES.find(([k]) => k === D.themePref())[1]}`; } }, `Giao diện: ${THEMES.find(([k]) => k === D.themePref())[1]}`),
           b.loginMode !== 'SINGLE' && h('button', { onclick: async () => { await D.api('auth.logout', {}, { quiet: true }).catch(() => {}); state.token = ''; state.boot = null; D.go('login'); } }, 'Đăng xuất')),
         h('label', { class: 'skin-pick' }, h('span', {}, 'Bảng màu'),
@@ -722,7 +739,7 @@
     D.state.setup = st;
     if (st && !st.error) D.setLsScope(st.installId);
     if (st && st.error) {
-      document.getElementById('root').append(h('div', { class: 'card', style: { maxWidth: '560px', margin: '48px auto' } },
+      document.getElementById('root').append(h('div', { class: 'card fatal-card' },
         h('h2', {}, 'Không mở được cấu hình hoặc dữ liệu'),
         h('p', {}, st.error.message || 'Lỗi kiểm tra trạng thái hệ thống.')));
       return;

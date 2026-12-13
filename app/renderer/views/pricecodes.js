@@ -133,8 +133,8 @@
         if (f.inputs.routeCode) f.inputs.routeCode.addEventListener('change', () => { const rc = f.inputs.routeCode.value; f.inputs.distanceKm.value = km(rc); drawRouteRef(rc); if (!uomTouched) f.inputs.calcBasis.value = routeUom(rc); relabel(); });
         relabel();
         const warn = h('div', { class: 'small u-mt-8', role: 'status', 'aria-live': 'polite' });
-        const cmp = h('div', { class: 'slip u-p-8_10 u-m-0_0_10 u-bd u-br-8 u-bg-card u-gc-full', role: 'status', 'aria-live': 'polite', style: { display: 'none' } });
-        const resetBtn = h('button', { type: 'button', class: 'btn small u-mt-4', style: { display: 'none' }, onclick: () => { contractTouched = false; syncContract(); resetBtn.style.display = 'none'; } }, 'Dùng lại ĐG dự kiến');
+        const cmp = h('div', { class: 'slip u-p-8_10 u-m-0_0_10 u-bd u-br-8 u-bg-card u-gc-full is-hidden', role: 'status', 'aria-live': 'polite' });
+        const resetBtn = h('button', { type: 'button', class: 'btn small u-mt-4 is-hidden', onclick: () => { contractTouched = false; syncContract(); resetBtn.classList.add('is-hidden'); } }, 'Dùng lại ĐG dự kiến');
         const money = (k) => (f.inputs[k] ? D.parseVn(f.inputs[k].value, true) : '');
         const syncContract = () => {
           if (method === 'CO_DINH' || !f.inputs.contractPrice) return;
@@ -144,10 +144,10 @@
           if (method === 'CO_DINH' || !f.inputs.basePriceExclVat) return;
           const ref = money('basePriceExclVat');
           const cuoc = money('newPrice'); // đơn giá tham khảo so với (1) DG_CUOC (không phải với (6))
-          if (!(ref > 0) || !(cuoc > 0)) { cmp.style.display = 'none'; return; }
+          if (!(ref > 0) || !(cuoc > 0)) { cmp.classList.add('is-hidden'); return; }
           const diff = ref - cuoc; const pct = diff / cuoc * 100;
           const word = diff === 0 ? 'bằng' : diff > 0 ? 'cao hơn' : 'thấp hơn';
-          cmp.style.display = 'block';
+          cmp.classList.remove('is-hidden');
           cmp.replaceChildren(h('b', {}, 'So sánh: '), `đơn giá tham khảo ${D.vn(ref)} đ ${word} (1) DG_CUOC ${D.vn(cuoc)} đ`,
             ...(diff === 0 ? ['.'] : [': chênh ', h('b', { class: 'money' }, `${diff > 0 ? '+' : '−'}${D.vn(Math.abs(diff))} đ`), ` (${diff > 0 ? '+' : '−'}${D.vn(Math.abs(pct), 2)}%).`]));
         };
@@ -184,9 +184,9 @@
           }
         };
         if (f.inputs.contractPrice) {
-          f.inputs.contractPrice.addEventListener('input', () => { contractTouched = true; resetBtn.style.display = ''; });
+          f.inputs.contractPrice.addEventListener('input', () => { contractTouched = true; resetBtn.classList.remove('is-hidden'); });
           f.inputs.contractPrice.closest('label').append(resetBtn);
-          if (contractTouched) resetBtn.style.display = '';
+          if (contractTouched) resetBtn.classList.remove('is-hidden');
         }
         if (f.inputs.basePriceSource) f.inputs.basePriceSource.closest('label').after(cmp);
         if (f.inputs.newPrice) f.inputs.newPrice.addEventListener('input', drawCmp);

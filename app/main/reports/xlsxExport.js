@@ -37,7 +37,7 @@ async function writeBkvc(d, file) {
   }
   const T = d.totals;
   ws.mergeCells(`A${r}:B${r}`);
-  const tv = { A: 'TỔNG CỘNG', C: T.trips, D: T.kg, E: T.ton, G: T.amount, H: T.vat, I: T.total };
+  const tv = { A: 'TỔNG CỘNG', C: T.trips, D: T.kg, E: T.mixed ? T.qtyText : T.ton, G: T.amount, H: T.vat, I: T.total };
   for (const col of 'ABCDEFGHIJ') { const c = ws.getCell(`${col}${r}`); if (tv[col] !== undefined) c.value = tv[col]; c.border = box; c.font = { name: FONT, bold: true, size: 11 };
     c.numFmt = col === 'E' ? FMT.dec2 : FMT.int; c.alignment = { horizontal: col === 'A' ? 'center' : 'right' }; }
   r++;
@@ -70,7 +70,7 @@ async function writeBkvc(d, file) {
       const row = inv.addRow([l.seq, l.description, l.uom, l.qty, l.unit_price, l.amount, l.vat_rate_pct, l.vat, l.total]);
       row.eachCell((c, i) => { c.numFmt = fm[i - 1]; c.border = box; c.font = { name: FONT, size: 10 }; c.alignment = { vertical: 'top', wrapText: i === 2 }; });
     }
-    const t = inv.addRow(['', 'TỔNG CỘNG', '', d.totals.ton, '', d.totals.amount, '', d.totals.vat, d.totals.total]);
+    const t = inv.addRow(['', 'TỔNG CỘNG', '', d.totals.mixed ? d.totals.qtyText : d.totals.ton, '', d.totals.amount, '', d.totals.vat, d.totals.total]);
     t.eachCell((c, i) => { c.numFmt = fm[i - 1]; c.border = box; c.font = { name: FONT, bold: true }; });
   }
   await wb.xlsx.writeFile(file);
@@ -367,7 +367,7 @@ async function writePricingSheet(d, file) {
   }
   r++; span(r, 1, N, 'D. GIÁ TRỊ CƯỚC THEO BẢNG XÁC NHẬN KHỐI LƯỢNG', { bold: true }); r++;
   const B = d.bkvc;
-  for (const [k, v, fmt, bold] of [[`Tổng khối lượng vận chuyển (${B.uomLabel || 'tấn'})`, B.ton, '#,##0.00'], ['Thành tiền chưa VAT (đồng)', B.amount, '#,##0'], [`Thuế GTGT ${B.vatPct}% (đồng)`, B.vat, '#,##0'], ['TỔNG GIÁ TRỊ THANH TOÁN (đồng)', B.total, '#,##0', true]]) {
+  for (const [k, v, fmt, bold] of [[`Tổng khối lượng vận chuyển (${B.uomLabel || 'tấn'})`, B.qtyText || B.ton, '#,##0.00'], ['Thành tiền chưa VAT (đồng)', B.amount, '#,##0'], [`Thuế GTGT ${B.vatPct}% (đồng)`, B.vat, '#,##0'], ['TỔNG GIÁ TRỊ THANH TOÁN (đồng)', B.total, '#,##0', true]]) {
     span(r, 1, 4, k, { border: true, bold, fill: bold ? SEC_FILL : undefined }); span(r, 5, N, v, { border: true, bold, h: 'right', fmt, fill: bold ? SEC_FILL : undefined }); r++;
   }
   span(r, 1, N, `Bằng chữ: ${B.words}`, { italic: true, border: true }); ws.getRow(r).height = 30; r++;
@@ -544,7 +544,7 @@ async function writeReconciliationStatement(d, file) {
   secRow('B. NHIÊN LIỆU (DẦU DIESEL) BÊN A ĐÃ CẤP CHO BÊN B CẤN TRỪ CƯỚC');
   itemRow(6, 'Số lượng dầu diesel thực nhận trong kỳ', 'lít', U.qty, { fmt: '#,##0.00' });
   itemRow(7, 'Đơn giá dầu diesel bình quân (chưa VAT)', 'đ/lít', U.avgPrice);
-  itemRow(8, 'TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC', 'đồng', U.amount, { bold: true });
+  itemRow(8, 'TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC (theo đơn giá chưa VAT)', 'đồng', U.amount, { bold: true });
 
   itemRow(9, 'SỐ TIỀN BÊN A CÒN PHẢI THANH TOÁN CHO BÊN B (RÒNG) = (5) − (8)', 'đồng', d.netPayable, { final: true });
   r++;

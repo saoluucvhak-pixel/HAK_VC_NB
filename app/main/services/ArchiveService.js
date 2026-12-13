@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { assertSafeEntries } = require('./backupManifest');
+const { assertZipFile, countActualBytes } = require('./zipLimits');
 const { AppError } = require('../../shared/errors');
 const { sha256, writeAtomic } = require('../repo/Journal');
 const { SCHEMA, encodeTable, decodeRows, partitionKey, relOf } = require('../repo/JsonStore');
@@ -234,9 +235,16 @@ class ArchiveService {
   async restoreFile({ file }) {
     const s = this.store;
     if (!file || !fs.existsSync(file)) throw new AppError('NOT_FOUND', `Không có file ${file || ''}`);
+    // 1.14.2: file lưu trữ là dữ liệu không tin cậy — trần dung lượng / số entry / tổng giải nén TRƯỚC khi đọc hay giải nén
+    const lim = { code: 'INTEGRITY_ERROR', what: 'File lưu trữ', action: 'nạp' };
+    assertZipFile(file, null, lim);
     let zip; try { zip = new AdmZip(file); } catch (e) { throw new AppError('INTEGRITY_ERROR', `File lưu trữ hỏng: ${e.message}`); }
+    assertZipFile(null, zip, lim);
+    countActualBytes(zip, lim);
     const mb = zip.readFile('archive-manifest.json'); if (!mb) throw new AppError('VALIDATION_FAILED', 'Không phải file lưu trữ năm DGVC');
-    const am = JSON.parse(mb); const entry = s.archives[am.year];
+    let am; try { am = JSON.parse(mb.toString('utf8')); } catch (e) { throw new AppError('INTEGRITY_ERROR', `archive-manifest.json không đọc được: ${e.message}`); }
+    if (!am || typeof am !== 'object') throw new AppError('INTEGRITY_ERROR', 'archive-manifest.json không hợp lệ');
+    const entry = s.archives[am.year];
     if (!entry) throw new AppError('VALIDATION_FAILED', `Kho dữ liệu này không có năm lưu trữ ${am.year}`);
     if (am.installId !== s.installId) throw new AppError('VALIDATION_FAILED', `File lưu trữ của bản cài khác (${am.unitCode} · ${am.installId})`);
     if (entry.manifestSha256 !== sha256(mb)) throw new AppError('INTEGRITY_ERROR', `File lưu trữ năm ${am.year} không đúng bản đã lưu trữ`);
@@ -247,7 +255,13 @@ class ArchiveService {
     let movedOld = false;
     try {
       assertSafeEntries(zip, tmp, 'File lưu trữ');
-      zip.extractAllTo(tmp, true);
+      // giải nén từng entry qua getData (đã đếm byte thực) thay cho extractAllTo — vượt trần thì dừng trước khi ghi tiếp
+      for (const e of zip.getEntries()) {
+        const to = path.join(tmp, ...e.entryName.replace(/\/+$/, '').split('/'));
+        if (e.isDirectory) { fs.mkdirSync(to, { recursive: true }); continue; }
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.writeFileSync(to, e.getData());
+      }
       this._readArchive(am.year, tmp);
       if (fs.existsSync(dir)) {
         fs.renameSync(dir, old);
@@ -260,7 +274,12 @@ class ArchiveService {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-    return { year: am.year, ok: true };
+    // 1.14.2: đổi tên thành công → dọn thư mục cũ, không để `.old-*` tích tụ (lỗi dọn chỉ cảnh báo)
+    const warnings = [];
+    if (movedOld) {
+      try { fs.rmSync(old, { recursive: true, force: true }); } catch (e) { warnings.push({ code: 'W_ARCHIVE_CLEANUP', level: 'WARNING', message: `Đã nạp lại năm ${am.year}, nhưng chưa xóa được thư mục cũ: ${e.message}` }); }
+    }
+    return { year: am.year, ok: true, warnings };
   }
 
   /** Hợp đồng / xe có dữ liệu trong năm lưu trữ (để chặn xóa / đổi biển số). */

@@ -2,7 +2,30 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
-## [1.14.1] — Bản sửa lỗi (13/12/2026; thông tin bộ cài chính thức ghi vào GitHub Release sau khi phát hành)
+## [1.14.2] — Ứng viên phát hành (nhánh `codex/1.14.2`; SHA-256 bộ cài chính thức ghi vào GitHub Release sau khi phát hành)
+- Logic:
+  - Mở màn Mã giá không còn ghi dữ liệu: `pricecodes.list` chỉ đọc, bổ sung mã mặc định thành một giao dịch riêng có chờ xong.
+  - Thầu phụ: đơn giá thuê/dầu sai (chữ, âm, > 1 tỷ) báo `VALIDATION_FAILED` kèm tên ô, không còn âm thầm thành 0.
+  - Đồng hồ km: đọc `125.430` = 125430, `1.234,5` = 1234,5; ngày không có thật (31/02) bị từ chối.
+  - Sửa phiếu cân: tính lại cờ lệch cân / khối lượng bất thường / qua đêm, đổi cờ thì bỏ xác nhận cờ cũ. Chỉ kỳ NHÁP bị đánh dấu tính lại.
+  - Sửa dòng dầu: chặn trùng nội dung với dòng khác cùng hợp đồng (`DUPLICATE`), đổi cờ thì bỏ xác nhận cờ cũ (chỉ đổi kho nhận thì giữ nguyên cờ; cờ trùng trong file nhập được giữ). Chỉ kỳ NHÁP bị đánh dấu tính lại.
+  - Kỳ có cả dòng tấn và dòng m³: tổng không còn cộng lẫn, hiện "x tấn + y m³" ở màn hình, BKVC, hóa đơn, Excel, PDF. Kỳ chỉ có tấn hoặc chỉ có m³ không đổi.
+  - Đối chiếu: bảng II cộng kg/m³ rồi mới đổi tấn, khớp mục I. Xếp hạng chuyến có thứ tự phụ (biển số, mã tuyến). Làm tròn tiền thuê HALF_UP.
+  - Dòng (8) đổi tên "TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC (theo đơn giá chưa VAT)".
+- Phân quyền: sửa mô tả dòng dầu ở kỳ đã xác nhận phải có lý do; ở kỳ đã khóa chỉ ADMIN hoặc người có quyền mở khóa (kiểm cả trong giao dịch). Giao diện ẩn Xóa khi kỳ đã xác nhận/khóa, kho nhận dầu chỉ đọc kèm dòng giải thích khi không có quyền, ô số lít / đơn giá có trần.
+- An toàn file:
+  - File đối tác (.json/.dgvc ≤ 64 MB, Excel ≤ 100 MB) kiểm dung lượng trước khi đọc; giải nén gzip ≤ 128 MB, vượt trần báo `INTEGRITY_ERROR`.
+  - File lưu trữ năm: ≤ 512 MB, ≤ 5.000 mục, giải nén ≤ 1 GB, đếm byte thực đọc ra từng mục; manifest hỏng báo `INTEGRITY_ERROR`; nạp lại xong dọn thư mục `.old-*`.
+  - Sao lưu đếm byte thực đọc ra từng mục (không chỉ tin kích thước khai trong header).
+  - Mở tệp: chặn đường dẫn mạng UNC, xét đuôi tệp trên đường dẫn thật (liên kết `.pdf` trỏ tới `.exe` bị chặn).
+  - Phiên xem trước gói `.dgvc` tự dọn (60 phút, tối đa 10). Ghi gói `.dgvc`, danh sách đợt thầu phụ và chi tiết đợt bằng tệp tạm duy nhất rồi đổi tên, thử lại khi Windows báo EPERM/EBUSY.
+- Giao diện: form có thay đổi chưa lưu (thêm/sửa danh mục, nhập tay dầu, sửa dòng dầu, chi tiết phiếu cân, sửa mô tả nhiều phiếu, đợt thầu phụ) hỏi "Bỏ thay đổi chưa lưu?" trong app thay cho hộp confirm của trình duyệt. Style nội tuyến tĩnh còn lại ở `app.js` (8 chỗ), `gate.js`, `pricecodes.js` chuyển thành class; giữ style tính theo dữ liệu (độ rộng cột, chiều cao bảng).
+- Phát hành: `release.yml` tải và xác minh bộ cài 1.14.1, kiểm cài đè thật 1.14.1 → bản mới (cùng 1.3.2, 1.12.0, 1.13.0, 1.13.1); `previousStable` trong BUILD_INFO = 1.14.1.
+- Test mới: `v1142.logic`, `v1142.security`, `ui.v1142-draft`; cập nhật `ui.modal`, `ui.g3-forms`, `ui.vn-number-1141` theo hộp hỏi lại mới.
+- Không đổi: `PRODUCT`, `appId`, khóa công khai HAK V4, HAK4–HAKA4, HAKR1/HAKRA1 production OFF (`VCNB-D05`), cấu trúc dữ liệu, cấu trúc gói `.dgvc`. `verify:seed` vẫn TẤT CẢ KHỚP EXCEL.
+
+## [1.14.1] — Stable nội bộ (13/12/2026)
+- Phát hành: commit `659f87a`, Release run `49061512250`, `DGVC-Setup-1.14.1.exe` 111.752.686 byte, SHA-256 `f2a73a3d5f26ff330312cea35de94036c843f1ed7a56b6fb28570e51ef0749c1`, https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.14.1 (chưa ký Authenticode).
 - Nhập số kiểu Việt: ô đơn giá dầu, đơn giá thuê/dầu (đối chiếu, thầu phụ), ngưỡng cảnh báo, cân lần 1/2, KL hàng gõ từng phím "19.500" lưu đúng 19500 (trước đây ô thập phân đổi thành 19,5 trong lúc gõ); ô đồng hồ km đọc "125.430" là 125430 và ô trống không còn xóa âm thầm lần chốt đã lưu; nhập Excel đọc "0.500" là 0,5 (trước đây 500), "0,500" vẫn hỏi lại như cũ.
 - Khóa kỳ: sửa/xóa phiếu cân, xóa nhiều phiếu, sửa/xóa dòng dầu kiểm lại kỳ đã xác nhận/khóa ngay trong giao dịch, nên thao tác chạy song song với Xác nhận kỳ bị chặn đúng (`E_TICKET_LOCKED`); `tickets.update` chặn KL hàng ≤ 0, giờ cân 2 trước cân 1 và đơn vị chủ hàng không có trong danh mục (cùng luật nhập Excel).
 - Quyền và danh mục: dòng dầu mở từ Kiểm tra dữ liệu chỉ cho xem với tài khoản XEM hoặc hợp đồng mà bản cài không phải bên vận chuyển; tuyến đã ngừng dùng được giữ nguyên trên phiếu cân, dòng dầu và đợt tính, ghi rõ "(không còn trong danh mục đang dùng)".
@@ -11,7 +34,8 @@ Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại �
 - Test: `race.confirm-vs-edit`, `ui.vn-number-1141`, bổ sung `import.number` và `ui.vehicle-log`; `previousStable` trong BUILD_INFO = 1.14.0.
 - Không đổi: công thức giá, cấu trúc dữ liệu, `PRODUCT`, `appId`, khóa công khai HAK V4, cấu trúc gói `.dgvc`.
 
-## [1.14.0] — Ứng viên phát hành (nhánh `codex/1.14.0`; thông tin bộ cài chính thức ghi vào `HAK_ACCEPTANCE.md` sau khi phát hành)
+## [1.14.0] — Stable nội bộ (13/12/2026)
+- Phát hành: commit `39d085f`, Release run `49053994057`, SHA-256 `4c5ee7abb07f63a0e5b326f21573c115724dffefc5f9b002a21c990d12c7d44a`, https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/tag/v1.14.0 (chưa ký Authenticode).
 - Giao diện: cửa sổ kích hoạt và cửa sổ chọn công ty dùng chung hệ thiết kế với app chính (font offline Be Vietnam Pro / IBM Plex Mono, biến màu luxe, theme Sáng/Tối, CSP cho font); `ui.contrast-scan` quét thêm hai cửa sổ này (0 lỗi trên 4 skin × Sáng/Tối); 167 style nội tuyến tĩnh chuyển thành class, views không còn mã màu hex cứng; sửa tiêu đề dài bị cắt (1093 px), cột "Xuất" ở Báo cáo bị bóp, thanh bên thu gọn khi cửa sổ ≤ 1100 px; `ui.layout-pro` kiểm không tràn ngang, bảng số canh phải + tabular-nums + tiêu đề cố định ở 1366/1093/910.
 - Nhập liệu: Giao nhận dầu cảnh báo chi tiết trước khi ghi (`acceptWarnings:false` rồi xác nhận), sửa dòng dầu có Mã tuyến, kỳ đang dùng, xác nhận cờ cảnh báo, khóa số liệu khi kỳ đã xác nhận/khóa; màn Kiểm tra dữ liệu mở được dòng dầu; lỗi nội tuyến dưới từng ô nhập (aria-invalid, focus ô lỗi đầu), cảnh báo lệch cân trong phiếu cân; ô số đọc kiểu Việt/quốc tế (xem lưu ý trong `docs/PHAT_HANH_1.14.0.md`); ADMIN chỉnh 3 ngưỡng cảnh báo nhập trong Cài đặt → Tham số tính; staging xem trước nhập Excel có TTL 60 phút và tối đa 10 lô; tự khóa màn hình sau `SESSION_IDLE_MINUTES` không thao tác (không áp dụng chế độ SINGLE).
 - Công thức (chỉ ca biên, ca thường giữ từng đồng — `verify:seed` khớp): BKVC theo biển số tách dòng khi một biển số chạy ≥ 2 tuyến khác đơn giá/ĐVT; chênh lệch làm tròn VAT (`TOTAL`) dồn vào dòng cuối có tiền; tổng tấn làm tròn 2 số lẻ khi có dòng m³; giá dầu bình quân gia quyền không chia cho 0.

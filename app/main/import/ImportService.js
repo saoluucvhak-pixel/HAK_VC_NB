@@ -19,32 +19,17 @@ const DESC_TICKET = ['row_no', 'origin', 'customer', 'ldd', 'weigh_type', 'trans
 const PAGE = 100;
 
 // GIỚI HẠN KỸ THUẬT (chặn cứng): số vượt mức này không xử lý an toàn được (tràn độ chính xác khi nhân thành tiền / lưu cột) — KHÔNG phải quy định nghiệp vụ.
-const KG_TECH_MAX = 1e9;          // kg / phiếu
+const TR = require('./ticketRules');
+const { KG_TECH_MAX } = TR;       // kg / phiếu
 const FUEL_QTY_TECH_MAX = 1e9;    // lít / dòng
 const FUEL_PRICE_TECH_MAX = 1e9;  // đ/lít
 // NGƯỠNG CẢNH BÁO (không chặn, không cắt): giá trị hợp lệ nhưng bất thường → người dùng kiểm lại trước khi xác nhận. Chưa phải quy định nghiệp vụ đã duyệt.
 // Ba ngưỡng cảnh báo (mặc định 100000: kg/phiếu = 100 tấn, lít/dòng, đ/lít) nay đọc từ CONFIG mỗi lần dùng — xem import/reviewThresholds.js.
-const KG_IMPLAUSIBLE_BELOW = 1000; // kg — dưới mức này coi là nghi đọc sai dấu ngăn cách số (xe chở dăm hàng tấn)
+// KL hàng nhỏ bất thường: xem import/ticketRules.js (KG_IMPLAUSIBLE_BELOW)
 
 const { reviewThreshold } = require('./reviewThresholds');
 
-const STAGING_TTL_MS = 60 * 60 * 1000; // lô xem trước không đụng tới quá 60 phút → bỏ khỏi bộ nhớ
-const STAGING_MAX = 10;                // tối đa 10 lô xem trước giữ trong RAM (lô cũ nhất bị bỏ trước)
-
-/** Bộ nhớ lô xem trước: tự dọn theo TTL + số lượng. Lô đang xác nhận (busy) không bao giờ bị dọn; lô đã xác nhận đã xóa riêng nên không ảnh hưởng. */
-class StagingStore {
-  constructor({ now = Date.now, ttlMs = STAGING_TTL_MS, max = STAGING_MAX, busy = () => false } = {}) { this.m = new Map(); this.now = now; this.ttlMs = ttlMs; this.max = max; this.busy = busy; }
-  _sweep() {
-    const t = this.now();
-    for (const [k, e] of this.m) if (t - e.at > this.ttlMs && !this.busy(k)) this.m.delete(k);
-    for (const k of [...this.m.keys()]) { if (this.m.size <= this.max) break; if (!this.busy(k)) this.m.delete(k); } // Map giữ thứ tự chèn/chạm: cũ nhất đứng đầu
-  }
-  get(id) { this._sweep(); const e = this.m.get(id); if (!e) return undefined; e.at = this.now(); this.m.delete(id); this.m.set(id, e); return e.v; } // chạm = còn dùng → sống tiếp, dời về cuối
-  set(id, v) { this.m.delete(id); this.m.set(id, { v, at: this.now() }); this._sweep(); return this; }
-  has(id) { this._sweep(); return this.m.has(id); }
-  delete(id) { return this.m.delete(id); }
-  get size() { this._sweep(); return this.m.size; }
-}
+const { StagingStore } = require('../util/StagingStore');
 
 class ImportService {
   _review(key) { return reviewThreshold(this.store, key); } // ngưỡng cảnh báo hiện hành (CONFIG, mặc định 100000)
@@ -472,12 +457,9 @@ class ImportService {
     const ambiguousKg = iss.some((i) => i.code === 'E_NUMBER_AMBIGUOUS');
     if (ambiguousKg) { /* đã báo lỗi chọn kiểu số — không báo thêm "KL không hợp lệ" */ }
     else if (!(typeof rec.net_kg === 'number' && rec.net_kg > 0 && rec.net_kg <= KG_TECH_MAX)) iss.push(issue('E_KG_INVALID', { rowNo, value: get(cells, 'net_kg') }));
-    else if (typeof rec.weight1_kg === 'number' && typeof rec.weight2_kg === 'number' && Math.abs(rec.net_kg - Math.abs(rec.weight2_kg - rec.weight1_kg)) > ctx.kgTol) {
-      iss.push(issue('W_KG_MISMATCH', { ticketNo: rec.ticket_no, netKg: rec.net_kg, diffKg: Math.abs(rec.weight2_kg - rec.weight1_kg) }));
-    }
-    if (typeof rec.net_kg === 'number' && rec.net_kg > this._review('IMPORT_REVIEW_KG_ABOVE') && rec.net_kg <= KG_TECH_MAX) iss.push(issue('W_KG_UNUSUAL_HIGH', { rowNo, value: rec.net_kg, max: this._review('IMPORT_REVIEW_KG_ABOVE') }));
-    // KL hàng nhỏ bất thường (xe chở dăm hàng tấn): thường do đọc sai dấu ngăn cách số → cảnh báo buộc người dùng xem lại
-    if (typeof rec.net_kg === 'number' && rec.net_kg > 0 && rec.net_kg < KG_IMPLAUSIBLE_BELOW) iss.push(issue('W_KG_IMPLAUSIBLE', { rowNo, value: rec.net_kg, min: KG_IMPLAUSIBLE_BELOW }));
+    else iss.push(...TR.kgMismatch(rec, ctx.kgTol)); // luật chung với sửa phiếu (import/ticketRules.js)
+    // KL hàng lớn / nhỏ bất thường (nhỏ: thường do đọc sai dấu ngăn cách số) → cảnh báo buộc người dùng xem lại
+    iss.push(...TR.kgRange(rec, this._review('IMPORT_REVIEW_KG_ABOVE'), rowNo));
     for (const k of ['origin', 'customer', 'ldd', 'weigh_type', 'warehouse', 'import_note']) rec[k] = M.toText(get(cells, k));
     rec.route_code = M.toText(get(cells, 'route_code')).toUpperCase();
     if (!rec.route_code) iss.push(issue('E_ROUTE_MISSING', { ticketNo: rec.ticket_no, plateNo: rec.plate_no }));
@@ -487,7 +469,7 @@ class ImportService {
     const owner = ctx.vehicles.get(rec.plate_no)?.owner_unit_code;
     rec.owner_unit_code = byName || owner || '';
     if (byName && owner && byName !== owner) iss.push(issue('W_OWNER_MISMATCH', { rowNo, value: rec.transport_unit_name, plateNo: rec.plate_no, owner }));
-    if (rec.weigh1_date && rec.weigh2_date && rec.weigh1_date !== rec.weigh2_date) iss.push(issue('W_OVERNIGHT', { count: 1 }));
+    iss.push(...TR.overnight(rec));
     rec.ticket_key = `${rec.ticket_no}|${rec.weigh1_date}|${rec.plate_no}`;
     rec.ticket_id = `PC-${crypto.createHash('sha1').update(rec.ticket_key).digest('hex').slice(0, 12)}`;
     Object.assign(rec, { flags_ack: false, flags_ack_note: '', is_deleted: false });
@@ -636,4 +618,4 @@ function publicRow(r) {
   return { rowNo: r.rowNo, status: r.status, issues: r.issues.map((i) => ({ code: i.code, level: i.level, message: i.message })), normalized: { ...r.record, raw_row_json: undefined } };
 }
 
-module.exports = { ImportService };
+module.exports = { ImportService, StagingStore };

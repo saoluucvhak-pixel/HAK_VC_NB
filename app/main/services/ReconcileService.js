@@ -16,6 +16,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { AppError } = require('../../shared/errors');
+const SF = require('../util/safeFile');
 const { buildCoverage, ticketUsage, excludedTickets, CLOSED } = require('./periodCoverage');
 const { normTickets, normFuels, extractFromObj, fuelDate } = require('../import/partnerNorm');
 const { rentLine } = require('./rentMath');
@@ -110,7 +111,7 @@ class ReconcileService {
     const ext = path.extname(filePath).toLowerCase();
     // MỌI đường đọc (gói .dgvc, .json, file đợt đã nạp) đi qua CÙNG bộ chuẩn hóa — cùng file ra cùng kết quả (dầu lấy receive_date trước)
     if (ext === '.dgvc') {
-      const pkg = this.exchange ? this.exchange.read(filePath) : JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(filePath)));
+      const pkg = this.exchange ? this.exchange.read(filePath) : SF.parseMaybeGzipJson(SF.readCapped(filePath), { name: path.basename(filePath) });
       const h = pkg.header || {};
       const ex = extractFromObj(pkg);
       const tickets = normTickets(ex.tickets); const fuelRows = normFuels(ex.fuelRows);
@@ -119,17 +120,11 @@ class ReconcileService {
       return { fileName: path.basename(filePath), sourceText: `${kind} của ${h.sourceUnitCode || 'đối tác'} (${h.createdBy || ''}, ${String(h.createdAt || '').slice(0, 10)})`, sourceUnit: h.sourceUnitCode || '', tickets, fuelRows, unreadable: [] };
     }
     if (ext === '.json') {
-      const raw = fs.readFileSync(filePath);
-      let data;
-      try {
-        data = JSON.parse(require('node:zlib').gunzipSync(raw));
-      } catch {
-        try {
-          data = JSON.parse(raw.toString('utf8'));
-        } catch (e) {
-          throw new AppError('VALIDATION_FAILED', `Không đọc được file JSON ${path.basename(filePath)}: ${e.message}`);
-        }
-      }
+      // 1.14.2: kiểm dung lượng trước khi đọc, giải nén có trần (chặn gzip bomb)
+      const data = SF.parseMaybeGzipJson(SF.readCapped(filePath), {
+        name: path.basename(filePath),
+        onBadJson: (e) => { throw new AppError('VALIDATION_FAILED', `Không đọc được file JSON ${path.basename(filePath)}: ${e.message}`); }
+      });
       const ex = extractFromObj(data);
       let srcText = `file JSON: ${path.basename(filePath)}`;
       let srcUnit = ex.partner || '';
@@ -140,6 +135,7 @@ class ReconcileService {
       return { fileName: path.basename(filePath), sourceText: srcText, sourceUnit: srcUnit, tickets: normTickets(ex.tickets), fuelRows: normFuels(ex.fuelRows), unreadable: [] };
     }
     if (!['.xlsx', '.xlsm', '.xls'].includes(ext)) throw new AppError('VALIDATION_FAILED', 'Chỉ đối chiếu được file .json, gói .dgvc hoặc file Excel (mẫu phiếu cân / mẫu dầu)');
+    SF.assertSize(filePath); // Excel ≤ 100 MB
     if (!this.importService) throw new AppError('VALIDATION_FAILED', 'ImportService chưa được khởi tạo để đọc Excel');
     const r = await this.importService.readPartnerExcel({ filePath });
     const ok = (x) => x.record.ticket_no && x.record.weigh1_date && x.record.plate_no && typeof x.record.net_kg === 'number' && x.record.net_kg > 0;

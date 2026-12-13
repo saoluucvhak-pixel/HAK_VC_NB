@@ -14,6 +14,7 @@ const { idempotentMethod } = require('./idempotent');
 const { AppError, businessError } = require('../../shared/errors');
 const { draftFinder } = require('./periodCoverage');
 const M = require('../import/mapping');
+const TR = require('../import/ticketRules');
 
 const IDENTITY = ['ticket_no', 'weigh1_date', 'plate_no'];
 const CORE = ['weigh1_time', 'weigh2_date', 'weigh2_time', 'weight1_kg', 'weight2_kg', 'net_kg', 'route_code', 'owner_unit_code'];
@@ -86,10 +87,21 @@ class TicketService {
       if (core.length && hardNow) throw businessError('E_TICKET_LOCKED', `Phiếu ${t.ticket_no} nằm trong kỳ ${hardNow.period_code} ${STATUS_TEXT[hardNow.status]} — không sửa được ${core.join(', ')}`);
       if (!hard && hardNow) this._guardDescriptive(now, reason, user);
       const patch = Object.fromEntries(fields.map((f) => [f, changes[f]]));
+      // 1.14.2: sửa cột cốt lõi → chạy lại luật cảnh báo (cùng nguồn với nhập Excel); cảnh báo đổi → bỏ "đã xem" cũ
+      const auditFields = [...fields];
+      if (core.length) {
+        const cur = tx.get('PHIEU_CAN', ticketId) || t;
+        const flags = TR.recomputeTicketFlags({ ...cur, ...patch }, cur.validation_flags, TR.ruleConfig(tx));
+        if (!TR.sameFlags(flags, cur.validation_flags)) {
+          Object.assign(patch, { validation_flags: flags, flags_ack: false, flags_ack_note: '' });
+          auditFields.push('validation_flags', 'flags_ack');
+        }
+      }
       const { before, after } = tx.update('PHIEU_CAN', ticketId, patch, { expectedRowVersion: rowVersion });
-      for (const pid of drafts) tx.update('KY_TINH', pid, { needs_recalc: true });
-      tx.audit('UPDATE', 'PHIEU_CAN', ticketId, pick(before, fields), pick(after, fields), { reason });
-      return { record: after, affectedPeriods: drafts };
+      const marked = drafts.filter((pid) => (tx.get('KY_TINH', pid) || {}).status === 'NHAP'); // chỉ kỳ còn NHÁP (kiểm trong giao dịch)
+      for (const pid of marked) tx.update('KY_TINH', pid, { needs_recalc: true });
+      tx.audit('UPDATE', 'PHIEU_CAN', ticketId, pick(before, auditFields), pick(after, auditFields), { reason });
+      return { record: after, affectedPeriods: marked };
     }, { user: user.username });
   }
 

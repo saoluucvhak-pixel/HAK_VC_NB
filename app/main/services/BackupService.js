@@ -31,6 +31,7 @@ function identity(manifest, taxCode) {
 }
 
 const MB = 1024 * 1024;
+const { countActualBytes } = require('./zipLimits');
 const MAX_ZIP_BYTES = 512 * MB; const MAX_ZIP_ENTRIES = 5000; const MAX_ZIP_INFLATED = 1024 * MB;
 function assertZipBytes(bytes, action) {
   if (bytes > MAX_ZIP_BYTES) throw new AppError('VALIDATION_FAILED',
@@ -303,6 +304,8 @@ class BackupService {
       assertZipBytes(fs.statSync(file).size, 'mở');
       try { zip = new AdmZip(file); } catch (e) { throw new AppError('INTEGRITY_ERROR', `File sao lưu hỏng: ${e.message}`); }
       assertZipLimits(zip, 'mở');
+      // 1.14.2: đếm byte THỰC đọc ra của từng entry (không chỉ tin kích thước khai trong header)
+      countActualBytes(zip, { max: MAX_ZIP_INFLATED, code: 'VALIDATION_FAILED', what: 'File sao lưu' });
     }
     const dbBuf = zip.readFile('dgvc.db');
     if (dbBuf) {

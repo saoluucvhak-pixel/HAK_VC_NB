@@ -79,8 +79,9 @@ test('1.14.1: gõ số kiểu Việt từng phím, đồng hồ km, tuyến ng�
     await w2.fill(''); await w2.pressSequentially('30.500');
     assert.equal(await w2.inputValue(), '30.500');
     assert.equal((await form.evaluate((f) => f.values())).weight2_kg, 30500, 'gõ từng phím 30.500 kg = 30.500 kg');
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    for (const d of await page.locator('.modal').all()) await d.getByRole('button', { name: /Đóng|Hủy/ }).first().click().catch(() => {});
+    await page.keyboard.press('Escape'); // 1.14.2: đã sửa → hỏi lại, chọn "Bỏ thay đổi"
+    const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' }); await ask.waitFor();
+    await ask.getByRole('button', { name: 'Bỏ thay đổi' }).click(); await dr.waitFor({ state: 'detached' });
 
     // (1) nhập tay dòng dầu: gõ từng phím đơn giá 19.500 và số lít 1.500
     await nav('Giao nhận dầu'); await page.getByRole('heading', { name: 'Giao nhận dầu' }).first().waitFor(); await page.waitForTimeout(500);

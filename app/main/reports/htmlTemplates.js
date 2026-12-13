@@ -7,7 +7,7 @@ function vn(x, d = 0) {
   return (neg ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? `,${f}` : '');
 }
 const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
-const fmtCell = (v, f) => ({ int: () => vn(v, 0), money: () => vn(v, 0), dec1: () => vn(v, 1), dec2: () => vn(v, 2), date: () => dmy(v) }[f] || (() => esc(v)))();
+const fmtCell = (v, f) => (typeof v === 'string' && v.trim() !== '' && f !== 'date' && Number.isNaN(Number(v)) ? esc(v) : null) ?? ({ int: () => vn(v, 0), money: () => vn(v, 0), dec1: () => vn(v, 1), dec2: () => vn(v, 2), date: () => dmy(v) }[f] || (() => esc(v)))();
 
 const BASE_CSS = `
 *{box-sizing:border-box}body{margin:0;font-family:"Times New Roman",Times,serif;color:#000;font-size:12.5px}
@@ -36,7 +36,7 @@ function bkvc(d) {
 <div class="title">${esc(H.title)}</div><div class="sub">${esc(H.periodText)}</div>
 <table><thead><tr><th>STT</th><th>Biển số xe</th><th>Số chuyến</th><th>Khối lượng (KG)</th><th>${qtyHdr}</th><th>Đơn giá</th><th>Thành tiền</th><th>VAT (${H.vatPct}%)</th><th>Thành tiền</th><th>Ghi chú</th></tr></thead>
 <tbody>${rows}
-<tr class="b"><td colspan="2" class="c">TỔNG CỘNG</td><td class="r">${vn(T.trips)}</td><td class="r">${vn(T.kg)}</td><td class="r">${vn(T.ton, 2)}</td><td></td>
+<tr class="b"><td colspan="2" class="c">TỔNG CỘNG</td><td class="r">${vn(T.trips)}</td><td class="r">${vn(T.kg)}</td><td class="r">${T.mixed ? esc(T.qtyText) : vn(T.ton, 2)}</td><td></td>
 <td class="r">${vn(T.amount)}</td><td class="r">${vn(T.vat)}</td><td class="r">${vn(T.total)}</td><td></td></tr></tbody></table>
 <div class="keep"><div class="words">Bằng chữ: ${esc(d.amountInWords)}</div>
 <div class="date">${esc(H.placeDate)}</div>
@@ -146,7 +146,7 @@ function pricingSheet(d) {
 ${routes}
 <h2>D. Giá trị cước theo bảng xác nhận khối lượng</h2>
 <table><colgroup><col style="width:72%"><col style="width:28%"></colgroup><tbody>
-<tr><td>Tổng khối lượng vận chuyển (${esc(B.uomLabel || 'tấn')})</td><td class="r">${vn(B.ton, 2)}</td></tr>
+<tr><td>Tổng khối lượng vận chuyển (${esc(B.uomLabel || 'tấn')})</td><td class="r">${B.qtyText ? esc(B.qtyText) : vn(B.ton, 2)}</td></tr>
 <tr><td>Thành tiền chưa VAT (đồng)</td><td class="r">${vn(B.amount)}</td></tr>
 <tr><td>Thuế GTGT ${esc(B.vatPct)}% (đồng)</td><td class="r">${vn(B.vat)}</td></tr>
 <tr class="tot"><td>TỔNG GIÁ TRỊ THANH TOÁN (đồng)</td><td class="r">${vn(B.total)}</td></tr>
@@ -291,7 +291,7 @@ ${party('BÊN B (Bên nhận vận chuyển)', C)}
   <tr class="sec"><td colspan="4">B. NHIÊN LIỆU (DẦU DIESEL) BÊN A ĐÃ CẤP CHO BÊN B CẤN TRỪ CƯỚC</td></tr>
   <tr><td class="c">6</td><td>Số lượng dầu diesel thực nhận trong kỳ</td><td class="c">lít</td><td class="r">${vn(U.qty, 2)}</td></tr>
   <tr><td class="c">7</td><td>Đơn giá dầu diesel bình quân (chưa VAT)</td><td class="c">đ/lít</td><td class="r">${vn(U.avgPrice, 2)}</td></tr>
-  <tr class="strong"><td class="c">8</td><td>TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC</td><td class="c">đồng</td><td class="r b">${vn(U.amount)}</td></tr>
+  <tr class="strong"><td class="c">8</td><td>TỔNG TIỀN DẦU DIESEL CẤN TRỪ VÀO CƯỚC (theo đơn giá chưa VAT)</td><td class="c">đồng</td><td class="r b">${vn(U.amount)}</td></tr>
 
   <tr class="final"><td class="c">9</td><td>SỐ TIỀN BÊN A CÒN PHẢI THANH TOÁN CHO BÊN B (RÒNG) = (5) − (8)</td><td class="c">đồng</td><td class="r b" style="font-size:14px;color:#0b5394">${vn(d.netPayable)}</td></tr>
 </tbody>

@@ -25,8 +25,8 @@
         { key: 'partnerName', label: 'Tên đơn vị đối tác (gửi file)', type: 'text', placeholder: 'Ví dụ: CÔNG TY VẬN TẢI TUẤN HƯNG' },
         { key: 'batchName', label: 'Tên đợt / ghi chú', type: 'text', placeholder: 'Ví dụ: Đợt 1 - tuyến VC.007 từ 18/09 - 23/09' },
         { key: 'periodId', label: 'Kỳ tính công ty liên quan (tùy chọn)', type: 'select', options: periodOpts, full: true },
-        { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', money: true, placeholder: 'vd 155.000' },
-        { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', money: true, placeholder: 'vd 19.500' },
+        { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', money: true, max: 1e9, placeholder: 'vd 155.000' },
+        { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', money: true, max: 1e9, placeholder: 'vd 19.500' },
         { key: 'deductFuel', label: 'Khấu trừ tiền dầu cấp vào cước thanh toán', type: 'check', full: true },
       ], { partnerName: pv.partnerSuggested || '', batchName: '', periodId: '', rentUnitPrice: '', fuelUnitPrice: '', deductFuel: true });
       const warn = [];
@@ -34,8 +34,8 @@
       if (pv.unreadable && pv.unreadable.length) warn.push(h('div', { class: 'card small' }, h('b', {}, `${D.vn(pv.unreadable.length)} dòng Excel không đọc được (bỏ qua): `), pv.unreadable.slice(0, 5).map((x) => `${x.sheet} dòng ${x.rowNo}: ${x.note}`).join(' · '), pv.unreadable.length > 5 ? ' …' : ''));
       const save = async (confirmDuplicate) => {
         const v = f.values();
-        return D.api('subcontract.importBatch', { filePath, periodId: v.periodId || undefined, partnerName: v.partnerName, batchName: v.batchName, rentUnitPrice: Number(v.rentUnitPrice) || 0,
-          fuelUnitPrice: Number(v.fuelUnitPrice) || 0, deductFuel: !!v.deductFuel, confirmDuplicate: !!confirmDuplicate, clientRequestId: D.rid() }, { quiet: true });
+        return D.api('subcontract.importBatch', { filePath, periodId: v.periodId || undefined, partnerName: v.partnerName, batchName: v.batchName, rentUnitPrice: v.rentUnitPrice === '' || v.rentUnitPrice == null ? 0 : v.rentUnitPrice,
+          fuelUnitPrice: v.fuelUnitPrice === '' || v.fuelUnitPrice == null ? 0 : v.fuelUnitPrice, deductFuel: !!v.deductFuel, confirmDuplicate: !!confirmDuplicate, clientRequestId: D.rid() }, { quiet: true });
       };
       D.modal({
         title: 'Lưu thành đợt để đối chiếu lại',
@@ -44,7 +44,9 @@
           h('p', { class: 'small muted' }, 'Đợt chỉ là bản sao dữ liệu của đối tác phục vụ đối chiếu — KHÔNG vào kỳ và không đổi số tiền của kỳ nào. Lưu để lần sau chọn lại, không phải chọn file.'),
           h('div', { class: 'kpis' }, kpi('Phiếu cân', D.vn(s.ticketCount), `${D.vn(s.totalTon)} tấn`, 'main'), kpi('Dầu', D.vn(s.fuelCount), `${D.vnAuto(s.totalFuelLiter)} lít`), kpi('Số xe', D.vn(s.plateCount)), kpi('Khoảng ngày', `${D.dmy(s.dateFrom)} → ${D.dmy(s.dateTo)}`)),
           ...warn, f),
-        actions: [{ label: 'Hủy', run: () => true }, { label: 'Lưu đợt', primary: true, run: async () => {
+        beforeClose: D.draftGuard(f.isDirty),
+        actions: [{ label: 'Hủy', cancel: true }, { label: 'Lưu đợt', primary: true, run: async () => {
+          const bad = f.validate(); if (bad.length) { D.toast(`Còn ${bad.length} ô chưa hợp lệ: ${bad.map((x) => x.label).join(', ')}`, 'err'); return false; } // 1.14.2
           let res;
           try { res = await save(false); } catch (err) {
             if (!(err.details && err.details.code === 'E_BATCH_DUPLICATE')) { D.toast(err.message, 'err', 9000); return false; }
