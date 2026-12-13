@@ -29,7 +29,7 @@ test('tự cập nhật: PowerShell tuyệt đối, kịch bản cố định, �
     for (const part of [f, ...f.split('\\').filter((x) => x.length > 3)]) assert.ok(!script.includes(part) && !l.args.join(' ').includes(part), `đường dẫn lọt vào lệnh: ${part}`);
     assert.equal(l.options.env.DGVC_SETUP_FILE, f);
     assert.equal(l.options.env.DGVC_PARENT_PID, '4321');
-    assert.equal(l.options.detached, true); assert.equal(l.options.windowsHide, true);
+    assert.equal(l.options.detached, false); assert.equal(l.options.windowsHide, true);
   }
   assert.throws(() => buildWindowsUpdateLaunch('a\r\nb.exe'), /không hợp lệ/);
   assert.throws(() => buildWindowsUpdateLaunch(''), /không hợp lệ/);

@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  "$ProgressPreference = 'SilentlyContinue'",
   '$parentPid = [int]$env:DGVC_PARENT_PID',
   '$setup = $env:DGVC_SETUP_FILE',
   '$parent = Get-Process -Id $parentPid -ErrorAction SilentlyContinue',
@@ -31,7 +32,9 @@ function buildWindowsUpdateLaunch(setupFile, { parentPid = process.pid, env = pr
   return {
     command: powershellPath(env.SystemRoot || env.windir),
     args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
-    options: { detached: true, stdio: 'ignore', windowsHide: true, env: { ...env, DGVC_PARENT_PID: String(parentPid), DGVC_SETUP_FILE: setupFile } },
+    // Windows PowerShell có thể thoát trước khi chạy -EncodedCommand với DETACHED_PROCESS.
+    // stdio ignore và child.unref() cho phép DGVC thoát, còn Windows tiếp tục chạy PowerShell.
+    options: { detached: false, stdio: 'ignore', windowsHide: true, env: { ...env, DGVC_PARENT_PID: String(parentPid), DGVC_SETUP_FILE: setupFile } },
   };
 }
 
