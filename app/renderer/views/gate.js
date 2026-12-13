@@ -193,7 +193,7 @@
     const npw2 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nhập lại mật khẩu mới' });
     const save = h('button', { class: 'btn primary', type: 'button' }, 'Đặt mật khẩu mới');
     const field = (label, input) => h('label', { class: 'field u-mt-8' }, h('span', {}, label), input);
-    const pwBox = h('div', { class: 'stack', style: { display: 'none' } }, legacy ? field('Tài khoản quản trị (ADMIN)', nameInput) : null, field('Mật khẩu mới', npw), field('Nhập lại mật khẩu mới', npw2),
+    const pwBox = h('div', { class: 'stack is-hidden' }, legacy ? field('Tài khoản quản trị (ADMIN)', nameInput) : null, field('Mật khẩu mới', npw), field('Nhập lại mật khẩu mới', npw2),
       h('p', { class: 'small muted' }, 'Ít nhất 8 ký tự, gồm chữ và số. Tài khoản và dữ liệu giữ nguyên.'), save);
     let ticket = '';
     const modal = D.modal({ title: 'Quên mật khẩu quản trị', body: h('div', { class: 'stack' },
@@ -207,7 +207,7 @@
     };
     load.onclick = async () => {
       const r = await R.verifyFile();
-      if (r.ok) { ticket = r.ticket; load.disabled = true; pwBox.style.display = ''; npw.focus(); say('Giấy phép hợp lệ. Đặt mật khẩu quản trị mới.', true); } else if (r.message) say(r.message, false);
+      if (r.ok) { ticket = r.ticket; load.disabled = true; pwBox.classList.remove('is-hidden'); npw.focus(); say('Giấy phép hợp lệ. Đặt mật khẩu quản trị mới.', true); } else if (r.message) say(r.message, false);
     };
     save.onclick = async () => {
       if (npw.value !== npw2.value) { say('Hai lần nhập mật khẩu không giống nhau', false); return; }
@@ -243,10 +243,10 @@
       const pw = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mật khẩu' });
       const pw2 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nhập lại mật khẩu' });
       const code = h('input', { autocomplete: 'one-time-code', autocapitalize: 'characters', maxlength: 12, 'aria-label': 'Mã kích hoạt' });
-      const codeBox = h('label', { class: 'field', style: { display: 'none', marginTop: '10px' } }, h('span', {}, 'Mã kích hoạt (do ADMIN cấp)'), code);
-      const second = h('label', { class: 'field', style: { display: 'none' } }, h('span', {}, 'Nhập lại mật khẩu mới'), pw2);
+      const codeBox = h('label', { class: 'field u-mt-10 is-hidden' }, h('span', {}, 'Mã kích hoạt (do ADMIN cấp)'), code);
+      const second = h('label', { class: 'field is-hidden' }, h('span', {}, 'Nhập lại mật khẩu mới'), pw2);
       const title = h('h2', {}, 'Đăng nhập'); const note = h('p', { class: 'small muted' });
-      const sync = () => { const first = need.has(user.value.trim().toLowerCase()); second.style.display = first ? '' : 'none'; codeBox.style.display = first && !st.firstAdminOpen ? '' : 'none'; title.textContent = first ? 'Đặt mật khẩu lần đầu' : 'Đăng nhập';
+      const sync = () => { const first = need.has(user.value.trim().toLowerCase()); second.classList.toggle('is-hidden', !first); codeBox.classList.toggle('is-hidden', !(first && !st.firstAdminOpen)); title.textContent = first ? 'Đặt mật khẩu lần đầu' : 'Đăng nhập';
         note.textContent = first ? (st.firstAdminOpen ? 'Bản cài mới — ADMIN đầu tiên đặt mật khẩu ít nhất 8 ký tự, có chữ và số.' : 'Tài khoản chưa có mật khẩu — nhập mã kích hoạt do ADMIN cấp, rồi đặt mật khẩu ít nhất 8 ký tự, có chữ và số.') : ''; };
       user.addEventListener('input', sync);
       const go = async (e) => {

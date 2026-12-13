@@ -41,10 +41,12 @@ test('Giao diện: Thêm hợp đồng — không mất dữ liệu đang nhập
     await page.mouse.click(10, 10); await page.waitForTimeout(200);
     assert.equal(await page.locator('.modal').count(), 1, 'đang nhập dở: bấm ra nền không đóng');
     assert.equal(await code.inputValue(), 'DH-HAK-TEST');
-    // Esc khi đang nhập: hỏi lại — chọn "Hủy" thì giữ nguyên
-    page.once('dialog', (d) => d.dismiss());
-    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    // Esc khi đang nhập: hỏi lại bằng hộp "Bỏ thay đổi chưa lưu?" (1.14.2, thay window.confirm) — chọn "Hủy" thì giữ nguyên
+    await page.keyboard.press('Escape');
+    const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' }); await ask.waitFor();
+    await ask.getByRole('button', { name: 'Hủy' }).click(); await ask.waitFor({ state: 'detached' });
     assert.equal(await page.locator('.modal').count(), 1);
+    assert.equal(await code.inputValue(), 'DH-HAK-TEST', 'Hủy ở hộp hỏi lại: giữ nguyên dữ liệu');
     await page.locator('.modal label.field', { hasText: /^Bên thuê/ }).locator('select').selectOption('HAK'); // ô chọn bên thuê (không lẫn ô "Tên bên thuê in trên chứng từ" có thêm ô chọn công ty)
     await page.locator('.modal').getByRole('button', { name: 'Lưu' }).click();
     await page.locator('.ct-items button', { hasText: 'DH-HAK-TEST' }).waitFor(); // 1.8.x: danh sách hợp đồng bên trái

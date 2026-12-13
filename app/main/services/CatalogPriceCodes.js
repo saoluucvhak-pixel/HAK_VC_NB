@@ -22,7 +22,7 @@ module.exports = ({ AppError, E, FORM_DEFAULTS, FORM_METHODS, FORM_SEED_DATE, MI
 
   /** Nâng cấp một lần khi mở kho: ghi price_method cho mã cũ còn rỗng theo quy tắc suy ra; chuyển dữ liệu cũ vào PT-TD (THEO_DAU). */
   async backfillCodeMethods({ user = { username: 'system' } } = {}) {
-    this.ensureDefaultMethods(user);
+    await this.ensureDefaultMethods(user); // 1.14.2: chờ ghi xong (trước đây giao dịch chạy không await)
     await this.ensureDefaultForms(user); // hạt giống Hình thức giá (HINH_THUC_GIA) — bản mới / kho cũ chưa có bảng
 
     // Chuyển toàn bộ dữ liệu đơn giá cũ (chưa gán mã, không gắn riêng hợp đồng) vào Đơn giá hình thức điều chỉnh dầu (PT-TD)
@@ -56,26 +56,22 @@ module.exports = ({ AppError, E, FORM_DEFAULTS, FORM_METHODS, FORM_SEED_DATE, MI
     return { updated: set.map((x) => x.c.price_code), mixed, legacyPrices: legacyPrices.length, legacyContracts: legacyContracts.length };
   },
 
-  ensureDefaultMethods(user = { username: 'system' }) {
+  /** Gieo mã mặc định PT-CD / PT-TD còn thiếu — 1 giao dịch, có await. Chỉ gọi lúc mở / khởi tạo kho (backfillCodeMethods), không gọi trong hàm đọc. */
+  async ensureDefaultMethods(user = { username: 'system' }) {
     const defaults = [
       { price_code: 'PT-CD', price_name: 'Đơn giá cố định', price_method: 'CO_DINH', note: 'Mỗi tuyến một đơn giá đ/tấn cố định, không tính chênh lệch dầu' },
       { price_code: 'PT-TD', price_name: 'Đơn giá điều chỉnh dầu', price_method: 'THEO_DAU', note: 'Đơn giá tính theo công thức điều chỉnh giá dầu thực tế' }
     ];
+    const missing = defaults.filter((d) => !this.store.get('MA_DON_GIA', d.price_code));
+    if (!missing.length) return [];
     const unitCode = this.store.unitCode || (this.store.all('DON_VI')[0] || {}).unit_code || 'HAK';
-    for (const d of defaults) {
-      if (!this.store.get('MA_DON_GIA', d.price_code)) {
-        this.store.transaction((tx) => {
-          tx.insert('MA_DON_GIA', {
-            price_code: d.price_code,
-            unit_code: unitCode,
-            price_name: d.price_name,
-            price_method: d.price_method,
-            status: 'ACTIVE',
-            note: d.note
-          });
-        }, { user: user.username || 'system' });
+    await this.store.transaction((tx) => {
+      for (const d of missing) {
+        if (tx.get('MA_DON_GIA', d.price_code)) continue; // giao dịch khác đã gieo trong lúc chờ hàng đợi
+        tx.insert('MA_DON_GIA', { price_code: d.price_code, unit_code: unitCode, price_name: d.price_name, price_method: d.price_method, status: 'ACTIVE', note: d.note });
       }
-    }
+    }, { user: user.username || 'system' });
+    return missing.map((d) => d.price_code);
   },
 
   _codeView(c) {
@@ -93,8 +89,8 @@ module.exports = ({ AppError, E, FORM_DEFAULTS, FORM_METHODS, FORM_SEED_DATE, MI
   },
 
   /** Cây cha–con: đơn vị → các mã đơn giá. Đơn vị không có mã vẫn hiện (để tạo mã đầu tiên). */
-  listPriceCodes({ unitCode = '', includeClosed = true, ensureDefaults = true } = {}) {
-    if (ensureDefaults) this.ensureDefaultMethods();
+  /** Thuần đọc (cả tài khoản XEM gọi): không ghi kho. Mã mặc định đã được gieo lúc mở kho (backfillCodeMethods). */
+  listPriceCodes({ unitCode = '', includeClosed = true } = {}) {
     const codes = this.store.all('MA_DON_GIA').filter((c) => (!unitCode || c.unit_code === unitCode) && (includeClosed || c.status === 'ACTIVE')).map((c) => this._codeView(c))
       .sort((a, b) => a.price_code.localeCompare(b.price_code, 'vi', { numeric: true }));
     const units = this.store.all('DON_VI').filter((u) => !unitCode || u.unit_code === unitCode).sort((a, b) => (a.sign_priority - b.sign_priority) || a.unit_code.localeCompare(b.unit_code))

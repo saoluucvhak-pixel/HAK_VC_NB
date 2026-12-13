@@ -15,9 +15,9 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const { AppError, businessError } = require('../../shared/errors');
+const SF = require('../util/safeFile');
 const { idempotentMethod } = require('./idempotent');
 const { normTickets, normFuels, extractFromObj, fuelDate } = require('../import/partnerNorm');
 const { rentLine, tonOf } = require('./rentMath');
@@ -98,9 +98,7 @@ class SubcontractService {
   _writeBatches(list) {
     fs.mkdirSync(this._batchesDir(), { recursive: true });
     const f = this._batchesFile();
-    const tmp = `${f}.tmp-${Date.now()}`;
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
-    fs.renameSync(tmp, f);
+    SF.atomicWriteFileSync(f, JSON.stringify(list, null, 2), { encoding: 'utf8' });
   }
 
   /** Chữ ký nội dung của một đợt đã lưu (đợt cũ chưa có thì tính từ file chi tiết). */
@@ -153,36 +151,26 @@ class SubcontractService {
     } else {
       if (!fs.existsSync(filePath)) throw new AppError('NOT_FOUND', `Không tìm thấy file: ${filePath}`);
       const ext = path.extname(filePath).toLowerCase();
-      fileSha256 = sha256(fs.readFileSync(filePath));
+      // 1.14.2: kiểm dung lượng TRƯỚC khi đọc (.dgvc/.json ≤ 64 MB, Excel ≤ 100 MB)
+      const fileBuf = SF.readCapped(filePath);
+      fileSha256 = sha256(fileBuf);
 
       if (ext === '.dgvc') {
         let pkg;
         if (this.exchange) {
           pkg = this.exchange.read(filePath);
         } else {
-          const raw = fs.readFileSync(filePath);
-          try {
-            pkg = JSON.parse(zlib.gunzipSync(raw));
-          } catch {
-            pkg = JSON.parse(raw.toString('utf8'));
-          }
+          pkg = SF.parseMaybeGzipJson(fileBuf, { name: path.basename(filePath) });
         }
         const parsed = extractFromObj(pkg);
         tickets = parsed.tickets;
         fuelRows = parsed.fuelRows;
         partnerSuggested = parsed.partner || '';
       } else if (ext === '.json') {
-        const raw = fs.readFileSync(filePath);
-        let data;
-        try {
-          data = JSON.parse(zlib.gunzipSync(raw));
-        } catch {
-          try {
-            data = JSON.parse(raw.toString('utf8'));
-          } catch (e) {
-            throw new AppError('VALIDATION_FAILED', `File JSON không hợp lệ: ${e.message}`);
-          }
-        }
+        const data = SF.parseMaybeGzipJson(fileBuf, {
+          name: path.basename(filePath),
+          onBadJson: (e) => { throw new AppError('VALIDATION_FAILED', `File JSON không hợp lệ: ${e.message}`); }
+        });
         const parsed = extractFromObj(data);
         tickets = parsed.tickets;
         fuelRows = parsed.fuelRows;
@@ -247,6 +235,16 @@ class SubcontractService {
    * Ghi file đợt kiểu tạm rồi đổi tên; ghi nhật ký thao tác thất bại thì HOÀN TÁC đợt và báo lỗi (không nuốt lỗi).
    */
   async importBatch({ periodId, partnerName, batchName, rentUnitPrice = 0, fuelUnitPrice = 0, deductFuel = true, filePath, jsonContent, confirmDuplicate = false, clientRequestId, user }) {
+    // 1.14.2: kiểm đơn giá như updateTerms — chữ lạ / âm / quá lớn bị chặn, không lặng lẽ thành 0
+    const prices = {};
+    for (const [field, label, v] of [['rentUnitPrice', 'Đơn giá thuê', rentUnitPrice], ['fuelUnitPrice', 'Giá dầu', fuelUnitPrice]]) {
+      const n = moneyOrEmpty(v);
+      if (n === '') { prices[field] = 0; continue; }
+      if (typeof n !== 'number' || !Number.isFinite(n)) throw new AppError('VALIDATION_FAILED', `${label} không hợp lệ — nhập số, vd 150.000`, { field });
+      if (n < 0) throw new AppError('VALIDATION_FAILED', `${label} không được âm`, { field });
+      if (n > MAX_PRICE) throw new AppError('VALIDATION_FAILED', `${label} quá lớn (tối đa ${MAX_PRICE.toLocaleString('vi-VN')})`, { field });
+      prices[field] = n;
+    }
     const preview = await this.previewBatch({ filePath, jsonContent });
     if (!preview.summary.ticketCount && !preview.summary.fuelCount) {
       throw new AppError('VALIDATION_FAILED', 'File không có dữ liệu phiếu cân hoặc dầu');
@@ -282,8 +280,8 @@ class SubcontractService {
       contractId,
       partnerName: String(partnerName || preview.partnerSuggested || '').trim(),
       batchName: String(batchName || '').trim() || `Đợt ${batchId}`,
-      rentUnitPrice: Number(rentUnitPrice) || 0,
-      fuelUnitPrice: Number(fuelUnitPrice) || 0,
+      rentUnitPrice: prices.rentUnitPrice,
+      fuelUnitPrice: prices.fuelUnitPrice,
       deductFuel: deductFuel !== false,
       summary: preview.summary,
       tickets: preview.tickets,
@@ -292,9 +290,7 @@ class SubcontractService {
       importedBy: user ? user.username : 'system'
     };
 
-    const tmpFile = `${storedFilePath}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
-    fs.writeFileSync(tmpFile, JSON.stringify(batchPayload, null, 2), 'utf8');
-    fs.renameSync(tmpFile, storedFilePath);
+    SF.atomicWriteFileSync(storedFilePath, JSON.stringify(batchPayload, null, 2), { encoding: 'utf8' });
 
     const batchMeta = {
       batchId,

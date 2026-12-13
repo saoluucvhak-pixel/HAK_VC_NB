@@ -674,3 +674,12 @@ input.kg-mismatch { border-color: var(--warn-fg); box-shadow: 0 0 0 1px var(--wa
 .kpi.warn { border-color: var(--warn-fg); background: var(--note-bg); } .kpi.warn .v { color: var(--warn-fg); }
 .money-bad { color: var(--err-fg); font-weight: 700; }
 h3 { font-size: 1rem; font-weight: 700; line-height: 1.3; margin: 0 0 8px; }
+
+/* 1.14.2 — thay style viết thẳng trong JS (app.js, gate.js, pricecodes.js) bằng lớp CSS */
+.modal.modal-wide { width: min(1100px, 96vw); }
+.modal-title { flex: 1; margin: 0; }
+.pre-line { white-space: pre-line; }
+.pager { padding: 8px 14px; border-top: 1px solid var(--line); gap: 10px; align-items: center; }
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.card.fatal-card { max-width: 560px; margin: 48px auto; }
+.is-hidden { display: none !important; }

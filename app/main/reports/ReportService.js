@@ -7,7 +7,8 @@
  *   export({report, format: XLSX|CSV|PDF|HTML, params, targetPath})
  */
 const fs = require('node:fs');
-const { bkvcFileQtyHeader } = require('./labels');
+const { bkvcFileQtyHeader, qtySplit } = require('./labels');
+const { roundDigits } = require('../engine/rounding');
 const path = require('node:path');
 const E = require('../engine');
 const { AppError } = require('../../shared/errors');
@@ -77,6 +78,8 @@ class ReportService {
     // kỳ MỚI (bản chụp có total_m3) có dòng m³: tổng = Σ số lượng tính cước từng dòng (khớp cột Khối lượng); kỳ cũ giữ đúng như trước (kg / 1000)
     const m3Snap = s.find('TRANSPORT_CALCULATION', (c) => c.period_id === periodId && c.is_current).some((c) => c.total_m3 !== '' && c.total_m3 !== undefined && c.total_m3 !== null);
     totals.ton = m3Snap && lines.some((l) => l.uom === 'M3') ? lines.reduce((a, l) => a + l.ton, 0) : totals.kg / 1000;
+    const split = qtySplit(lines);
+    if (m3Snap && split.mixed) Object.assign(totals, { ton: null, mixed: true, tonPart: split.tonPart, m3Part: split.m3Part, qtyText: split.text }); // 1.14.2: không cộng tấn với m³
     const uomLabel = !m3Snap ? 'tấn' : lines.length && lines.every((l) => l.uom === 'M3') ? 'm³' : lines.some((l) => l.uom === 'M3') ? 'tấn / m³' : 'tấn';
     const vatPct = lines.length ? Math.round(lines[0].vat_rate * 1000) / 10 : cfg.vatRate * 100;
     return {
@@ -111,7 +114,7 @@ class ReportService {
     return { title: 'DIỄN GIẢI CƯỚC VẬN CHUYỂN ĐỂ VIẾT HÓA ĐƠN', subtitle: periodText, contractCode: contract.contract_code, status: p.status, template,
       templateSource: (contract.service_desc || '').trim() ? 'HOP_DONG' : 'CONFIG', buyer: signers.customer, seller: signers.carrier, placeDate,
       company: s.get('DON_VI', contract.carrier_unit_code), columns: INVOICE_COLUMNS, rows,
-      totalsRow: { description: 'TỔNG CỘNG', qty: lines.some((l) => l.uom === 'M3') ? lines.reduce((a, l) => a + l.ton, 0) : lines.reduce((a, l) => a + l.kg, 0) / 1000, amount: sum('amount'), vat: sum('vat'), total: sum('total') } };
+      totalsRow: { description: 'TỔNG CỘNG', qty: invoiceQty(lines), amount: sum('amount'), vat: sum('vat'), total: sum('total') } };
   }
 
   /**
@@ -242,7 +245,7 @@ class ReportService {
     return { title: 'BẢNG TÍNH ĐƠN GIÁ VẬN CHUYỂN DĂM GỖ', periodText, periodCode: p.period_code, status: p.status, calcVersion: p.calc_version,
       calculatedAt: p.calculated_at || '', contractNo: contract.contract_no || contract.contract_code, contractCode: contract.contract_code,
       carrier: { ...signers.carrier, address: noCountry(signers.carrier.address) }, customer: { ...signers.customer, address: noCountry(signers.customer.address) }, signers, placeDate, routes,
-      bkvc: { ton: bk.totals.ton, uomLabel: bk.uomLabel, amount: bk.totals.amount, vat: bk.totals.vat, total: bk.totals.total, vatPct: bk.header.vatPct, words: bk.amountInWords },
+      bkvc: { ton: bk.totals.ton, qtyText: bk.totals.qtyText || '', uomLabel: bk.uomLabel, amount: bk.totals.amount, vat: bk.totals.vat, total: bk.totals.total, vatPct: bk.header.vatPct, words: bk.amountInWords },
       notes: (() => {
         const fixedRoutes = new Set(calcs.filter((c) => c.price_method === 'CO_DINH').map((c) => c.route_code));
         const fx = excluded.filter((r) => fixedRoutes.has(r.route_code)); const other = excluded.filter((r) => !fixedRoutes.has(r.route_code));
@@ -361,7 +364,7 @@ class ReportService {
     const plateMap = new Map();
     const plateOf = (plateNo) => {
       if (!plateMap.has(plateNo)) {
-        plateMap.set(plateNo, { plateNo, trips: 0, ton: 0, uom: useVolume ? 'M3' : 'TAN',
+        plateMap.set(plateNo, { plateNo, trips: 0, ton: 0, kg: 0, m3: 0, uom: useVolume ? 'M3' : 'TAN',
           freightAmount: 0, fuelQty: 0, fuelAmount: 0, netPayable: 0 });
       }
       return plateMap.get(plateNo);
@@ -369,7 +372,7 @@ class ReportService {
     for (const line of bk.lines) {
       const row = plateOf(line.plate_no);
       row.trips += line.trip_count;
-      row.ton += useVolume ? line.ton : line.kg / 1000;
+      if (useVolume) row.m3 += line.ton; else row.kg += line.kg; // 1.14.2: cộng kg từng xe rồi mới chia 1000 (không cộng dồn số lẻ)
       row.freightAmount += line.amount_incl_vat;
       row.netPayable += line.amount_incl_vat;
     }
@@ -382,6 +385,7 @@ class ReportService {
       }
     }
 
+    for (const row of plateMap.values()) { row.ton = useVolume ? (row.m3 ? roundDigits(row.m3, 2) : 0) : row.kg / 1000; delete row.kg; delete row.m3; }
     const byPlate = [...plateMap.values()].sort((a, b) => a.plateNo.localeCompare(b.plateNo));
     const rd = p.report_date || today();
 
@@ -477,6 +481,14 @@ class ReportService {
   }
 }
 
+/** Tổng cột Số lượng của diễn giải hóa đơn (1.14.2): thuần tấn = Σ kg / 1000; thuần m³ = Σ m³ làm tròn 2 số; vừa tấn vừa m³ = chữ "x tấn + y m³" (không cộng 2 đơn vị). */
+function invoiceQty(lines) {
+  if (!lines.some((l) => l.uom === 'M3')) return lines.reduce((a, l) => a + l.kg, 0) / 1000;
+  const split = qtySplit(lines);
+  if (split.mixed) return split.text;
+  const m3 = lines.reduce((a, l) => a + l.ton, 0);
+  return m3 ? roundDigits(m3, 2) : 0;
+}
 const INVOICE_COLUMNS = [['STT', 'seq', 'int'], ['Tên hàng hóa, dịch vụ (diễn giải)', 'description', 'text'], ['ĐVT', 'uom', 'text'], ['Số lượng', 'qty', 'dec2'],
   ['Đơn giá', 'unit_price', 'money'], ['Thành tiền', 'amount', 'money'], ['Thuế suất (%)', 'vat_rate_pct', 'dec1'], ['Tiền thuế GTGT', 'vat', 'money'], ['Tổng cộng', 'total', 'money']]
   .map(([header, key, fmt]) => ({ header, key, fmt }));

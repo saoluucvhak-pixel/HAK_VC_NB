@@ -8,6 +8,9 @@ const { idempotentMethod } = require('./idempotent');
 const { AppError, businessError } = require('../../shared/errors');
 const { draftFinder } = require('./periodCoverage');
 const { issue } = require('../engine/issues');
+const { fuelContentKey } = require('../import/fuelKey');
+const canUnlock = (u) => u && (u.role === 'ADMIN' || u.canUnlock);
+const sameFlags = (a, b) => [...new Set(String(a || '').split(';').filter(Boolean))].sort().join(';') === [...new Set(String(b || '').split(';').filter(Boolean))].sort().join(';');
 
 const FUEL_EDITABLE = ['receive_date', 'route_code', 'fuel_vehicle_code', 'uom', 'qty_liter', 'fuel_price_excl_vat', 'purchase_date', 'giver_unit_code', 'fuel_depot'];
 
@@ -128,14 +131,32 @@ class RecordService {
     // chỉ sửa kho nhận dầu (mô tả, không ảnh hưởng số tính) → sửa được cả khi dòng dầu đã ở kỳ đã chốt
     const descOnly = Object.keys(patch).every((k) => k === 'fuel_depot');
     const used = descOnly ? [] : this._guard(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId), `Dòng dầu ${receiptId}`);
-    const drafts = descOnly ? [] : [...new Set([...used, ...draftFinder(this.store).forFuel({ ...r, ...patch })])]; // + kỳ nháp mà số liệu mới thuộc phạm vi (đổi tuyến / hợp đồng)
+    if (descOnly) this._guardFuelDesc(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId), reason, user, receiptId); // 1.14.2: kỳ đã chốt → lý do; đã khóa → quyền mở khóa
+    // 1.14.2: sửa thành bản trùng nội dung với dòng dầu khác đang dùng (cùng hợp đồng) → chặn
+    const nextRow = { ...r, ...patch }; const keyChanged = fuelContentKey(nextRow) !== fuelContentKey(r);
+    const dupOf = (reader) => (keyChanged ? reader.all('GIAO_NHAN_DAU').find((x) => x.receipt_id !== receiptId && !x.is_deleted && x.contract_id === r.contract_id && fuelContentKey(x) === fuelContentKey(nextRow)) : null);
+    const dupErr = (d) => new AppError('DUPLICATE', `Dòng dầu sau khi sửa trùng nội dung với dòng ${d.receipt_id} (cùng ngày, xe, số lít, đơn giá, ngày mua, bên giao, tuyến) — kiểm tra lại`, { receiptId: d.receipt_id });
+    const d0 = dupOf(this.store); if (d0) throw dupErr(d0);
+    const drafts = descOnly ? [] : [...new Set([...used, ...draftFinder(this.store).forFuel(nextRow)])]; // + kỳ nháp mà số liệu mới thuộc phạm vi (đổi tuyến / hợp đồng)
     return this.store.transaction((tx) => {
       if (!descOnly) this._guard(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId, tx), `Dòng dầu ${receiptId}`); // kiểm lại trong giao dịch (kỳ có thể vừa được xác nhận)
-      const { before, after } = tx.update('GIAO_NHAN_DAU', receiptId, { ...patch, validation_flags: v.record.validation_flags }, { expectedRowVersion: rowVersion });
-      for (const p of drafts) tx.update('KY_TINH', p, { needs_recalc: true });
+      else this._guardFuelDesc(this._periodsOf('FUEL_DETAIL', 'receipt_id', receiptId, tx), reason, user, receiptId);
+      const d1 = dupOf(tx); if (d1) throw dupErr(d1);
+      const cur = tx.get('GIAO_NHAN_DAU', receiptId) || r;
+      const full = { ...patch, validation_flags: v.record.validation_flags };
+      if (!sameFlags(v.record.validation_flags, cur.validation_flags)) Object.assign(full, { flags_ack: false, flags_ack_note: '' }); // cảnh báo đổi → bỏ "đã xem" cũ
+      const { before, after } = tx.update('GIAO_NHAN_DAU', receiptId, full, { expectedRowVersion: rowVersion });
+      const marked = drafts.filter((p) => (tx.get('KY_TINH', p) || {}).status === 'NHAP'); // chỉ kỳ còn NHÁP (kiểm trong giao dịch)
+      for (const p of marked) tx.update('KY_TINH', p, { needs_recalc: true });
       tx.audit('UPDATE', 'GIAO_NHAN_DAU', receiptId, Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])), patch, { reason });
-      return { record: after, affectedPeriods: drafts };
+      return { record: after, affectedPeriods: marked };
     }, { user: user.username });
+  }
+
+  /** Sửa mô tả (kho nhận) của dòng dầu ở kỳ đã chốt — cùng luật với TicketService._guardDescriptive. */
+  _guardFuelDesc(periods, reason, user, receiptId) {
+    if (periods.some((p) => p.status !== 'NHAP') && !String(reason || '').trim()) throw new AppError('VALIDATION_FAILED', `Dòng dầu ${receiptId} đã ở kỳ đã xác nhận/khóa — phải nhập lý do`, { field: 'reason' });
+    if (periods.some((p) => p.status === 'DA_KHOA') && !canUnlock(user)) throw new AppError('FORBIDDEN', `Dòng dầu ${receiptId} ở kỳ đã khóa — chỉ ADMIN hoặc người có quyền mở khóa được sửa`);
   }
 
   /** Kiểm các dòng dầu bằng đúng bộ kiểm tra của import (một nguồn luật). */

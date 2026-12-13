@@ -11,7 +11,21 @@ const { AppError } = require('../../shared/errors');
 
 const AT = { DAU_NGAY: 'đầu ngày', CUOI_NGAY: 'cuối ngày' };
 const isBlank = (v) => v === '' || v === null || v === undefined;
-const num = (v) => (isBlank(v) ? null : Number(typeof v === 'string' ? v.trim().replace(/\s/g, '') : v));
+/** Số kiểu Việt (1.14.2): "125.430" = 125430; "125,5" = 125,5; "1.234,5" = 1234,5; số thật giữ nguyên; chữ lạ → NaN; rỗng → null. */
+const num = (v) => {
+  if (isBlank(v)) return null;
+  if (typeof v !== 'string') return Number(v);
+  const s = v.trim().replace(/\s/g, ''); if (!s) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+  if (/^\d+([.,]\d+)?$/.test(s)) return Number(s.replace(',', '.'));
+  return NaN;
+};
+/** Ngày lịch thật YYYY-MM-DD (loại 2026-02-30, 2026-13-01). */
+const isRealDay = (d) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); if (!m) return false;
+  const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return x.getUTCFullYear() === +m[1] && x.getUTCMonth() === +m[2] - 1 && x.getUTCDate() === +m[3];
+};
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
 const fmt = (n) => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
@@ -77,7 +91,7 @@ class VehicleKmService {
     const seen = new Set();
     for (const x of rows) {
       const d = String(x.date || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { errs.push(`Ngày chốt không hợp lệ: ${x.date || '(trống)'}`); continue; }
+      if (!isRealDay(d)) { errs.push(`Ngày chốt không hợp lệ: ${x.date || '(trống)'}`); continue; }
       if (seen.has(d)) { errs.push(`${dmy(d)}: trùng ngày chốt`); continue; } seen.add(d);
       const o = num(x.odometer); const old = byDate.get(d); const note = String(x.note || '').trim();
       const at = x.readAt === 'DAU_NGAY' ? 'DAU_NGAY' : 'CUOI_NGAY';
@@ -102,4 +116,4 @@ class VehicleKmService {
   }
 }
 
-module.exports = { VehicleKmService, odoOf, atOf, addDays };
+module.exports = { VehicleKmService, odoOf, atOf, addDays, num, isRealDay };

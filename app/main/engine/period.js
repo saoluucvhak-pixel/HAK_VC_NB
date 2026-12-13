@@ -16,6 +16,7 @@ const { issue } = require('./issues');
 const { buildFormulaTrace } = require('./trace');
 const { numberToVietnameseWords } = require('./words');
 const { roundDigits } = require('./rounding');
+const { qtySplit } = require('../reports/labels');
 
 const USED = new Set(['CONFIRMED', 'LOCKED']);
 const inRange = (d, from, to) => d >= from && d <= to;
@@ -378,7 +379,7 @@ function buildConfirmation(results, tickets, units, cfg, vehicles = [], routes =
     }
   }
   let lines = [...by.values()];
-  lines.sort(cfg.bkvcSort === 'TRIPS_DESC' ? (a, b) => b.tripCount - a.tripCount || (a.plateNo < b.plateNo ? -1 : 1)
+  lines.sort(cfg.bkvcSort === 'TRIPS_DESC' ? (a, b) => b.tripCount - a.tripCount || (a.plateNo < b.plateNo ? -1 : a.plateNo > b.plateNo ? 1 : (a.routeCode < b.routeCode ? -1 : a.routeCode > b.routeCode ? 1 : 0))
                                           : (a, b) => (a.plateNo < b.plateNo ? -1 : a.plateNo > b.plateNo ? 1 : (a.routeCode < b.routeCode ? -1 : 1)));
   lines = lines.map((b, i) => {
     const unitPrice = priceOf.get(b.routeCode);
@@ -414,8 +415,11 @@ function buildConfirmation(results, tickets, units, cfg, vehicles = [], routes =
   }
   const totals = lines.reduce((s, l) => ({ trips: s.trips + l.tripCount, kg: s.kg + l.kg, ton: s.ton + l.ton, amount: s.amount + l.amount, vat: s.vat + l.vat, total: s.total + l.amountInclVat }),
     { trips: 0, kg: 0, ton: 0, amount: 0, vat: 0, total: 0 });
+  const split = qtySplit(lines);
   if (!lines.some((l) => l.uom === 'M3')) {
     totals.ton = totals.kg / 1000;
+  } else if (split.mixed) { // 1.14.2: kỳ vừa tấn vừa m³ — không cộng 2 đơn vị thành một số
+    Object.assign(totals, { ton: null, mixed: true, tonPart: split.tonPart, m3Part: split.m3Part, qtyText: split.text });
   } else {
     totals.ton = roundDigits(totals.ton, 2); // loại sai số dấu phẩy động khi cộng các dòng m³ đã làm tròn 2 số (vd 0,6000000000000001)
   }
