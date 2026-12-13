@@ -1,67 +1,69 @@
 # HAK_ACCEPTANCE — DGVC 1.14.0 · PR #95
 
-**Kết luận nghiệm thu ứng viên: CHƯA ĐẠT.** Hồ sơ trình chủ sở hữu xem xét. Áp dụng [HAK Master V4.0](HAK_MASTER_V4.0.md), 30 tiêu chí TC01–TC30. Hồ sơ 1.13.1 nằm trong lịch sử Git.
+**Ứng viên đã qua nghiệm thu kỹ thuật. Chờ duyệt bàn giao Stable.**
 
 ## Phạm vi và bằng chứng
 
-- PR #95, nhánh `codex/1.14.0`, commit mã được kiểm `63f7e1996ab825412c10891a70d175a0a759855f`, đối chiếu `main` tại `c65f21dad85e1efc29c8b7accfb3b4345a7e6e1a`. Commit tài liệu này chỉ cập nhật hồ sơ nghiệm thu. [Diff ứng viên](https://github.com/saoluucvhak-pixel/HAK_VC_NB/compare/c65f21dad85e1efc29c8b7accfb3b4345a7e6e1a...63f7e1996ab825412c10891a70d175a0a759855f)
-- CI Linux của ứng viên đạt 5/5. JSON 814 đạt, 0 lỗi, 0 bỏ qua. SQLite 811 đạt, 0 lỗi, 3 bài chỉ áp dụng JSON. Hai lệnh audit ghi nhận 0 lỗ hổng. Electron ghi nhận mở lần lượt ĐH → HAKQN → HAK → ĐH, xuất PDF, tự nâng cấp kho và chờ tác vụ đang chạy. [CI #48993784047](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/48993784047)
-- Chạy lại `npm run verify:seed` với Node 24 trên Linux và fixture lưu trong repo. Kết quả **TẤT CẢ KHỚP EXCEL** cho HAKQN, ĐH và HAK. KCS chạy bộ ca biên, làm tròn 5.160 giá trị, known answer, kỳ golden và m³: 23/23 trên mỗi kho JSON và SQLite. Bố cục 1366/1093/910 đạt.
-- Rà lại bằng Chromium 153.0.8010.12 của Playwright trên Linux: `ui.contrast-scan.e2e.test.js` và `ui.layout-pro.e2e.test.js` đạt 4/4. KCS chạy `node --test tests/license-center.rc1.test.js` trong sáu tiến trình đồng thời: **66/66 đạt, 0 lỗi, 0 bỏ qua**. Chromium hệ thống của máy rà soát chặn `file:` ở lượt đầu. [CI SQLite và Chromium](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/48993784047/job/150694122737)
-- Khóa công khai HAK V4 trong ứng viên trùng byte với `main` (`1e600f3ae894fab8275aaa294a49ddc461b5ad29934c8083c7ef7ce940e692d1`). Diff không đổi mã nguồn dưới `app/main/licensing/`. Điều kiện nghiệm thu giữ `com.hakgroup.dgvc`, `vn.hakgroup.dgvc` và HAKR1/HAKRA1 production tắt.
+- Áp dụng [HAK Master V4.0](HAK_MASTER_V4.0.md). SHA mã được kiểm là `d1c849054ca7cc210941778fcc84b88241f89d02`. Hồ sơ này là thay đổi tài liệu sau khi đã chạy nghiệm thu. [PR #95](https://github.com/saoluucvhak-pixel/HAK_VC_NB/pull/95)
+- Kiểm độc lập trước vòng sửa đã xác nhận lỗi phân bổ VAT, nhập số và sao lưu. Hồ sơ trước sửa ghi 19 PASS, 8 FAIL và 3 NOT_RUN. [Hồ sơ KCS trước sửa](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/6d5246faaca3ac58b1b7244391646523cccdf8a3/HAK_ACCEPTANCE.md)
+- CI trên đúng SHA đạt 5/5 job. JSON đạt 817/817, SQLite đạt 814 với 3 bài chỉ áp dụng kho JSON. Electron và ngưỡng chất lượng đạt. Hai lượt audit báo 0 lỗ hổng. [CI](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49051183992)
+- Bộ kiểm thử trên Linux đạt 46/46 bài ở JSON và 46/46 ở SQLite, gồm VAT, giữ kỳ golden, giới hạn sao lưu, journal khôi phục, kiểm cập nhật và Chromium cho ô số. Kiểm làm tròn 5.160 giá trị Python Decimal đạt. `npm run verify:seed` ghi **TẤT CẢ KHỚP EXCEL** cho HAKQN, ĐH và HAK.
+- Kiểm định License Center RC1 với 6 tiến trình Chromium chạy song song đạt 66/66. Đối chiếu VAT bằng bảng giá trị độc lập đạt 68.921 tổ hợp có tiền dương, âm và bằng 0.
+- Định danh `com.hakgroup.dgvc`, `vn.hakgroup.dgvc`, khóa công khai chính thức, HAK4–HAKA4 và HAKR1/HAKRA1 production tiếp tục theo hồ sơ V4.0. Đối chiếu bản Windows và tệp build ở mục dưới.
 
-## Ma trận nghiệm thu
+## Ma trận 30 tiêu chí
 
-19 PASS · 8 FAIL · 3 NOT_RUN.
+**29 PASS**, **0 FAIL**, **1 NOT_RUN**, **0 N/A**
 
-| Tiêu chí | Trạng thái | Expected → Actual và giới hạn |
+| Tiêu chí | Trạng thái | Điều kiện và bằng chứng |
 |---|---|---|
-| TC01 · Đầy đủ chức năng | PASS | Luồng vận chuyển, giao nhận dầu, kỳ tính và nhập dữ liệu chạy hết các bước → `app.e2e`, `acceptance.slice-business` và Chromium đạt trên fixture. Các lỗi cụ thể ghi ở TC02–TC05. |
-| TC02 · Công thức tính chính xác | FAIL | VAT từng dòng không âm và tổng VAT khớp quy tắc → fixture chuẩn và làm tròn đạt, ca điều chỉnh giảm cho VAT âm trên một dòng (KCS-01). |
-| TC03 · Nhập, sửa, xóa | FAIL | Dữ liệu nhập đúng giá trị người dùng cung cấp hoặc báo lỗi → luồng nhập sửa đạt trong CI, nhưng bộ lọc ô số thay đổi chuỗi sai trước khi kiểm (KCS-02). |
-| TC04 · Dữ liệu sai và trùng | FAIL | Cảnh báo nghiệp vụ và từ chối số sai định dạng → test `business.legacy-and-thresholds`, `ui.g3-fuel`, `ui.g3-forms` đạt. KCS-02 xác nhận một nhóm chuỗi sai vẫn được chấp nhận. |
-| TC05 · Báo cáo, đối chiếu | FAIL | Chi tiết BKVC và tổng báo cáo phản ánh đúng số liệu → đối chiếu fixture và tổng đạt, chi tiết có VAT âm ở KCS-01. |
-| TC06 · Định dạng nhập/xuất | PASS | Excel, CSV, PDF và gói `.dgvc` đúng định dạng trong các ca thử → `excel.roundtrip`, `import.*`, `exchange.*`, `electron.hardening` và smoke đạt. |
-| TC07 · Hồ sơ in | PASS | Báo cáo xuất PDF có nội dung cần thiết → `print.layout`, smoke BKVC và bài HTML >2,5 MB đạt. Giấy in vật lý chưa thử. |
-| TC08 · Bố cục, phân trang, chữ ký | PASS | Mẫu hồ sơ có cấu trúc, ngắt trang và khu vực ký đúng trên mẫu thử → `print.layout` đạt. Phạm vi bằng chứng là HTML/PDF. |
-| TC09 · Lưu trữ ổn định | PASS | Kho mở lại và bảo toàn giao dịch khi chuyển đổi → `storage.parity`, `storage.hardening`, `storage.migrate`, fault injection và chạy lại kỳ chốt trong CI đạt. Lỗi sao lưu đánh riêng ở TC12–TC13. |
-| TC10 · Cách ly công ty | PASS | Kho và tài khoản tách biệt, phiên cũ hết hiệu lực → `company.registry` và Electron ĐH → HAKQN → HAK → ĐH đạt. |
-| TC11 · Phân quyền, bảo vệ tài khoản | PASS | Quyền ADMIN/KE_TOAN/XEM, bảo vệ ADMIN cuối và khóa màn hình theo phiên → `acceptance.slice-business`, `auth.*`, `ui.g3-idle-lock` đạt với tài khoản thử. |
-| TC12 · Sao lưu | FAIL | Gói được báo sao lưu thành công phải mở được bằng trình kiểm tra cùng phiên bản → `backup.lifecycle` đạt với dữ liệu chuẩn. KCS-03 xác nhận app báo thành công với gói vượt trần. |
-| TC13 · Khôi phục | FAIL | Có thể phục hồi từ bản sao hợp lệ do app tạo → `backup.restorefile`, `backup.restore-journal` đạt với gói nhỏ. KCS-03 xác nhận chính gói do app vừa tạo bị từ chối. |
-| TC14 · Bảo toàn dữ liệu khi nâng cấp | PASS | Windows nâng cấp từ 1.3.2 có dữ liệu thử và đối chiếu sau mở app, backup và báo cáo. Luồng cài đè các bản Stable mới hơn kiểm tệp đánh dấu và cổng kích hoạt. Dữ liệu của một bản production đã kích hoạt chưa được kiểm trong CI. |
-| TC15 · Phục hồi khi nâng cấp lỗi | NOT_RUN | Có bằng chứng lỗi di chuyển kho/khôi phục (`storage.migrate.crash`, `backup.restore-journal`). Chưa có bài làm lỗi giữa quá trình tự cập nhật Windows rồi xác minh quay lại phiên bản và dữ liệu trước đó. |
-| TC16 · Rủi ro bảo mật | PASS | Quét phụ thuộc ghi 0, bài Electron/CSV và giới hạn tệp đạt trong CI. Rà soát mã khóa quyền cửa sổ và cổng HAK. Phạm vi là những kiểm soát và các ca đã chạy. |
-| TC17 · Cấp phép offline | PASS | Đọc HAK4–HAKA4 offline bằng verifier thật → `licensing.clock-and-renewal` với golden vector và `licensing.electron` đạt. |
-| TC18 · Kích hoạt hợp lệ | PASS | Bản QA chấp nhận phản hồi hợp lệ đúng máy và yêu cầu → Electron cấp phép đạt. Phạm vi khóa QA. |
-| TC19 · Từ chối giấy phép sai | PASS | Sai máy/MST/chữ ký, hết hạn hoặc lỗi đồng hồ bị từ chối → `licensing.company`, `licensing.clock-and-renewal`, Electron đạt. |
-| TC20 · Bảo toàn giấy phép khi nâng cấp | PASS | Quy tắc tương thích và dữ liệu cấp phép QA → `licensing.clock-and-renewal` và `electron.autoupgrade` đạt. Bằng chứng production kích hoạt được ghi riêng trong phần giới hạn. |
-| TC21 · Bảo vệ khóa production | PASS | Khóa công khai khớp với main. Bước Windows kiểm ASAR production sau cài, từ chối policy QA và tệp cấp phép thử. Không có khóa riêng trong artifact ứng viên. |
-| TC22 · Cách ly QA và production | PASS | Bản QA có khóa thử chạy riêng. Runner xóa policy QA, dựng lại production và kiểm ASAR cài từ đúng EXE ứng viên. |
-| TC23 · Dựng bộ cài Windows | PASS | Chạy reusable CI trước khi dựng. NSIS `/WX` đạt cho QA và ứng viên production, upload thành công với `publish=false`. |
-| TC24 · Cài, khởi động và gỡ | PASS | Job Windows đã cài, khởi động và gỡ bản QA. Ba lượt production đã cài, cài đè, gỡ và cài lại, giữ tệp thử và mở cổng kích hoạt. |
-| TC25 · Kiểm thử nâng cấp | NOT_RUN | Bằng chứng cài đè trình bày ở phần Windows. Chưa chứng minh updater PowerShell chạy đầu-cuối và xử lý trường hợp quá 45 giây (KCS-04). |
-| TC26 · Không còn lỗi nghiêm trọng | FAIL | Kiểm độc lập phát hiện lỗi tính tiền và nhập số. CI tổng thể xanh không loại trừ các lỗi này. |
-| TC27 · Giao diện thuận tiện | FAIL | CI xác nhận tương phản và bố cục ở kích thước tương đương DPI. KCS-02 cho thấy trường số phản hồi sai khi dán chuỗi không hợp lệ. |
-| TC28 · Kiểm thử bắt buộc | PASS | CI 5/5, Electron, seed, kiểm tương phản và RC1 66/66 đều đạt. Reusable CI chạy trước Windows đã xanh. SQLite bỏ qua đúng ba bài dành riêng JSON, cả ba đã chạy trong job JSON. |
-| TC29 · Phiên bản, SHA-256 và nguồn | PASS | Tải artifact, tính lại SHA-256 của ZIP và EXE, kiểm `BUILD_INFO.json`, `SHA256SUMS.txt` và sidecar. Hash ASAR khớp giữa hai tệp metadata. Windows đã kiểm ASAR sau cài byte-for-byte với ASAR đóng gói. |
-| TC30 · Kiểm độc lập và bàn giao | NOT_RUN | KCS đã kiểm độc lập trên SHA ứng viên. Bàn giao bản Stable chờ đóng lỗi, chạy lại nghiệm thu và duyệt. |
+| TC01 · Đầy đủ chức năng | PASS | Luồng nhập phiếu cân, giao nhận dầu, tính và chốt kỳ hoàn tất trên fixture trong `app.e2e`, `acceptance.slice-business` và Chromium. |
+| TC02 · Công thức tính chính xác | PASS | Ca giảm VAT trừ lần lượt các dòng còn VAT, tổng giữ nguyên và không tạo VAT âm trên dòng tiền dương. `engine.edgecases`, `rounding`, kỳ golden và seed đều đạt. |
+| TC03 · Nhập, sửa, xóa | PASS | `ui.g3-forms` bảo toàn chuỗi sai để báo lỗi và kiểm ghi đúng số sau khi sửa. Các bài nhập, sửa, xóa nghiệp vụ trên CI đạt. |
+| TC04 · Dữ liệu sai và trùng | PASS | Từ chối `75kg2`, `1e3`, hậu tố tiền và khoảng trắng sai nhóm. Luồng số âm bù trừ, nhập kiểu Việt/quốc tế, cảnh báo dầu và kiểm trùng đạt. |
+| TC05 · Báo cáo, đối chiếu | PASS | BKVC đúng cả chi tiết lẫn tổng ở ca VAT hồi quy. Báo cáo fixture và `compare.excel`, `reconcile.*` trong CI đạt. |
+| TC06 · Định dạng nhập/xuất | PASS | Kiểm Excel, CSV, PDF và gói `.dgvc` trong `excel.roundtrip`, `import.*`, `exchange.*` và bài smoke. |
+| TC07 · Hồ sơ in | PASS | `print.layout` và Electron xuất PDF. Ca HTML trên 2,5 MB kiểm lớp dựng tài liệu; máy in vật lý ngoài phạm vi lần này. |
+| TC08 · Bố cục, phân trang, chữ ký | PASS | Mẫu HTML/PDF có bố cục, ngắt trang và vùng ký đúng trong `print.layout`. |
+| TC09 · Lưu trữ ổn định | PASS | `storage.parity`, kiểm WAL và di chuyển kho, journal và kỳ đã chốt đạt trên dữ liệu thử. |
+| TC10 · Cách ly công ty | PASS | Electron ĐH → HAKQN → HAK → ĐH xác minh kho và tài khoản riêng, phiên cũ bị từ chối. |
+| TC11 · Phân quyền, bảo vệ tài khoản | PASS | `acceptance.slice-business`, `auth.*` và khóa màn hình xác minh các vai trò, ADMIN cuối và phiên trên fixture. |
+| TC12 · Sao lưu | PASS | Cùng giới hạn số mục và dung lượng khi tạo/mở ZIP. Bản vượt trần bị từ chối trước khi ghi, mirror hoặc xoay vòng. Test JSON và SQLite giữ nguyên nguồn và bản tốt. |
+| TC13 · Khôi phục | PASS | ZIP được chấp nhận vẫn mở lại được. `backup.lifecycle`, `backup.restorefile` và `backup.restore-journal` kiểm khôi phục và journal trên dữ liệu thử. |
+| TC14 · Bảo toàn dữ liệu khi nâng cấp | PASS | QA nâng cấp có dữ liệu từ 1.3.2 giữ nguyên nghiệp vụ, sau đó cài đè các bản production 1.12.0, 1.13.0 và 1.13.1. Bài tự cập nhật và phục hồi cũng giữ cùng SHA-256 dữ liệu nghiệp vụ của kỳ đã khóa. |
+| TC15 · Phục hồi khi nâng cấp lỗi | PASS | Mô phỏng cài dở chương trình rồi cài lại thủ công bản Stable 1.13.1. Mở được DGVC, ASAR về đúng hash cũ và dữ liệu kỳ khóa giữ nguyên. |
+| TC16 · Rủi ro bảo mật | PASS | Audit CI, khóa quyền Electron, kiểm tệp và các giới hạn đã chạy. Kiểm thử tập trung vào các kiểm soát của ứng viên. |
+| TC17 · Cấp phép offline | PASS | Golden vector HAK4–HAKA4 và Electron cấp phép chạy qua verifier thật. |
+| TC18 · Kích hoạt hợp lệ | PASS | Electron chấp nhận giấy phép đúng máy và yêu cầu trong môi trường khóa QA. |
+| TC19 · Từ chối giấy phép sai | PASS | Từ chối sai MST, máy, chữ ký, hết hạn và lỗi đồng hồ trong `licensing.company`, `licensing.clock-and-renewal` và Electron. |
+| TC20 · Bảo toàn giấy phép khi nâng cấp | PASS | Các bài tương thích và nâng cấp trong phạm vi QA/legacy đạt. Bản đã kích hoạt bằng giấy phép production thật ngoài phạm vi bằng chứng hiện có. |
+| TC21 · Bảo vệ khóa production | PASS | Bản production xác minh khóa công khai chính thức, quy trình chỉ sinh khóa thử cho QA. |
+| TC22 · Cách ly QA và production | PASS | Dựng QA riêng, xóa chính sách QA và kết quả build thử trước khi dựng lại production. ASAR của bản cài kiểm sạch chính sách thử. |
+| TC23 · Dựng bộ cài Windows | PASS | Dựng bản QA và ứng viên Windows x64 bằng NSIS /WX, kiểm phiên bản trên bộ cài. |
+| TC24 · Cài, khởi động và gỡ | PASS | Cài mới, khởi động EXE, gỡ và cài lại; thư mục dữ liệu được giữ. |
+| TC25 · Kiểm thử nâng cấp | PASS | Kiểm bộ cài production ba bản nguồn, sai SHA-256, hết 45 giây chưa thoát, cài bản 1.14.0 sau khi bản cũ thoát và tự mở lại. |
+| TC26 · Không còn lỗi nghiêm trọng | PASS | Ba lỗi có test hồi quy đạt. Các đường cài mới, nâng cấp và phục hồi đã kiểm đều đạt. |
+| TC27 · Giao diện thuận tiện | PASS | Chromium xác nhận hiển thị lỗi nội tuyến với dữ liệu sai. Bài tương phản và bố cục CI đạt, gồm kích thước quy đổi DPI cho các màn chính. |
+| TC28 · Kiểm thử bắt buộc | PASS | JSON, SQLite, Electron, Chromium, seed, kiểm song song RC1, audit và các bài nghiệm thu Windows đều đạt trong phạm vi hồ sơ. |
+| TC29 · Phiên bản, SHA-256 và nguồn | PASS | SHA-256 tính từ EXE và ASAR giải nén khớp BUILD_INFO.json và SHA256SUMS.txt. Kiểm phiên bản, số byte và SHA commit. |
+| TC30 · Kiểm độc lập và bàn giao | NOT_RUN | Ba phát hiện của kiểm độc lập trước sửa có test hồi quy. Chưa có lượt đánh giá độc lập sau sửa. Chờ chủ sở hữu duyệt bàn giao Stable. |
 
-## Phát hiện của KCS độc lập
+## Đóng các phát hiện trước sửa
 
-1. **KCS-01 · VAT âm khi làm tròn trên tổng.** Với fixture ba dòng có thành tiền 7, 7 và 1 đồng, VAT 8%, `HALF_EVEN`, chế độ `TOTAL`, nhận VAT 1, 1 và −1 đồng. Tổng đúng 1 đồng nhưng chi tiết dòng cuối sai. Kiểm bằng `buildConfirmation` trên đúng SHA. Điều kiện đóng: thêm ca giảm VAT, giữ tổng và quy tắc làm tròn hiện hành, không phát sinh VAT âm và đối chiếu lại fixture chính thức. [period.js](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/63f7e1996ab825412c10891a70d175a0a759855f/app/main/engine/period.js#L387-L402)
-2. **KCS-02 · Ký tự sai trong ô số bị bỏ trước khi kiểm.** Rà lại hàm nhập số trên đúng SHA, chuỗi `75kg2` được chuyển thành `752`, `1e3` thành `13`. Giá trị sau khi chuyển đi qua parser như số hợp lệ. Điều kiện đóng: báo lỗi nội tuyến với chuỗi sai thay vì sửa thành giá trị khác, kiểm bằng thao tác dán trong Chromium và giữ các định dạng Việt/quốc tế đã hỗ trợ. [app.js](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/63f7e1996ab825412c10891a70d175a0a759855f/app/renderer/app.js#L275-L317)
-3. **KCS-03 · Giới hạn phục hồi chưa đồng nhất với bước tạo sao lưu.** KCS dùng kho DH và 5.001 tệp JSON thử. App báo sao lưu thành công, ZIP 781.044 byte. Gọi kiểm tra trên chính tệp này bị từ chối vì 5.024 mục vượt trần 5.000. Điều kiện đóng: kiểm trần trước khi công bố sao lưu thành công, đồng bộ điều kiện kiểm tra khi tạo và khi mở, bổ sung bài round-trip ở biên. [BackupService.js](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/63f7e1996ab825412c10891a70d175a0a759855f/app/main/services/BackupService.js#L145-L177)
-4. **KCS-04 · Đường tự cập nhật khi app chưa thoát.** Helper bỏ qua lỗi từ lệnh chờ và tiếp tục gọi Setup khi hết thời gian. Setup có kiểm tiến trình đang mở, nên rà mã chưa xác nhận mất dữ liệu. Cần bài Windows cho trường hợp quá 45 giây, lỗi gọi trình cài và hành vi quay lại/hiển thị lỗi. [selfUpdate.js](https://github.com/saoluucvhak-pixel/HAK_VC_NB/blob/63f7e1996ab825412c10891a70d175a0a759855f/app/main/electron/selfUpdate.js#L9-L15)
+1. **VAT âm trên dòng BKVC.** `engine.edgecases.test.js` kiểm ca trừ vào một và nhiều dòng, giữ đúng tổng và giữ nguyên dòng không có VAT. Seed ba nhà máy và các ca làm tròn đối chiếu vẫn khớp.
+2. **Ô số làm biến dạng dữ liệu sai.** `ui.g3-forms.e2e.test.js` kiểm chuỗi sai ngay ở trường số lượng, lỗi nội tuyến, số âm, dấu phân cách hợp lệ và lưu giá trị hợp lệ.
+3. **Backup tạo thành công nhưng tự từ chối phục hồi.** `storage.limits.test.js` dùng chính BackupService ở cả hai kho với hơn 5.000 tệp thử nhỏ. Sao lưu vượt trần báo lỗi trước khi thay bản tốt; vẫn kiểm lại được bản tốt đã tạo.
 
-## Windows và ứng viên bộ cài
+## Windows và artifact ứng viên
 
-- [Windows run 49041149282](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49041149282), [job Windows 150849525997](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49041149282/job/150849525997) · **SUCCESS** và bước tạo GitHub Release được bỏ qua.
-- QA: cài mới và nâng cấp từ 1.3.2 có dữ liệu thử, kiểm HAK V4, Excel/PDF, backup/restore và gỡ giữ dữ liệu. Ứng viên production: kiểm cài đè từ 1.12.0, 1.13.0 và 1.13.1, kiểm khóa công khai chính thức, ASAR cài đặt, gỡ/cài lại và chặn Setup khi tiến trình đang mở. Ba lượt production chỉ mở tới cổng kích hoạt và kiểm giữ tệp đánh dấu.
-- [Artifact ứng viên 16645373400](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49041149282/artifacts/16645373400) gồm EXE, tệp `.sha256`, `BUILD_INFO.json` và `SHA256SUMS.txt`. Tải qua trình kết nối GitHub và tính lại SHA-256 trên Linux. ZIP `b0ce79515ee20e9ed318fb403ab483279119b8037a921e434a83f4f3a01c23af` khớp digest GitHub. EXE **111.767.411 byte**, SHA-256 `e799995a5ac66a76e768559b637eb627df939cc6c45ded33dcbbfdb71f794601`; khớp hai tệp checksum, metadata và chứng thực nguồn gốc theo đúng SHA mã.
-- `appAsarSha256` là `d6e0250db289de36c61f7490a75583e9a803a8567544d261fdb06145fa15e87d` trong BUILD_INFO và SHA256SUMS. Kiểm ASAR trong bài Windows so tệp đã cài với đúng ASAR đầu vào khi dựng. Artifact tải về chứa EXE, hai tệp checksum và BUILD_INFO, không có ASAR rời.
+Lượt chạy trước phát hiện quá trình tải cần chờ đóng tệp trước khi đổi tên và PowerShell có thể thoát trước khi chạy kịch bản với cờ `DETACHED_PROCESS`. Mã sửa đóng tệp trước khi ghi nhận tải xong và mở một phiên PowerShell ẩn riêng để phiên cập nhật tiếp tục chạy sau khi ứng dụng thoát. Lượt chạy cô lập kiểm mô-đun ở SHA cuối với hai bộ cài đã xác minh từ trước. [Luồng kiểm Windows cô lập](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49051186967)
+
+- [Windows `publish=false`](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49051182010) và [artifact ứng viên](https://github.com/saoluucvhak-pixel/HAK_VC_NB/actions/runs/49051182010/artifacts/16651055022).
+- `DGVC-Setup-1.14.0.exe` có 111,744,248 byte và SHA-256 `1df9c77cc46765a1ad5ffd0b7e1e525c952bb7c73a5dcaacd22c75d26d9e8849`. `app.asar` giải nén từ bộ cài có SHA-256 `7dbd7c7afcf9a891b6610e3ce1b4ea333f781a9f532cf12551e1a0bf75291195`.
+- Đối chiếu sáu tệp đã sửa trong ASAR với mã nguồn và xác minh ASAR sạch chính sách QA. SHA nguồn, SHA-256 EXE và ID chạy cũng khớp bản ghi nguồn gốc trên GitHub.
+- Dùng mô-đun tải/cài của mã ứng viên với phản hồi GitHub giả lập, bộ cài NSIS thật và DGVC 1.13.1 thật. Ca rollback cài lại Stable thủ công sau khi mô phỏng bản cài dở. Đối chiếu cùng kỳ đã khóa trước và sau hai bước.
 
 ## Giới hạn và duyệt
 
-- Authenticode, SmartScreen trên Windows Desktop riêng và giấy phép production thật trong CI chưa được kiểm. Chạy ở độ rộng tương đương 125%/150% không thay cho kiểm DPI hệ điều hành.
-- Các mục đang FAIL hoặc thiếu bằng chứng được giữ theo trạng thái thực tế. Phạm vi hiện tại dừng ở nghiệm thu ứng viên và báo cáo để chủ sở hữu duyệt.
+- Bản ứng viên chưa ký Authenticode. Chưa có thử SmartScreen trên Desktop riêng hay bộ dữ liệu production đã kích hoạt bằng giấy phép thật.
+- Ca lỗi nâng cấp và cơ chế quay lại được ghi theo đúng phạm vi đã kiểm. Bàn giao bản Stable cần chủ sở hữu duyệt. PR vẫn mở; workflow chạy với `publish=false`.
