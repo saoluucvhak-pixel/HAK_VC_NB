@@ -21,8 +21,8 @@
         fields: [
           { key: 'plateNo', label: 'Biển số', required: true, hint: 'vd 92H-00057' },
           { key: 'ownerUnitCode', label: 'Chủ xe (Đơn vị cha)', type: 'select', options: D.unitOptions(), readonly: true },
-          { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', hint: 'vd 18 tấn' },
-          { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', hint: 'vd 57.82 m³' },
+          { key: 'payloadTon', label: 'Trọng tải xe (tấn)', type: 'number', max: 100, hint: 'vd 18 hoặc 18,5 tấn' },
+          { key: 'volumeM3', label: 'Thể tích thùng (m³)', type: 'number', max: 500, hint: 'vd 57,82 m³ (dấu phẩy)' },
           { key: 'fuelCode', label: 'Mã xe trong bảng kê dầu', hint: 'vd DH_92H00057' },
           { key: 'note', label: 'Ghi chú', full: true }
         ],

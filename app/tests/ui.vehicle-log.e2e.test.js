@@ -54,8 +54,10 @@ test('Giao diện: Nhật trình xe theo tháng / quý', { skip: !fs.existsSync(
     await page.getByRole('button', { name: 'Chốt đồng hồ km…' }).click();
     const rows = page.locator('.modal tbody tr'); await rows.nth(1).waitFor();
     assert.equal(await rows.count(), 2, 'gợi ý sẵn 2 lần chốt: 01/01 và 31/12');
-    await rows.nth(0).locator('input[type=number]').fill('120000');
-    await rows.nth(1).locator('input[type=number]').fill('123500');
+    // 1.14.1: ô đồng hồ km nhận số kiểu Việt (dấu chấm ngăn nghìn), gõ từng phím
+    const odo0 = rows.nth(0).getByLabel('Số đồng hồ km'); const odo1 = rows.nth(1).getByLabel('Số đồng hồ km');
+    await odo0.pressSequentially('120.000'); await odo1.pressSequentially('123500');
+    assert.equal(await odo0.inputValue(), '120.000'); assert.equal(await odo1.inputValue(), '123.500');
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, 'chot-dong-ho.png') }); }
     await page.locator('.modal').getByRole('button', { name: 'Lưu' }).click();
     await toast(/Đã lưu chốt đồng hồ: thêm 2/);

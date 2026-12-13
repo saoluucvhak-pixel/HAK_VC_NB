@@ -64,7 +64,7 @@
             { key: 'plateNo', label: 'Biển số' }, { key: 'routeCode', label: 'Tuyến' }, { key: 'netKg', label: 'KL hàng (KG)', fmt: 'int' }, { key: 'owner', label: 'Chủ xe' }, { key: 'contractCode', label: 'Hợp đồng' },
             { key: 'periodCode', label: 'Kỳ', render: (r) => (r.periodCode ? h('span', {}, h('span', { class: 'mono' }, r.periodCode), ' ', h('span', { class: 'small muted' }, r.periodStatusText)) : '') },
             { key: 'x', label: '', render: act }],
-          footer: d.rows.length ? { kindText: 'TỔNG CỘNG', ticketNo: `${d.rows.length} phiếu`, netKg: d.rows.reduce((a, r) => a + (r.netKg || 0), 0) } : null })));
+          footer: d.rows.length ? { kindText: 'TỔNG CỘNG', ticketNo: `${D.vn(d.rows.length)} phiếu`, netKg: d.rows.reduce((a, r) => a + (r.netKg || 0), 0) } : null })));
       if (d.overlaps.length) {
         out.append(h('div', { class: 'card flush' }, h('div', { class: 'card-h' }, h('h2', {}, `Xe nằm trong 2 hợp đồng cùng lúc (${d.overlaps.length})`)),
           D.table({ rows: d.overlaps, columns: [{ key: 'plateNo', label: 'Biển số' }, { key: 'contractA', label: 'Hợp đồng A' }, { key: 'rangeA', label: 'Hiệu lực A' }, { key: 'contractB', label: 'Hợp đồng B' },
@@ -111,8 +111,8 @@
     const f = D.form([
       { key: 'batchId', label: '1. Chọn đợt đối tác đã lưu', type: 'select', options: batchOpts },
       { key: 'periodId', label: '2. Hoặc gán Kỳ tính công ty', type: 'select', options: periodOpts },
-      { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', placeholder: 'Tự nạp theo đợt' },
-      { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', placeholder: 'Tự nạp theo đợt' },
+      { key: 'rentUnitPrice', label: 'Đơn giá thuê (đ/tấn)', type: 'number', money: true, placeholder: 'Tự nạp theo đợt' },
+      { key: 'fuelUnitPrice', label: 'Đơn giá dầu cấp (đ/lít)', type: 'number', money: true, placeholder: 'Tự nạp theo đợt' },
       { key: 'dateFrom', label: 'Từ ngày (để trống = theo file)', type: 'date' },
       { key: 'dateTo', label: 'Đến ngày', type: 'date' }
     ], {
@@ -433,7 +433,7 @@
 
     const f = D.form([
       { key: 'batchId', label: '1. Chọn đợt cân đầu đến', type: 'select', options: batchOpts },
-      { key: 'tolerancePct', label: 'Định mức hao hụt (%)', type: 'number', placeholder: '0.5' },
+      { key: 'tolerancePct', label: 'Định mức hao hụt (%)', type: 'number', placeholder: 'vd 0,5' },
       { key: 'dateFrom', label: 'Từ ngày', type: 'date' },
       { key: 'dateTo', label: 'Đến ngày', type: 'date' },
       { key: 'maxHours', label: 'Giới hạn giờ giữa 2 cân', type: 'number', placeholder: '24' }
@@ -476,8 +476,8 @@
 
         out.append(h('div', { class: 'kpis' },
           kpi('Tổng chuyến', D.vn(S.totalTrips), `${D.vn(S.matchedCount)} chuyến đủ 2 đầu cân`, 'main'),
-          kpi('Đạt định mức', D.vn(S.normalCount), `Hao hụt ≤ ${d.tolerancePct}%`, S.normalCount ? 'ok' : ''),
-          kpi('VƯỢT ĐỊNH MỨC', D.vn(S.excessCount), `Hao hụt > ${d.tolerancePct}% (nghi thất thoát)`, S.excessCount ? 'bad' : ''),
+          kpi('Đạt định mức', D.vn(S.normalCount), `Hao hụt ≤ ${D.vnAuto(d.tolerancePct)}%`, S.normalCount ? 'ok' : ''),
+          kpi('VƯỢT ĐỊNH MỨC', D.vn(S.excessCount), `Hao hụt > ${D.vnAuto(d.tolerancePct)}% (nghi thất thoát)`, S.excessCount ? 'bad' : ''),
           kpi('Đến nặng hơn đi', D.vn(S.negativeCount), 'Lệch âm > 50kg (nghi bù nước)', S.negativeCount ? 'warn' : ''),
           kpi('Tỷ lệ hao hụt BQ', `${D.vn(S.avgLossPct, 2)}%`, `Tổng hao hụt: ${D.vn(S.totalLossKg)} kg`, S.avgLossPct > d.tolerancePct ? 'bad' : 'ok'),
           kpi('Thất thoát vượt mức', `${D.vn(Math.round(S.totalExcessLossKg))} kg`, 'Đề xuất trừ cước / phạt', S.totalExcessLossKg > 0 ? 'bad' : '')
@@ -485,7 +485,7 @@
 
         if (S.excessCount > 0) {
           out.append(h('div', { class: 'card err-card' },
-            h('b', {}, `⚠️ Phát hiện ${S.excessCount} chuyến hao hụt vượt định mức ${d.tolerancePct}%! `),
+            h('b', {}, `⚠️ Phát hiện ${D.vn(S.excessCount)} chuyến hao hụt vượt định mức ${D.vnAuto(d.tolerancePct)}%! `),
             `Tổng khối lượng rơi vãi/thất thoát vượt định mức ước tính ${D.vn(Math.round(S.totalExcessLossKg))} kg. Đề nghị kiểm tra tài xế và trạm xuất/nhập.`
           ));
         }
@@ -501,10 +501,10 @@
               { key: 'matchedTrips', label: 'Khớp 2 đầu', fmt: 'int' },
               { key: 'departTon', label: 'KL đi (Tấn)', fmt: 'dec2' },
               { key: 'destTon', label: 'KL đến (Tấn)', fmt: 'dec2' },
-              { key: 'lossKg', label: 'Hao hụt (KG)', fmt: 'int', render: (r) => h('span', { class: r.lossKg > 0 ? (r.lossPct > d.tolerancePct ? 'money-bad' : '') : 'muted' }, D.vn(r.lossKg)) },
-              { key: 'lossPct', label: 'Tỷ lệ %', render: (r) => h('span', { class: `tag ${r.lossPct > d.tolerancePct ? 'err' : r.lossPct < 0 ? 'warn' : 'ok'}` }, `${D.vn(r.lossPct, 2)}%`) },
-              { key: 'excessTrips', label: 'Chuyến vượt mức', render: (r) => (r.excessTrips ? h('span', { class: 'tag err' }, `${r.excessTrips} chuyến`) : '0') },
-              { key: 'negativeTrips', label: 'Chuyến âm', render: (r) => (r.negativeTrips ? h('span', { class: 'tag warn' }, `${r.negativeTrips} chuyến`) : '0') }
+              { key: 'lossKg', label: 'Hao hụt (KG)', fmt: 'int', num: true, render: (r) => h('span', { class: r.lossKg > 0 ? (r.lossPct > d.tolerancePct ? 'money-bad' : '') : 'muted' }, D.vn(r.lossKg)) },
+              { key: 'lossPct', label: 'Tỷ lệ %', num: true, render: (r) => h('span', { class: `tag ${r.lossPct > d.tolerancePct ? 'err' : r.lossPct < 0 ? 'warn' : 'ok'}` }, `${D.vn(r.lossPct, 2)}%`) },
+              { key: 'excessTrips', label: 'Chuyến vượt mức', num: true, render: (r) => (r.excessTrips ? h('span', { class: 'tag err' }, `${D.vn(r.excessTrips)} chuyến`) : '0') },
+              { key: 'negativeTrips', label: 'Chuyến âm', num: true, render: (r) => (r.negativeTrips ? h('span', { class: 'tag warn' }, `${D.vn(r.negativeTrips)} chuyến`) : '0') }
             ],
             footer: {
               plateNo: 'TỔNG CỘNG',
@@ -513,9 +513,9 @@
               departTon: S.totalDepartTon,
               destTon: S.totalDestTon,
               lossKg: S.totalLossKg,
-              lossPct: `${S.avgLossPct}%`,
-              excessTrips: `${S.excessCount} chuyến`,
-              negativeTrips: `${S.negativeCount} chuyến`
+              lossPct: `${D.vn(S.avgLossPct, 2)}%`,
+              excessTrips: `${D.vn(S.excessCount)} chuyến`,
+              negativeTrips: `${D.vn(S.negativeCount)} chuyến`
             }
           })
         ));
@@ -536,8 +536,8 @@
               { key: 'destTicketNo', label: 'Số phiếu đến' },
               { key: 'destTimeStr', label: 'Giờ cân đến', render: (r) => (r.destDate ? `${D.dmy(r.destDate)} ${r.destTime}` : '—') },
               { key: 'destKg', label: 'KL đến (KG)', fmt: 'int' },
-              { key: 'lossKg', label: 'Hao hụt (KG)', render: (r) => (r.lossKg != null ? h('b', { class: r.lossKg > 0 ? (r.lossPct > d.tolerancePct ? 'money-bad' : '') : 'muted' }, D.vn(r.lossKg)) : '—') },
-              { key: 'lossPct', label: 'Tỷ lệ %', render: (r) => (r.lossPct != null ? h('span', { class: `tag ${r.lossPct > d.tolerancePct ? 'err' : r.lossPct < 0 ? 'warn' : 'ok'}` }, `${D.vn(r.lossPct, 2)}%`) : '—') },
+              { key: 'lossKg', label: 'Hao hụt (KG)', num: true, render: (r) => (r.lossKg != null ? h('b', { class: r.lossKg > 0 ? (r.lossPct > d.tolerancePct ? 'money-bad' : '') : 'muted' }, D.vn(r.lossKg)) : '—') },
+              { key: 'lossPct', label: 'Tỷ lệ %', num: true, render: (r) => (r.lossPct != null ? h('span', { class: `tag ${r.lossPct > d.tolerancePct ? 'err' : r.lossPct < 0 ? 'warn' : 'ok'}` }, `${D.vn(r.lossPct, 2)}%`) : '—') },
               { key: 'routeCode', label: 'Tuyến' }
             ]
           })

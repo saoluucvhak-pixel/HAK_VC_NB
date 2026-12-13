@@ -59,7 +59,7 @@
       const f = D.form([
         { key: 'contractId', label: 'Hợp đồng (bản cài là bên vận chuyển)', type: 'select', options: carrierOpts.length ? carrierOpts : [['', '— bản cài này không là bên vận chuyển của hợp đồng nào —']] },
         { key: 'dateFrom', label: 'Từ ngày', type: 'date', required: true }, { key: 'dateTo', label: 'Đến ngày', type: 'date', required: true },
-        { key: 'routeCode', label: 'Mã tuyến', type: 'select', options: D.routeOptions() }, { key: 'reportDate', label: 'Ngày lập BKVC', type: 'date' },
+        { key: 'routeCode', label: 'Mã tuyến', type: 'select', options: D.routeOptions(true, period ? period.route_filter : p.routeCode) }, { key: 'reportDate', label: 'Ngày lập BKVC', type: 'date' },
         { key: 'vatRate', label: 'Thuế suất GTGT', type: 'select', options: [['', 'Theo ngày cuối kỳ (mặc định)'], ...vatOpts.map((x) => [String(x), pct(x)])] },
       ], period ? { contractId: period.contract_id, dateFrom: period.date_from, dateTo: period.date_to, routeCode: period.route_filter, reportDate: period.report_date,
         vatRate: periodEx && periodEx.vatRate !== undefined && periodEx.vatRate !== null ? String(periodEx.vatRate) : '' }
@@ -102,7 +102,7 @@
         if (i.code === 'I_FUEL_EXCLUDED') return [h('button', { class: 'btn small', onclick: async () => { excl.delete(i.ref); await again(); } }, 'Đưa lại vào kỳ')];
         // kỳ không nhận dầu: cho tính với dầu thực nhận = 0 (xe tự lo dầu) — phải có đơn giá dầu và lý do
         const noFuel = (cur) => D.formModal({ title: `Tính với dầu = 0 — tuyến ${i.ref}`, fields: [
-          { key: 'fuelPrice', label: 'Đơn giá dầu thực tế (chưa VAT, đ/lít)', type: 'number', required: true, hint: cur ? '' : `Gợi ý theo ${(i.params && i.params.suggestSource) || 'ĐG dầu danh mục'}` },
+          { key: 'fuelPrice', label: 'Đơn giá dầu thực tế (chưa VAT, đ/lít)', type: 'number', money: true, required: true, hint: cur ? '' : `Gợi ý theo ${(i.params && i.params.suggestSource) || 'ĐG dầu danh mục'}` },
           { key: 'reason', label: 'Lý do', required: true, full: true }],
         values: cur || { fuelPrice: (i.params && i.params.suggestFuelPrice) || '', reason: 'Kỳ này không nhận dầu từ bên giao — xe tự lo nhiên liệu' },
         submit: async (v) => { ovr.set(i.ref, { code: 'E_NO_FUEL', routeCode: i.ref, fuelPrice: Number(v.fuelPrice), reason: v.reason }); await again(); } });
@@ -192,7 +192,7 @@
                   anomalies.push({
                     type: 'danger',
                     badge: 'ĂN DẦU BẤT THƯỜNG',
-                    text: `Xe ${line.plateNo} (tuyến ${line.routeCode}): nhận ${D.vnAuto(actualFuel)} lít dầu, vượt định mức +${Math.round(ratio * 100)}% (+${D.vnAuto(diff)} lít) cho ${line.tripCount} chuyến. Cần rà soát rò rỉ / thất thoát.`
+                    text: `Xe ${line.plateNo} (tuyến ${line.routeCode}): nhận ${D.vnAuto(actualFuel)} lít dầu, vượt định mức +${Math.round(ratio * 100)}% (+${D.vnAuto(diff)} lít) cho ${D.vn(line.tripCount)} chuyến. Cần rà soát rò rỉ / thất thoát.`
                   });
                 }
               }
@@ -223,7 +223,7 @@
                   anomalies.push({
                     type: 'warn',
                     badge: 'QUAY VÒNG PHI LÝ',
-                    text: `Xe ${plateNo}: Chuyến phiếu ${t1.ticket_no} (${t1.weigh1_time}) và ${t2.ticket_no} (${t2.weigh1_time}) chỉ cách nhau ${diffMin} phút cho tuyến ${km} km. Nghi ngờ quay vòng phiếu khống.`
+                    text: `Xe ${plateNo}: Chuyến phiếu ${t1.ticket_no} (${t1.weigh1_time}) và ${t2.ticket_no} (${t2.weigh1_time}) chỉ cách nhau ${D.vn(diffMin)} phút cho tuyến ${D.vnAuto(km)} km. Nghi ngờ quay vòng phiếu khống.`
                   });
                 }
               }
@@ -353,8 +353,8 @@
       h('p', { class: 'small muted u-mb-10' }, `Tuyến ${r.routeCode} · phiên bản giá ${trace && trace.priceId}`),
       ...content,
       r.calcId ? h('div', { class: 'btns u-m-10_0' },
-        h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.tickets', { calcId: r.calcId }); D.modal({ title: `${t.total} phiếu cân cấu thành`, wide: true, body: D.table({ columns: TICKET_COLS, rows: t.items, footer: { ticket_no: `${t.total} phiếu`, net_kg: t.totals.kg } }) }); } }, 'Xem phiếu cân →'),
-        h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.fuel', { calcId: r.calcId }); D.modal({ title: `${t.total} dòng dầu`, wide: true, body: D.table({ columns: FUEL_COLS, rows: t.items, footer: { receive_date: `${t.total} dòng`, qty_liter: t.totals.liters } }) }); } }, 'Xem dòng dầu →')
+        h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.tickets', { calcId: r.calcId }); D.modal({ title: `${D.vn(t.total)} phiếu cân cấu thành`, wide: true, body: D.table({ columns: TICKET_COLS, rows: t.items, footer: { ticket_no: `${D.vn(t.total)} phiếu`, net_kg: t.totals.kg } }) }); } }, 'Xem phiếu cân →'),
+        h('button', { class: 'btn', onclick: async () => { const t = await D.api('calc.fuel', { calcId: r.calcId }); D.modal({ title: `${D.vn(t.total)} dòng dầu`, wide: true, body: D.table({ columns: FUEL_COLS, rows: t.items, footer: { receive_date: `${D.vn(t.total)} dòng`, qty_liter: t.totals.liters } }) }); } }, 'Xem dòng dầu →')
       ) : null,
       h('p', { class: 'small muted' }, trace && trace.priceMethod === 'CO_DINH' ? 'Đơn giá cố định: dùng nguyên đơn giá trong bảng giá; tiền tới đồng (HALF_UP).' : 'Làm tròn: ĐG ký HĐ tới nghìn, đơn giá VC tới trăm (HALF_EVEN như Power Query); tiền tới đồng (HALF_UP).')
     );
@@ -415,7 +415,7 @@
               h('div', { class: 'stack u-gap-4' }, d.bottlenecks.slice(0, 10).map((b) =>
                 h('div', { class: 'anomaly-item' },
                   h('span', { class: `anomaly-badge ${b.severity === 'err' ? 'danger' : 'warn'}` }, b.issue),
-                  h('span', { class: 'anomaly-text' }, `Xe ${b.plateNo} · Phiếu ${b.ticketNo} · Ngày ${D.dmy(b.date)}: Vào cân ${b.weigh1Time} → Ra cân ${b.weigh2Time} (${b.durationMin} phút, Tuyến ${b.routeCode}, ${b.netTon} tấn)`)
+                  h('span', { class: 'anomaly-text' }, `Xe ${b.plateNo} · Phiếu ${b.ticketNo} · Ngày ${D.dmy(b.date)}: Vào cân ${b.weigh1Time} → Ra cân ${b.weigh2Time} (${D.vn(b.durationMin)} phút, Tuyến ${b.routeCode}, ${D.vn(b.netTon, 2)} tấn)`)
                 )
               ))
             ));
@@ -455,8 +455,8 @@
               return h('div', {
                 class: `timeline-pill ${isBottleneck ? 'bottleneck' : 'normal'}`,
                 style: { left: `${startPct}%`, width: `${widthPct}%` },
-                title: `Xe ${veh.plateNo} · Phiếu ${t.ticketNo} · Tuyến ${t.routeCode}\nCân 1: ${t.weigh1Time} → Cân 2: ${t.weigh2Time} (${t.durationMin} phút)\nKhối lượng: ${t.netTon} tấn`
-              }, `${t.routeCode} (${t.netTon}t)`);
+                title: `Xe ${veh.plateNo} · Phiếu ${t.ticketNo} · Tuyến ${t.routeCode}\nCân 1: ${t.weigh1Time} → Cân 2: ${t.weigh2Time} (${D.vn(t.durationMin)} phút)\nKhối lượng: ${D.vn(t.netTon, 2)} tấn`
+              }, `${t.routeCode} (${D.vn(t.netTon, 2)} t)`);
             });
 
             return h('div', { class: 'timeline-vehicle-row' },
@@ -483,9 +483,9 @@
                 { key: 'plateNo', label: 'Biển số xe', render: (r) => h('b', {}, r.plateNo) },
                 { key: 'tripCount', label: 'Số chuyến', fmt: 'int' },
                 { key: 'totalTon', label: 'Sản lượng (Tấn)', fmt: 'dec2' },
-                { key: 'avgDurationMin', label: 'Thời gian cân TB', render: (r) => r.avgDurationMin == null ? '—' : `${r.avgDurationMin} phút` },
-                { key: 'avgTurnaroundMin', label: 'Quay vòng TB', render: (r) => (r.avgTurnaroundMin == null ? '—' : `${r.avgTurnaroundMin} phút`) },
-                { key: 'impossibleTurnaroundCount', label: 'Quay vòng < 45p', render: (r) => (r.impossibleTurnaroundCount ? h('span', { class: 'tag warn' }, `${r.impossibleTurnaroundCount} chuyến`) : '0') }
+                { key: 'avgDurationMin', label: 'Thời gian cân TB', num: true, render: (r) => r.avgDurationMin == null ? '—' : `${D.vn(r.avgDurationMin)} phút` },
+                { key: 'avgTurnaroundMin', label: 'Quay vòng TB', num: true, render: (r) => (r.avgTurnaroundMin == null ? '—' : `${D.vn(r.avgTurnaroundMin)} phút`) },
+                { key: 'impossibleTurnaroundCount', label: 'Quay vòng < 45p', num: true, render: (r) => (r.impossibleTurnaroundCount ? h('span', { class: 'tag warn' }, `${D.vn(r.impossibleTurnaroundCount)} chuyến`) : '0') }
               ]
             })
           ));

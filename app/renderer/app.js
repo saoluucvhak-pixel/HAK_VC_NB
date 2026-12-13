@@ -309,6 +309,11 @@
     inp.value = next; mark(); let n = 0; let pos = next.length; if (caret >= before.length) pos = next.length; /* đang gõ ở cuối ô: con trỏ luôn ở cuối (gõ 0.4 → 0,4) */ else if (sig === 0) pos = negative && next[0] === '-' && caret > 0 ? 1 : 0; else for (let i = 0; i < next.length; i++) { if (/[\d,]/.test(next[i])) n++; if (n === sig) { pos = i + 1; break; } }
     try { inp.setSelectionRange(pos, pos); } catch { /* ô không hỗ trợ đặt con trỏ */ }
   }); };
+  /** Ô số rời (ngoài D.form) đọc/hiển thị kiểu Việt như ô của form; KHÔNG dùng <input type=number> ("125.430" bị hiểu là 125,43, chuỗi sai bị trình duyệt xóa trắng). Đọc giá trị bằng D.parseVn(inp.value, money). */
+  D.numberInput = (attrs = {}, { money = true, negative = false, value } = {}) => {
+    const inp = h('input', { type: 'text', inputmode: negative ? 'text' : 'decimal', autocomplete: 'off', ...attrs, value: value === '' || value === undefined || value === null ? '' : D.vnExact(value) });
+    attachLiveNumber(inp, !money, negative); return inp;
+  };
   /** Ô số của form: type 'number' (nay đọc kiểu Việt/quốc tế như ô tiền / thập phân, KHÔNG dùng <input type=number> vì "18.000" bị hiểu là 18), money, decimal. */
   const isNumField = (f) => !!(f.money || f.decimal || f.type === 'number');
   /** Ô số cho phép số âm: type 'number' (như trước đây — vd lít bù trừ -100) hoặc f.negative; ô tiền / thập phân giữ nguyên (không âm). */
@@ -397,6 +402,14 @@
       pages > 1 ? h('span', { class: 'small' }, `Trang ${D.vn(page)} / ${D.vn(pages)}`) : null,
       pages > 1 ? h('button', { class: 'btn small', disabled: page >= pages, onclick: () => goto(page + 1) }, 'Sau ›') : null);
   };
+  const viCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+  /** So sánh 2 ô khi sắp xếp cột: ô trống luôn xuống cuối (cả khi sắp giảm dần), số so như số, chữ theo thứ tự tiếng Việt (Đ sau D, Á cạnh A). */
+  D.compareCells = (x, y, asc = true) => {
+    const blank = (v) => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
+    if (blank(x) || blank(y)) return blank(x) === blank(y) ? 0 : blank(x) ? 1 : -1;
+    const r = typeof x === 'number' && typeof y === 'number' ? x - y : typeof x === 'boolean' || typeof y === 'boolean' ? Number(x) - Number(y) : viCollator.compare(String(x), String(y));
+    return (r > 0 ? 1 : r < 0 ? -1 : 0) * (asc ? 1 : -1);
+  };
   D.table = ({ columns, rows, footer, onRow, empty = 'Chưa có dữ liệu', maxHeight }) => {
     let sortKey = null; let asc = true;
     const body = h('tbody');
@@ -413,7 +426,7 @@
     const draw = () => {
       body.innerHTML = '';
       let rs = rows.slice();
-      if (sortKey) rs.sort((a, b) => { const x = a[sortKey]; const y = b[sortKey]; return (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1); });
+      if (sortKey) rs.sort((a, b) => D.compareCells(a[sortKey], b[sortKey], asc));
       if (!rs.length) body.append(h('tr', {}, h('td', { colspan: columns.length, class: 'empty' }, empty)));
       for (const r of rs) {
         const tr = h('tr', { class: onRow ? 'click' : '', onclick: onRow ? () => onRow(r) : null }, columns.map((c) => h('td', { class: `${isNum(c) ? 'num' : ''} ${c.wrap ? 'wrap' : ''}` }, cell(c, r))));
@@ -421,9 +434,12 @@
         body.append(tr);
       }
     };
-    const head = h('thead', {}, h('tr', {}, columns.map((c) => h('th', { class: `${isNum(c) ? 'num' : ''} ${c.render ? '' : 'sortable'}`, style: c.width ? { width: c.width } : null,
-      onclick: c.render ? null : () => { asc = sortKey === c.key ? !asc : true; sortKey = c.key; draw(); } }, c.label))));
-    const foot = footer ? h('tfoot', {}, h('tr', {}, columns.map((c) => h('td', { class: isNum(c) ? 'num' : '' }, footer[c.key] === undefined ? '' : (typeof footer[c.key] === 'number' ? (c.fmt === 'dec2' ? D.vn(footer[c.key], 2) : D.vnAuto(footer[c.key])) : footer[c.key]))))) : null;
+    const ths = columns.map((c) => h('th', { class: `${isNum(c) ? 'num' : ''} ${c.render ? '' : 'sortable'}`, style: c.width ? { width: c.width } : null,
+      onclick: c.render ? null : () => { asc = sortKey === c.key ? !asc : true; sortKey = c.key; ths.forEach((th, i) => { if (!columns[i].render) th.setAttribute('aria-sort', columns[i].key === sortKey ? (asc ? 'ascending' : 'descending') : 'none'); }); draw(); } }, c.label));
+    const head = h('thead', {}, h('tr', {}, ths));
+    // dòng tổng: số định dạng cùng kiểu với cột (cột tiền / số nguyên không hiện số lẻ, cột 1 số lẻ hiện 1 số lẻ) — trước đây dòng tổng luôn theo D.vnAuto
+    const footCell = (c, v) => (typeof v !== 'number' ? v : ['int', 'money', 'dec1', 'dec2', 'auto'].includes(c.fmt) ? cell({ key: 'v', fmt: c.fmt }, { v }) : D.vnAuto(v));
+    const foot = footer ? h('tfoot', {}, h('tr', {}, columns.map((c) => h('td', { class: isNum(c) ? 'num' : '' }, footer[c.key] === undefined ? '' : footCell(c, footer[c.key]))))) : null;
     draw();
     return h('div', { class: 'tbl-wrap', style: maxHeight ? { maxHeight } : null }, h('table', { class: 't' }, head, body, foot));
   };
@@ -631,7 +647,12 @@
   D.page = (title, crumb, actions, ...content) => h('div', {}, h('div', { class: 'crumb' }, crumb || ''), h('div', { class: 'head' }, h('h1', { class: 'grow' }, title), h('div', { class: 'btns' }, actions || [])), ...content);
   D.contractOptions = (onlyCarrier = false) => state.boot.contracts.filter((c) => !onlyCarrier || c.role === 'CARRIER').sort((a, b) => (b.is_active === false ? 0 : 1) - (a.is_active === false ? 0 : 1))
     .map((c) => [c.contract_id, `${c.contract_code} · ${c.carrier_unit_code} → ${c.customer_unit_code}${c.role === 'CARRIER' ? '' : ' (bên thuê)'}${c.is_active === false ? ' (ngừng dùng)' : ''}`]);
-  D.routeOptions = (blank = true) => [...(blank ? [['', 'Tất cả tuyến']] : []), ...state.boot.routes.map((r) => [r.route_code, `${r.route_code} · ${r.route_name}`])];
+  /** keep: mã tuyến của bản ghi đang mở — tuyến đã ngừng dùng vẫn có trong danh sách, để ô chọn không tự nhảy sang tuyến đầu tiên (đổi tuyến âm thầm khi lưu). */
+  D.routeOptions = (blank = true, keep = '') => {
+    const list = [...(blank ? [['', 'Tất cả tuyến']] : []), ...state.boot.routes.map((r) => [r.route_code, `${r.route_code} · ${r.route_name}`])];
+    if (keep && !list.some(([c]) => c === keep)) list.push([keep, `${keep} (không còn trong danh mục đang dùng)`]);
+    return list;
+  };
   D.unitOptions = (blank = false) => [...(blank ? [['', '—']] : []), ...state.boot.units.map((u) => [u.unit_code, `${u.unit_code} · ${u.unit_name}`])];
   D.priceCodeOptions = (blank = true) => [
     ...(blank ? [['', '— Giá chung (không dùng mã) —']] : []),

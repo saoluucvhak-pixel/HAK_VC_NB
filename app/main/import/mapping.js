@@ -110,7 +110,7 @@ function toNumber(v, style = 'AUTO') {
   let s = String(v).trim().replace(/\s/g, '');
   if (style === 'VN') s = s.replace(/\./g, '').replace(',', '.');
   else if (style === 'EN') s = s.replace(/,/g, '');
-  else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');   // 17.470 hoặc 1.234,5 (kiểu VN)
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');   // 17.470 hoặc 1.234,5 (kiểu VN); nhóm đầu không bắt đầu bằng 0 — "0.500" là 0,5 chứ không phải 500
   else if (/^-?\d{1,3},\d{3}$/.test(s)) return { ambiguous: [Number(s.replace(',', '.')), Number(s.replace(',', ''))] }; // "17,470": 17,47 hay 17.470?
   else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');                               // 5088,35
   else s = s.replace(/,/g, '');                                                          // 1,234,567 (kiểu Anh, nhiều nhóm)
