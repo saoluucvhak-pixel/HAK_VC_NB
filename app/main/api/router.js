@@ -12,6 +12,7 @@ const Profiles = require('../import/TicketProfiles');
 const SPEC = require('../../shared/api_spec.json');
 const { AppError } = require('../../shared/errors');
 const { assertSafeOpenPath } = require('../app/openPathPolicy');
+const { vnToday } = require('../util/vnDate');
 
 const PUBLIC = '(chưa đăng nhập)';
 const specRoles = Object.fromEntries(SPEC.actions.map((a) => [a.action, a.roles]));
@@ -209,7 +210,7 @@ const ROUTES = {
   'subcontract.reportDetail': [null, (ctx, p) => ctx.svc.subcontract.reportDetail(p)],
   'subcontract.updateTerms': [AK, (ctx, p, s) => ctx.svc.subcontract.updateTerms({ ...p, user: s.user })],
   'subcontract.reportExport': [null, async (ctx, p, s) => {
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = vnToday();
     const r = await ctx.svc.subcontract.exportReport({ params: p.params || {}, targetPath: p.targetPath || path.join(ctx.store.root, 'exports', `BaoCaoThueVanChuyen_${stamp}.xlsx`) });
     await ctx.store.transaction((tx) => tx.audit('EXPORT', 'REPORT', 'RENT_REPORT', null, { format: 'XLSX', file: path.basename(r.path), params: p.params || {} }), { user: s.user.username });
     return r;
@@ -224,7 +225,7 @@ const ROUTES = {
   'reconcile.compare': [null, (ctx, p) => ctx.svc.reconcile.compare(p)],
   'reconcile.transitLoss': [null, (ctx, p) => ctx.svc.reconcile.transitLoss(p)],
   'reconcile.export': [null, async (ctx, p, s) => {
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = vnToday();
     const r = await ctx.svc.reconcile.export({ ...p, targetPath: p.targetPath || path.join(ctx.store.root, 'exports', `DoiChieu_${p.kind}_${stamp}.xlsx`) });
     await ctx.store.transaction((tx) => tx.audit('EXPORT', 'REPORT', `RECONCILE_${p.kind}`, null, { format: 'XLSX', file: path.basename(r.path), params: p.params }), { user: s.user.username });
     return r;

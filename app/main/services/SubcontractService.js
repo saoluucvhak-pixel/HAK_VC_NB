@@ -18,6 +18,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { AppError, businessError } = require('../../shared/errors');
 const SF = require('../util/safeFile');
+const { vnToday, vnCompact, vnDate } = require('../util/vnDate');
+/** Ngày (giờ Việt Nam) của một thời điểm ISO đã lưu; chuỗi không đọc được thì giữ 10 ký tự đầu như trước. */
+const dayOf = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? vnDate(t) : String(iso || '').slice(0, 10); };
 const { idempotentMethod } = require('./idempotent');
 const { normTickets, normFuels, extractFromObj, fuelDate } = require('../import/partnerNorm');
 const { rentLine, tonOf } = require('./rentMath');
@@ -265,11 +268,11 @@ class SubcontractService {
     if (dups.length && !confirmDuplicate) {
       const d = dups[0];
       throw businessError('E_BATCH_DUPLICATE', d.reason === 'SAME_FILE'
-        ? `File này đã nạp ở đợt "${d.batchName}" (${d.batchId}, ${dmy(d.createdAt)}). Nạp lại sẽ bị đếm hai lần — chỉ nạp thêm khi chắc chắn cần.`
-        : `Toàn bộ phiếu cân / dầu trong file trùng với đợt đã nạp "${d.batchName}" (${d.batchId}, ${dmy(d.createdAt)}). Chỉ nạp thêm khi chắc chắn cần.`, { duplicates: dups });
+        ? `File này đã nạp ở đợt "${d.batchName}" (${d.batchId}, ${dmy(dayOf(d.createdAt))}). Nạp lại sẽ bị đếm hai lần — chỉ nạp thêm khi chắc chắn cần.`
+        : `Toàn bộ phiếu cân / dầu trong file trùng với đợt đã nạp "${d.batchName}" (${d.batchId}, ${dmy(dayOf(d.createdAt))}). Chỉ nạp thêm khi chắc chắn cần.`, { duplicates: dups });
     }
 
-    const batchId = `SCB-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const batchId = `SCB-${vnCompact()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     const filesDir = this._filesDir();
     fs.mkdirSync(filesDir, { recursive: true });
     const storedFilePath = path.join(filesDir, `${batchId}.json`);
@@ -504,7 +507,7 @@ class SubcontractService {
   reportSheets(params = {}) {
     const rep = this.report(params); const C = (header, key, fmt = 'text') => ({ header, key, fmt });
     const f = rep.filter; const range = f.dateFrom || f.dateTo ? `dữ liệu từ ngày ${dmy(f.dateFrom) || '…'} đến ngày ${dmy(f.dateTo) || '…'}` : 'toàn bộ các đợt đã nạp';
-    const sub = `( ${range}${f.partnerName ? ` · đơn vị vận chuyển: ${f.partnerName}` : ''} · lập ${dmy(new Date().toISOString().slice(0, 10))} )`;
+    const sub = `( ${range}${f.partnerName ? ` · đơn vị vận chuyển: ${f.partnerName}` : ''} · lập ${dmy(vnToday())} )`;
     const T = rep.totals;
     const detail = []; let n = 0;
     for (const r of rep.rows) { for (const x of this._computeBatch(this._readBatches().find((b) => b.batchId === r.batchId)).byPlate) detail.push({ stt: ++n, partnerName: r.partnerName, batchName: r.batchName, ...x }); }

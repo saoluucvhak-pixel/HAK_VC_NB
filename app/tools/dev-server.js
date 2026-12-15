@@ -19,6 +19,7 @@ function start({ port = 5178, home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc
   const pick = () => (queue.length ? { path: queue.shift() } : { canceled: true });
   const router = new Router(ctx, { host: { openFile: pick, openFolder: pick, saveFile: pick }, log: (...a) => { if (!quiet) console.error(...a); } });
   const root = path.join(__dirname, '../renderer');
+  const sharedRoot = path.join(__dirname, '../shared');
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
   const body = (req) => new Promise((res) => { let s = ''; req.on('data', (c) => { s += c; }); req.on('end', () => res(s ? JSON.parse(s) : {})); });
   const server = http.createServer(async (req, res) => {
@@ -26,8 +27,10 @@ function start({ port = 5178, home = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc
       if (req.method === 'POST' && req.url === '/api') { const b = await body(req); const out = await router.handle(b.action, b.payload, b.token); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); return; }
       if (req.method === 'POST' && req.url === '/dev/next') { const b = await body(req); queue.push(b.path); res.end('{}'); return; }
       const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
-      const f = path.join(root, rel);
-      if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); res.end('not found'); return; }
+      // index.html nạp "../shared/vnDate.js" (cùng tệp với main) — trên http đường dẫn đó thành /shared/…
+      const base = rel.startsWith('shared/') ? sharedRoot : root;
+      const f = path.join(base, rel.startsWith('shared/') ? rel.slice(7) : rel);
+      if (!f.startsWith(base) || !fs.existsSync(f)) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
     } catch (e) { res.writeHead(500); res.end(String(e && e.stack)); }
   });

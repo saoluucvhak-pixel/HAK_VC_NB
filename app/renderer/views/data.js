@@ -15,7 +15,7 @@
   /** Nút chọn nhanh khoảng ngày: Hôm nay · 7 ngày · Tháng này · Tháng trước · Từ kỳ tính gần nhất. setRange(từ, đến) do màn hình áp dụng. */
   const rangeButtons = (setRange, lastPeriodEnd) => {
     const b = (label, fn, title) => h('button', { type: 'button', class: 'btn small sf-ghost', title: title || '', onclick: fn }, label);
-    const today = () => isoOf(new Date());
+    const today = () => D.today();
     return [
       b('Hôm nay', () => setRange(today(), today())),
       b('7 ngày', () => setRange(addDay(today(), -6), today()), '7 ngày gần nhất, tính cả hôm nay'),
@@ -321,7 +321,7 @@
       const hasParams = !!(p && (p.dateFrom || p.dateTo || p.routeCode || p.ownerUnitCode || p.usage || p.q || p.onlyFlags));
       sfState = hasParams ? fromParams(p) : (sfLoad('tickets') || sfState); // không có tham số chuyển màn → nhớ bộ lọc lần trước
       const toServer = (s) => ({ dateFrom: s.tu || '', dateTo: s.den || '', q: s.q || '', routeCode: (s.one || {}).route || '', ownerUnitCode: (s.one || {}).owner || '', usage: (s.one || {}).usage || '', onlyFlags: !!(s.flag || {}).flags,
-        importedSince: (s.flag || {}).today ? new Date(new Date().setHours(0, 0, 0, 0)).toISOString() : '' });
+        importedSince: (s.flag || {}).today ? window.HAKVN.vnDayStartIso() : '' });
       let sfInfo = { kept: 0, total: 0 }; let sfMount = null;
       const sfCfg = {
         screenId: 'tickets', searchPlaceholder: '🔍 Tìm số phiếu / biển số…', qAttrs: { 'aria-label': 'Tìm phiếu cân theo số phiếu hoặc biển số' },

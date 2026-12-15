@@ -17,6 +17,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { AppError } = require('../../shared/errors');
 const SF = require('../util/safeFile');
+const { vnToday, vnDate } = require('../util/vnDate');
 const { buildCoverage, ticketUsage, excludedTickets, CLOSED } = require('./periodCoverage');
 const { normTickets, normFuels, extractFromObj, fuelDate } = require('../import/partnerNorm');
 const { rentLine } = require('./rentMath');
@@ -117,7 +118,7 @@ class ReconcileService {
       const tickets = normTickets(ex.tickets); const fuelRows = normFuels(ex.fuelRows);
       if (!tickets.length && !fuelRows.length) throw new AppError('VALIDATION_FAILED', 'Gói không có phiếu cân hoặc dầu');
       const kind = { DANH_MUC: 'gói Danh mục', PHIEU_CAN: 'gói Phiếu cân', KY_TINH: 'gói Kỳ tính' }[h.packageType] || 'gói';
-      return { fileName: path.basename(filePath), sourceText: `${kind} của ${h.sourceUnitCode || 'đối tác'} (${h.createdBy || ''}, ${String(h.createdAt || '').slice(0, 10)})`, sourceUnit: h.sourceUnitCode || '', tickets, fuelRows, unreadable: [] };
+      return { fileName: path.basename(filePath), sourceText: `${kind} của ${h.sourceUnitCode || 'đối tác'} (${h.createdBy || ''}, ${Number.isFinite(Date.parse(h.createdAt || '')) ? vnDate(Date.parse(h.createdAt)) : String(h.createdAt || '').slice(0, 10)})`, sourceUnit: h.sourceUnitCode || '', tickets, fuelRows, unreadable: [] };
     }
     if (ext === '.json') {
       // 1.14.2: kiểm dung lượng trước khi đọc, giải nén có trần (chặn gzip bomb)
@@ -409,7 +410,7 @@ class ReconcileService {
     const C = (header, key, fmt = 'text') => ({ header, key, fmt });
     if (kind === 'AUDIT') {
       const d = this.audit({ ...params, includeWaiting: params.includeWaiting !== false });
-      const sub = `( ${d.dateFrom || d.dateTo ? `Phiếu cân từ ngày ${dmy(d.dateFrom) || '…'} đến ngày ${dmy(d.dateTo) || '…'}` : 'Toàn bộ dữ liệu'} · lập ${dmy(new Date().toISOString().slice(0, 10))} )`;
+      const sub = `( ${d.dateFrom || d.dateTo ? `Phiếu cân từ ngày ${dmy(d.dateFrom) || '…'} đến ngày ${dmy(d.dateTo) || '…'}` : 'Toàn bộ dữ liệu'} · lập ${dmy(vnToday())} )`;
       return { company, title: 'KIỂM TRA PHIẾU CÂN CHƯA TÍNH VÀO KỲ', subtitle: sub, sheets: [
         { name: 'Tong hop', title: 'TỔNG HỢP', columns: [C('Loại', 'label'), C('Số phiếu', 'count', 'int'), C('KL hàng (KG)', 'kg', 'int')], rows: Object.values(d.summary) },
         { name: 'Phieu chua tinh', title: 'PHIẾU CÂN CHƯA TÍNH VÀO KỲ', columns: [C('STT', 'stt', 'int'), C('Tình trạng', 'kindText'), C('Số phiếu', 'ticketNo'), C('Ngày cân 1', 'date', 'date'), C('Giờ cân 1', 'time'),

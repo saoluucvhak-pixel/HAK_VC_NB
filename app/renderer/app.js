@@ -147,7 +147,7 @@
   D.cycleSkin = () => { const i = SKINS.findIndex(([k]) => k === D.skinPref()); try { localStorage.setItem('dgvc.skin', SKINS[(i + 1) % SKINS.length][0]); } catch { /* không lưu được */ } D.applyTheme(); };
   if (mq && mq.addEventListener) mq.addEventListener('change', D.applyTheme);
   D.applyTheme();
-  D.today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  D.today = () => window.HAKVN.vnToday(); // "hôm nay" theo giờ Việt Nam (shared/vnDate.js)
   D.can = (...roles) => state.boot && roles.includes(state.boot.user.role);
   D.writer = () => D.can('ADMIN', 'KE_TOAN');
 
