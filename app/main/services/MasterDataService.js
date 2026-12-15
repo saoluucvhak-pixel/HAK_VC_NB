@@ -8,6 +8,7 @@ const E = require('../engine');
 const { AppError } = require('../../shared/errors');
 const { remindTx } = require('./SyncReminderService');
 const { plateKey } = require('../import/mapping');
+const { vnDate, vnToday } = require('../util/vnDate');
 
 const snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const toSnake = (o = {}) => Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
@@ -498,7 +499,7 @@ class MasterDataService {
         if (same) { if ((same.effective_to || '') !== v.effective_to) { tx.update('HOP_DONG_XE', same.id, { effective_to: v.effective_to }); out.updated++; } continue; }
         tx.insert('HOP_DONG_XE', { id: tx.nextId('HX', 5), contract_id: contractId, ...v }); out.added++;
       }
-      const today = tx.now.slice(0, 10);
+      const t = Date.parse(tx.now); const today = Number.isFinite(t) ? vnDate(t) : vnToday(); // ngày đóng xe theo giờ Việt Nam (tx.now theo múi giờ máy)
       for (const x of cur) {
         if (want.some((v) => v.plate_no === x.plate_no && v.effective_from === x.effective_from)) continue;
         if (!x.effective_to || x.effective_to > today) { tx.update('HOP_DONG_XE', x.id, { effective_to: x.effective_from > today ? x.effective_from : today }); out.closed++; }

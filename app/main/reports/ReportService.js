@@ -30,7 +30,7 @@ function litersInWords(q) {
   return `${w}${f} lít`;
 }
 const inRange = (d, from, to) => (!from || d >= from) && (!to || d <= to);
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const { vnToday: today } = require('../util/vnDate'); // "hôm nay" theo giờ Việt Nam
 
 const PRICING_COLUMNS = [
   ['STT', 'stt', 'int'], ['Mã tuyến', 'route_code', 'text'], ['Tuyến', 'route_name', 'text'], ['Cự ly tuyến', 'trip_distance_km', 'int'],

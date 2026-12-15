@@ -71,11 +71,8 @@ function stageJson(zip, manifest, dest) {
 
 const KINDS = ['daily', 'monthly', 'manual', 'safety'];
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
-const stamp = (d = new Date()) => {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-};
-const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Tên tệp và "hôm nay" của sao lưu tự động theo giờ Việt Nam (máy đặt múi giờ khác vẫn ra đúng ngày)
+const { vnStamp: stamp, vnDate: localDate } = require('../util/vnDate');
 
 // ── Dữ liệu NGOÀI kho nằm cạnh kho, mà trước 1.9.5 sao lưu bỏ sót (chuyển máy / khôi phục sau sự cố là MẤT):
 //   subcontract/        — phân hệ Thuê vận chuyển: các đợt nạp của đối tác (batches.json + files/<đợt>.json);

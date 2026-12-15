@@ -18,7 +18,7 @@
     return [
       b('Tháng này', () => { const n = new Date(); setRange(`${n.getFullYear()}-${pad2(n.getMonth() + 1)}-01`, monthEnd(n.getFullYear(), n.getMonth() + 1)); }),
       b('Tháng trước', () => { const n = new Date(); const y = n.getMonth() ? n.getFullYear() : n.getFullYear() - 1; const m = n.getMonth() || 12; setRange(`${y}-${pad2(m)}-01`, monthEnd(y, m)); }),
-      b('30 ngày', () => setRange(addDay(isoOf(new Date()), -29), isoOf(new Date())), '30 ngày gần nhất, tính cả hôm nay'),
+      b('30 ngày', () => setRange(addDay(D.today(), -29), D.today()), '30 ngày gần nhất, tính cả hôm nay'),
     ];
   };
 
@@ -72,7 +72,7 @@
 
       const out = h('div', {}); const detail = h('div', { 'aria-live': 'polite' }); let rep = null;
       const saveXlsx = async () => {
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = D.today();
         const target = window.dgvc ? await D.pickFile({ title: 'Lưu Excel báo cáo thuê vận chuyển', save: true, defaultPath: `BaoCaoThueVanChuyen_${stamp}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] }) : '';
         if (window.dgvc && !target) return;
         const r = await D.api('subcontract.reportExport', { params: toServer(sfState), targetPath: target || undefined });

@@ -8,7 +8,7 @@ const lineMethod = (p) => (p.price_method === 'CO_DINH' ? 'CO_DINH' : 'THEO_DAU'
 const { remindTx } = require('../SyncReminderService');
 
 const ROUTE_FIELDS = ['route_code', 'route_name', 'distance_km', 'trip_distance_km', 'from_place', 'to_place', 'uom', 'catalog_unit_code', 'note', 'catalog_date'];
-const localToday = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const { vnToday: localToday } = require('../../util/vnDate'); // "hôm nay" theo giờ Việt Nam
 const ROUTE_CALC_FIELDS = ['distance_km', 'trip_distance_km', 'uom'];
 const PRICE_FIELDS = ['route_code', 'contract_id', 'effective_from', 'base_price_excl_vat', 'base_price_source', 'price_per_km', 'new_price', 'fuel_price_excl_vat', 'fuel_norm_l_per_km',
   'avg_load_ton', 'avg_volume_m3', 'source_note', 'price_method', 'fixed_price', 'price_code', 'contract_price', 'calc_basis'];

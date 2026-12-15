@@ -10,6 +10,7 @@ const ExcelJS = require('exceljs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { AppError } = require('../../shared/errors');
+const { vnToday } = require('../util/vnDate');
 
 const C = { dark: 'FF0F2740', green: 'FF0E7C86', accent: 'FF7BE0E6', cream: 'FFF3F6FA', band: 'FFF8FAFC', line: 'FFD5DEE8', red: 'FFE5484D', mute: 'FF6B7A8C', white: 'FFFFFFFF' }; // bộ màu HAK: navy + teal
 const FIRST = 6;           // dòng dữ liệu đầu tiên
@@ -70,7 +71,7 @@ class ImportTemplates {
       contract = contractId ? s.get('HOP_DONG', contractId) : null;
       if (!contract && !(partner && !contractId)) throw new AppError('VALIDATION_FAILED', 'Chọn hợp đồng để tạo file mẫu bảng kê dầu');
       if (contract) {
-        const ids = new Set(s.find('HOP_DONG_XE', (x) => x.contract_id === contractId && (!x.effective_to || x.effective_to >= new Date().toISOString().slice(0, 10))).map((x) => x.plate_no));
+        const ids = new Set(s.find('HOP_DONG_XE', (x) => x.contract_id === contractId && (!x.effective_to || x.effective_to >= vnToday())).map((x) => x.plate_no));
         plates = s.all('XE').filter((x) => ids.has(x.plate_no));
       } else plates = s.all('XE').filter((x) => x.is_active !== false); // mẫu gửi / nhận của ĐỐI TÁC để đối chiếu: không gắn hợp đồng
     } else plates = s.all('XE').filter((x) => x.is_active !== false);
@@ -87,7 +88,7 @@ class ImportTemplates {
     const cols = COLS[importType]; const n = cols.length;
     const wb = new ExcelJS.Workbook();
     wb.creator = 'DGVC — Đơn giá vận chuyển dăm'; wb.created = new Date();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vnToday();
 
     // ── Sheet nhập liệu
     const ws = wb.addWorksheet(SHEET[importType], { properties: { tabColor: { argb: C.green } }, pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });

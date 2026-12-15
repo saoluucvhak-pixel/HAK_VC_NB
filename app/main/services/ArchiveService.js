@@ -17,6 +17,7 @@ const AdmZip = require('adm-zip');
 const { assertSafeEntries } = require('./backupManifest');
 const { assertZipFile, countActualBytes } = require('./zipLimits');
 const { AppError } = require('../../shared/errors');
+const { vnToday } = require('../util/vnDate');
 const { sha256, writeAtomic } = require('../repo/Journal');
 const { SCHEMA, encodeTable, decodeRows, partitionKey, relOf } = require('../repo/JsonStore');
 
@@ -39,7 +40,7 @@ class ArchiveService {
     for (const t of s.all('PHIEU_CAN')) if (!s.isMountedRow('PHIEU_CAN', t.ticket_id)) add(yearOf(t.weigh1_date), 'tickets');
     for (const r of s.all('GIAO_NHAN_DAU')) if (!s.isMountedRow('GIAO_NHAN_DAU', r.receipt_id)) add(yearOf(r.receive_date), 'fuel');
     for (const p of s.all('KY_TINH')) if (!s.isMountedRow('KY_TINH', p.period_id)) { add(yearOf(p.date_to), 'periods'); if (p.status === 'NHAP') add(yearOf(p.date_to), 'drafts'); }
-    const arch = s.archives; const now = new Date().getFullYear();
+    const arch = s.archives; const now = Number(vnToday().slice(0, 4));
     const ys = new Set([...live.keys(), ...Object.keys(arch).map(Number)]);
     const items = [...ys].sort((a, b) => b - a).map((y) => {
       const a = arch[y]; const l = live.get(y) || { tickets: 0, fuel: 0, periods: 0, drafts: 0 };
@@ -97,7 +98,7 @@ class ArchiveService {
     const drafts = per.filter((k) => k.status === 'NHAP');
     const unT = tickets.filter((t) => !confirmed.has(t.ticket_id)); const unF = fuel.filter((r) => !fuelUsed.has(r.receipt_id));
     const warnings = [];
-    if (Y >= new Date().getFullYear()) warnings.push({ level: 'WARNING', message: `Năm ${Y} là năm hiện tại — sau khi lưu trữ sẽ KHÔNG nhập được phiếu cân / dầu / kỳ tính có ngày trong năm ${Y} cho tới khi mở lại năm` });
+    if (Y >= Number(vnToday().slice(0, 4))) warnings.push({ level: 'WARNING', message: `Năm ${Y} là năm hiện tại — sau khi lưu trữ sẽ KHÔNG nhập được phiếu cân / dầu / kỳ tính có ngày trong năm ${Y} cho tới khi mở lại năm` });
     if (drafts.length) warnings.push({ level: 'WARNING', message: `${drafts.length} kỳ còn NHÁP sẽ được lưu trữ (không tính lại / xác nhận được nữa): ${drafts.slice(0, 5).map((k) => k.period_code).join(', ')}${drafts.length > 5 ? '…' : ''}` });
     if (unT.length) warnings.push({ level: 'WARNING', message: `${vn(unT.length)} phiếu cân chưa nằm trong kỳ đã xác nhận / khóa nào — sau khi lưu trữ sẽ không còn được tính vào kỳ mới` });
     if (unF.length) warnings.push({ level: 'WARNING', message: `${vn(unF.length)} dòng dầu (${vn(Math.round(unF.reduce((a, r) => a + r.qty_liter, 0)))} lít) chưa tính vào kỳ đã xác nhận / khóa — sau khi lưu trữ sẽ KHÔNG còn được trừ vào kỳ sau` });

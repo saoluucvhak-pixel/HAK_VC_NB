@@ -2,6 +2,11 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [Chưa phát hành] — ngày theo giờ Việt Nam, Electron 45.7.0
+- Ngày "hôm nay" lấy theo giờ Việt Nam (Asia/Ho_Chi_Minh) bằng tiện ích dùng chung `shared/vnDate.js` (main qua `main/util/vnDate.js`, giao diện qua `window.HAKVN`), thay cho `toISOString().slice(0, 10)` (ngày UTC) và giờ máy. Từ 0h đến 7h sáng không còn lùi về hôm trước ở: lọc xe theo hiệu lực hợp đồng và dòng "Mẫu tạo ngày" của mẫu bảng kê dầu, "lập ngày" trên báo cáo đối chiếu và báo cáo thuê vận chuyển, giá đang áp dụng khi không truyền ngày, tên tệp xuất mặc định, mã lô `SCB-yyyymmdd`, ngày đóng xe khi bỏ khỏi hợp đồng, ngày và tên tệp sao lưu tự động, ngày mặc định trên các màn hình.
+- Electron 45.3.3 → 45.7.0. Giữ nguyên bộ `overrides`; `npm audit` 0 lỗ hổng.
+- Test mới `vn-date.utc.test.js` (TZ=UTC, đồng hồ 00:30 ngày 15/12/2026 giờ Việt Nam) và `ui.vn-date.e2e.test.js`.
+
 ## [1.14.2] — Ứng viên phát hành (nhánh `codex/1.14.2`; SHA-256 bộ cài chính thức ghi vào GitHub Release sau khi phát hành)
 - Logic:
   - Mở màn Mã giá không còn ghi dữ liệu: `pricecodes.list` chỉ đọc, bổ sung mã mặc định thành một giao dịch riêng có chờ xong.

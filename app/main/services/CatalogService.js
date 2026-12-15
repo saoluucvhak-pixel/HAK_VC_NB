@@ -24,7 +24,7 @@ class CatalogService {
   _cfg() { return E.buildConfig(this.store.all('CONFIG')); }
   // ─────────────────────────── GIÁ ───────────────────────────
   _activePrice(routeCode, contractId, date, priceCode = '') {
-    const d = date || new Date().toISOString().slice(0, 10);
+    const d = date || localToday(); // giờ Việt Nam
     return this.store.find('PRICE_HISTORY', (p) => p.route_code === routeCode && (p.price_code || '') === (priceCode || '') && (p.contract_id || '') === (contractId || '') && p.status !== 'DRAFT'
       && p.effective_from <= d && (!p.effective_to || p.effective_to >= d)).sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1))[0] || null;
   }

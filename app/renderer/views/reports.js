@@ -118,7 +118,7 @@
   const rangeBtns = (report, getParams, base) => [h('button', { class: 'btn primary', onclick: saveRange(report, getParams, 'XLSX', base) }, 'Tải Excel'),
     h('button', { class: 'btn', onclick: saveRange(report, getParams, 'PDF', base) }, 'Xuất PDF'), h('button', { class: 'btn', onclick: async () => { await D.api('reports.print', { report, params: getParams() }); } }, 'In')];
   // mặc định 30 ngày gần nhất
-  const monthStart = () => { const d = new Date(); d.setDate(d.getDate() - 30); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const monthStart = () => { const d = new Date(`${D.today()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 30); return d.toISOString().slice(0, 10); }; // 30 ngày trước, tính từ hôm nay giờ Việt Nam
   const colsOf = (d, extra = {}) => d.columns.map((c) => ({ key: c.key, label: c.header, fmt: { int: 'int', money: 'money', dec2: 'dec2', dec1: 'dec1', date: 'date' }[c.fmt], wrap: ['route_name', 'transport_unit_name', 'g1', 'g2'].includes(c.key), ...(extra[c.key] || {}) }));
 
   // Tổng hợp khối lượng vận chuyển theo khách hàng / nhóm xe / xe / tuyến / tháng …
