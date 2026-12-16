@@ -99,7 +99,7 @@ jobs:
           if ($actual -ne $expected) { throw 'SHA-256 bộ cài production 1.14.1 không khớp' }
           "DGVC_PRODUCTION_PREVIOUS_STABLE_1141=$reference" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "Nguồn nâng cấp v1.14.1 (659f87a7d44b914f6a3569e5aa98cfdd4516ca3a), SHA-256: $actual" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-      - name: Tải và xác minh bộ cài production 1.14.2 đã phát hành (bản Stable liền trước)
+      - name: Tải và xác minh bộ cài production 1.14.2 đã phát hành
         run: |
           $reference = Join-Path $env:RUNNER_TEMP 'DGVC-Setup-1.14.2.exe'
           Invoke-WebRequest -Uri 'https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v1.14.2/DGVC-Setup-1.14.2.exe' -OutFile $reference
@@ -108,6 +108,15 @@ jobs:
           if ($actual -ne $expected) { throw 'SHA-256 bộ cài production 1.14.2 không khớp' }
           "DGVC_PRODUCTION_PREVIOUS_STABLE_1142=$reference" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "Nguồn nâng cấp v1.14.2 (a9c8579177f11deaf0adde9fafb8abf41ee40a49), SHA-256: $actual" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Tải và xác minh bộ cài production 1.14.3 đã phát hành (bản Stable liền trước)
+        run: |
+          $reference = Join-Path $env:RUNNER_TEMP 'DGVC-Setup-1.14.3.exe'
+          Invoke-WebRequest -Uri 'https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v1.14.3/DGVC-Setup-1.14.3.exe' -OutFile $reference
+          $expected = '99f356fad0abac983a58e6ae65f97c6ef789731cba1a1c59f0439c8946e67918'
+          $actual = (Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw 'SHA-256 bộ cài production 1.14.3 không khớp' }
+          "DGVC_PRODUCTION_PREVIOUS_STABLE_1143=$reference" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "Nguồn nâng cấp v1.14.3 (897b7293aad042af00a9d55c0c0c0a94cd7ea6fd), SHA-256: $actual" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Phiên bản
         run: |
           $v = (Get-Content package.json | ConvertFrom-Json).version
@@ -161,11 +170,16 @@ jobs:
           ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1141" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.14.1') -PreviousVersion 1.14.1 -ProductionCheck -Isolated
           if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.14.1 → bản mới không đạt' }
           'Production candidate: cài 1.14.1 thật, cài đè bản mới, kiểm version và khóa chính thức trong ASAR, mở qua cổng kích hoạt, gỡ và cài lại giữ thư mục thử: ĐẠT. Nâng cấp với dữ liệu đã kích hoạt production: BLOCKED nếu chưa có giấy phép thử từ issuer trên máy Windows cô lập.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-      - name: Kiểm chính artifact production khi cài đè từ bộ cài 1.14.2 (bản Stable liền trước)
+      - name: Kiểm chính artifact production khi cài đè từ bộ cài 1.14.2
         run: |
           ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1142" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.14.2') -PreviousVersion 1.14.2 -ProductionCheck -Isolated
           if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.14.2 → bản mới không đạt' }
           'Production candidate: cài 1.14.2 thật, cài đè bản mới, kiểm version và khóa chính thức trong ASAR, mở qua cổng kích hoạt, gỡ và cài lại giữ thư mục thử: ĐẠT. Nâng cấp với dữ liệu đã kích hoạt production: BLOCKED nếu chưa có giấy phép thử từ issuer trên máy Windows cô lập.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Kiểm chính artifact production khi cài đè từ bộ cài 1.14.3 (bản Stable liền trước)
+        run: |
+          ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1143" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.14.3') -PreviousVersion 1.14.3 -ProductionCheck -Isolated
+          if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.14.3 → bản mới không đạt' }
+          'Production candidate: cài 1.14.3 thật, cài đè bản mới, kiểm version và khóa chính thức trong ASAR, mở qua cổng kích hoạt, gỡ và cài lại giữ thư mục thử: ĐẠT. Nâng cấp với dữ liệu đã kích hoạt production: BLOCKED nếu chưa có giấy phép thử từ issuer trên máy Windows cô lập.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - name: Tự cập nhật và phục hồi bản Stable trên Windows cô lập
         timeout-minutes: 12
         run: node tests/windows-update-rollback.js "dist/DGVC-Setup-$env:VERSION.exe" "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1131"
@@ -188,9 +202,9 @@ jobs:
             installerSha256 = $h
             installerBytes = (Get-Item $f).Length
             appAsarSha256 = $asarHash
-            previousStableVersion = '1.14.2'
-            previousStableTag = 'v1.14.2'
-            previousStableSha256 = 'eb301a069237780ed1ebd404f22a259df62d02c12d10ccee8decfe7c83193b12'
+            previousStableVersion = '1.14.3'
+            previousStableTag = 'v1.14.3'
+            previousStableSha256 = '99f356fad0abac983a58e6ae65f97c6ef789731cba1a1c59f0439c8946e67918'
             baselineVersion = '1.12.0'
             baselineTag = 'v1.12.0'
             baselineSha256 = '918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6'
