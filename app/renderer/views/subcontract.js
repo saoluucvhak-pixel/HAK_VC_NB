@@ -78,7 +78,8 @@
             { key: 'summary', label: 'Phiếu cân', render: (r) => `${D.vn(r.summary.ticketCount)} phiếu · ${D.vn(r.summary.totalTon, 2)} tấn (${D.vn(r.summary.plateCount)} xe)` },
             { key: 'fuel', label: 'Dầu nhận', render: (r) => `${D.vn(r.summary.fuelCount)} lần · ${D.vnAuto(r.summary.totalFuelLiter)} L` },
             { key: 'rentUnitPrice', label: 'Đơn giá thuê', render: (r) => (r.rentUnitPrice ? `${D.vn(r.rentUnitPrice)} đ/tấn` : '—') },
-            { key: 'createdAt', label: 'Ngày nạp', fmt: 'date' },
+            // createdAt là mốc ISO (UTC): đổi sang ngày giờ Việt Nam, nạp từ 0h đến 7h sáng không còn hiện ngày hôm trước
+            { key: 'createdAt', label: 'Ngày nạp', render: (r) => { const t = Date.parse(r.createdAt || ''); return Number.isFinite(t) ? D.dmy(window.HAKVN.vnDate(t)) : D.dmy(r.createdAt || ''); } },
             { key: 'actions', label: 'Thao tác', render: (r) => h('div', { class: 'btns' },
               h('button', { class: 'btn small primary', title: 'Đối chiếu 3 tiêu chí (phiếu cân, dầu nhận, đơn giá & thành tiền)', onclick: () => onCompare(r) }, 'Đối chiếu'),
               D.writer() ? h('button', { class: 'btn small danger', title: 'Xóa đợt này (chỉ xóa bản sao, không đụng dữ liệu của kỳ)', onclick: async () => {
