@@ -46,7 +46,7 @@
     <h3>2. Cấp phép cho một máy</h3>
     <ol>
       <li>Người cài mở Setup, sao chép mã yêu cầu <code>HAK4.…</code>, gửi HAK và giữ cửa sổ đang mở.</li>
-      <li>Dán mã vào trang này. Đối chiếu <strong>Ứng dụng</strong> và <strong>Máy</strong> hiện dưới ô mã rồi chọn ngày hết hạn. Nếu là Báo cáo ngày, chọn thêm công ty và kiểm tra các nguồn Google Sheets.</li>
+      <li>Dán mã vào trang này. Đối chiếu <strong>Ứng dụng</strong> và <strong>Máy</strong> hiện dưới ô mã rồi chọn ngày hết hạn. Mọi app nhận thông tin công ty trong file: <strong>bắt buộc</strong> Tên công ty, Địa chỉ, Mã số thuế (10 hoặc 13 số) và Số điện thoại; Nhà máy là tùy chọn. Báo cáo ngày cần thêm Địa chỉ thu mua, Mã HS và các link Google Sheets; Quản lý xuất hàng cần thêm Mã HS. <strong>Đổi thông tin công ty = tạo lại mã và file</strong> rồi gửi người dùng cập nhật.</li>
       <li>Bấm <strong>Tạo mã và file HAK</strong>. Gửi cả mã phản hồi và file <code>.haksetup</code>. Người cài kiểm tra mã rồi nạp file vào Setup. Khi chuyển sang cấp cho app khác, dán mã yêu cầu của app đó vào cùng trang này.</li>
     </ol>
     <h3>3. Chuyển máy quản trị hoặc khôi phục sau sự cố</h3>
@@ -77,7 +77,7 @@
   <section aria-labelledby="issue-title">
     <h2 id="issue-title">Tạo phản hồi cho máy cần cài</h2>
     <form id="issueForm">
-      <label>Mã yêu cầu từ máy cần cài <input id="requestCode" type="text" spellcheck="false" autocomplete="off" placeholder="HAK4.…" maxlength="1024"></label>
+      <label>Mã yêu cầu từ máy cần cài <input id="requestCode" type="text" spellcheck="false" autocomplete="off" placeholder="HAK4.…" maxlength="2048"></label>
       <p id="requestSummary" class="status" hidden></p>
       <label>Ngày hết hạn của file phản hồi <input id="expiry" type="date" required></label>
       <div class="profiles" id="companyChooser">
@@ -94,7 +94,7 @@
         <label>Số điện thoại (bắt buộc) <input id="SDT" maxlength="40"></label>
         <label>Địa chỉ thu mua <input id="DiaChiThuMua" maxlength="300"></label>
         <label>Mã HS (bắt buộc với Báo cáo ngày và Quản lý xuất hàng — 10 số, ví dụ 4401220090) <input id="MaHS" maxlength="32"></label>
-        <label>Nhà máy (bắt buộc) <input id="NhaMay" maxlength="80"></label>
+        <label>Nhà máy (tùy chọn) <input id="NhaMay" maxlength="80"></label>
         <label>Link Google Sheets phiếu cân <input id="PhieuCan" maxlength="2000" inputmode="url"></label>
         <label>Link Google Sheets đề nghị thanh toán <input id="DNTT" maxlength="2000" inputmode="url"></label>
         <label>Link Google Sheets hợp đồng NCC (tùy chọn) <input id="HDNCC" maxlength="2000" inputmode="url"></label>
@@ -107,6 +107,7 @@
     <details class="profiles">
       <summary>Sao lưu danh sách công ty</summary>
       <button class="secondary" id="exportCompanies" type="button">Tải danh sách</button>
+      <button class="secondary" id="exportLedger" type="button">Tải sổ phát hành</button>
       <label>Nạp danh sách vào HTML mới
         <input id="importCompanies" type="file" accept=".json,application/json">
       </label>
@@ -117,6 +118,24 @@
     </div>
     <p id="issueStatus" class="status" role="status"></p>
   </section>
+  <section id="recoverySection" aria-labelledby="recovery-title">
+    <h2 id="recovery-title">Khôi phục quản trị</h2>
+    <p class="status">Đặt lại mật khẩu quản trị khi người dùng quên (yêu cầu HAKR1 → phản hồi HAKRA1). Không dùng cho Install Admin dùng xác thực Windows và không dùng mã kích hoạt HAKA4. Chỉ cấp sau khi đã xác minh người yêu cầu qua kênh độc lập.</p>
+    <form id="recoveryForm">
+      <label>Mã yêu cầu khôi phục (HAKR1.…) <input id="recoveryRequest" type="text" spellcheck="false" autocomplete="off" maxlength="2048"></label>
+      <p id="recoverySummary" class="status" hidden></p>
+      <label>Kênh xác minh độc lập
+        <select id="recoveryChannel"><option value="">Chọn kênh…</option><option value="phone">Gọi điện số đã đăng ký</option><option value="in-person">Gặp trực tiếp</option><option value="signed-email">Email đã ký/đã biết</option><option value="other">Khác (ghi rõ ở lý do)</option></select>
+      </label>
+      <label>Lý do / cách đã xác minh (không nhập mật khẩu hay mã bí mật) <input id="recoveryReason" maxlength="200"></label>
+      <label style="font-weight:normal"><input style="display:inline;width:auto" type="checkbox" id="recoveryVerified"> Đã xác minh người yêu cầu có quyền khôi phục đúng công ty và tài khoản nêu trên, qua kênh độc lập.</label>
+      <button type="submit" id="recoveryIssue">Phát hành mã phản hồi HAKRA1</button>
+    </form>
+    <div id="recoveryReplyPanel" hidden>
+      <label>Mã phản hồi HAKRA1 <input id="recoveryReply" readonly></label>
+    </div>
+    <p id="recoveryStatus" class="status" role="status"></p>
+  </section>
 </main>
 <script>
 'use strict';
@@ -125,6 +144,23 @@ const companyFields = ['TenCty', 'DiaChi', 'MST', 'SDT', 'DiaChiThuMua', 'MaHS',
 const profilesFormat = 'hak-company-profiles-v1';
 const setupFormat = 'haksetup-ed25519-v4';
 const reportingProduct = 'com.hakgroup.baocaongay';
+// Danh mục app được phép cấp phép (HAK Group V3.3 mục 07). Thêm app mới = thêm một dòng ở đây rồi phát hành lại công cụ này.
+const approvedProducts = new Set([
+  reportingProduct, 'com.hakgroup.xuathang',
+  // Thêm 20/12/2026 theo xác nhận của chủ dự án: Kho dăm keo, Lương, Đơn giá vận chuyển (VC_NB), Chi phí vận chuyển (VC_HHH), FSC HAKQN.
+  'com.hakgroup.khodamkeo', 'com.hakgroup.luongoffline', 'com.hakgroup.dgvc', 'com.hakgroup.vccost', 'com.hakgroup.hakqn'
+]);
+// Khôi phục quản trị Recovery V1.0 (HAK_RECOVERY_PROTOCOL_SPEC_V1.0.md): yêu cầu HAKR1, phản hồi HAKRA1, purpose RESET_ADMIN_PASSWORD, ký Ed25519 trong miền
+// "hak-recovery-response-v1\n" (tách khỏi HAK4/HAKA4/.haksetup). Hạn: yêu cầu 24 giờ, phản hồi 15 phút. Mỗi mã yêu cầu cấp một lần, có xác minh người yêu cầu,
+// nhập lại mật khẩu khóa, kiểm chữ ký sau khi ký, ghi sổ bền TRƯỚC khi trả mã. CHỈ khi mở với ?recoveryDraft=test cho đến khi giao thức và chính sách khóa được duyệt.
+// Sổ khả năng theo sản phẩm: Báo cáo ngày chỉ COMPANY_ADMIN (Install Admin dùng Windows Authentication nên KHÔNG khôi phục bằng HAKR1; Recovery Master §05, D13).
+const recoveryPurpose = 'RESET_ADMIN_PASSWORD';
+const recoveryCapabilities = { [reportingProduct]: ['COMPANY_ADMIN'] };
+const recoveryDomain = 'hak-recovery-response-v1\n';
+const recoveryRequestTtl = 86400;
+const recoveryResponseTtl = 900;
+const recoverySkew = 60;
+const ledgerKey = 'hak-issue-ledger-v1';
 const vaultFormat = 'hak-ed25519-issuer-v1';
 const encoder = new TextEncoder();
 let issuerKey;
@@ -140,11 +176,94 @@ function fromBase64Url(text, expectedLength) {
     throw new Error('Dữ liệu HAK không hợp lệ.');
   return bytes;
 }
+// ---- HAKR1: mã hóa chuẩn tắc, đọc yêu cầu, ký phản hồi ----
+function canonicalize(value) {
+  if (value === null || value === undefined) throw new Error('Không cho phép null.');
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) throw new Error('Chỉ cho phép số nguyên an toàn.');
+    return String(value);
+  }
+  if (typeof value === 'string') {
+    if (value !== value.normalize('NFC')) throw new Error('Chuỗi phải ở dạng Unicode NFC.');
+    return JSON.stringify(value);
+  }
+  if (typeof value === 'boolean') throw new Error('Không cho phép boolean.');
+  if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+  if (typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) => canonicalize(key) + ':' + canonicalize(value[key])).join(',') + '}';
+  }
+  throw new Error('Kiểu dữ liệu không hỗ trợ.');
+}
+function parseCanonical(text) {
+  const value = JSON.parse(text);
+  if (canonicalize(value) !== text) throw new Error('Yêu cầu không ở dạng chuẩn tắc.');
+  return value;
+}
+function sameKeys(object, keys) {
+  return Object.keys(object).sort().join() === [...keys].sort().join();
+}
+function parseRecoveryRequest(wire) {
+  // Chưa được chủ dự án phê duyệt (protocolApproved=false): issuer thường KHÔNG ký phản hồi khôi phục. Chỉ bật khi mở với ?recoveryDraft=test để kiểm thử bằng khóa giả lập.
+  if (new URLSearchParams(location.search).get('recoveryDraft') !== 'test') throw new Error('Khôi phục quản trị HAKR1 chưa được phê duyệt nên chưa cấp. Không ký.');
+  if (!wire.startsWith('HAKR1.') || wire.length > 2048) throw new Error('Dán mã yêu cầu HAKR1 trên máy cần khôi phục.');
+  const canonical = new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(wire.slice(6)));
+  const request = parseCanonical(canonical);
+  if (!sameKeys(request, ['createdAt', 'expiresAt', 'installationId', 'machine', 'nonce', 'product', 'purpose', 'requestId', 'scope', 'type', 'v']) ||
+      request.v !== 1 || request.type !== 'recovery-request')
+    throw new Error('Yêu cầu khôi phục có trường thừa, thiếu hoặc sai loại. Không ký.');
+  if (typeof request.product !== 'string' || !/^com\.hakgroup\.[a-z0-9][a-z0-9.-]{0,63}$/.test(request.product))
+    throw new Error('Mã ứng dụng không thuộc HAK.');
+  if (!approvedProducts.has(request.product))
+    throw new Error('Ứng dụng ' + request.product + ' chưa nằm trong danh mục được cấp phép. Không ký.');
+  if (request.purpose !== recoveryPurpose) throw new Error('Mục đích yêu cầu không được hỗ trợ. Không ký.');
+  for (const field of ['machine', 'installationId', 'requestId', 'nonce']) fromBase64Url(request[field], 16);
+  if (!Number.isSafeInteger(request.createdAt) || request.createdAt <= 0) throw new Error('Thời điểm tạo yêu cầu không hợp lệ.');
+  if (request.expiresAt !== request.createdAt + recoveryRequestTtl) throw new Error('Hạn yêu cầu phải đúng 24 giờ. Không ký.');
+  const scope = request.scope;
+  if (!scope || typeof scope !== 'object' || !Object.hasOwn(recoveryCapabilities, request.product) || !recoveryCapabilities[request.product].includes(scope.kind))
+    throw new Error('Phạm vi khôi phục không được ứng dụng này hỗ trợ (khả năng của sản phẩm). Không ký.');
+  if (!sameKeys(scope, ['accountId', 'companyId', 'databaseId', 'kind', 'mst'])) throw new Error('Phạm vi yêu cầu có trường thừa hoặc thiếu. Không ký.');
+  if (typeof scope.mst !== 'string' || !/^\d{10}(-\d{3})?$/.test(scope.mst)) throw new Error('MST trong yêu cầu không hợp lệ.');
+  if (typeof scope.databaseId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(scope.databaseId))
+    throw new Error('Mã cơ sở dữ liệu trong yêu cầu không hợp lệ.');
+  for (const field of ['accountId', 'companyId']) if (typeof scope[field] !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(scope[field])) throw new Error('Mã ' + field + ' trong yêu cầu không hợp lệ.');
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (nowSeconds > request.expiresAt + recoverySkew || request.createdAt > nowSeconds + recoverySkew)
+    throw new Error('Yêu cầu khôi phục đã quá 24 giờ (hoặc đồng hồ lệch). Người dùng cần tạo yêu cầu mới.');
+  return { request, canonical };
+}
+async function sha256Base64Url(text) {
+  return toBase64Url(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
+}
+async function keyIdOf(publicJwk) {
+  const spki = new Uint8Array([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00, ...fromBase64Url(publicJwk.x, 32)]);
+  return toBase64Url(await crypto.subtle.digest('SHA-256', spki)).slice(0, 11);
+}
+/** Ký phản hồi rồi KIỂM LẠI chữ ký bằng khóa công khai trong kho; trả { wire, payload }. */
+async function createRecoveryGrant(parsed, key, now) {
+  const { request, canonical } = parsed;
+  const payload = {
+    v: 1, type: 'recovery-response', kid: await keyIdOf(readVault().publicKey), responseId: toBase64Url(crypto.getRandomValues(new Uint8Array(16))),
+    requestHash: await sha256Base64Url(canonical), product: request.product, purpose: request.purpose, machine: request.machine,
+    installationId: request.installationId, requestId: request.requestId, scope: request.scope, issuedAt: now, expiresAt: now + recoveryResponseTtl
+  };
+  const text = canonicalize(payload);
+  const signature = await crypto.subtle.sign('Ed25519', key, encoder.encode(recoveryDomain + text));
+  const publicKey = await crypto.subtle.importKey('jwk', readVault().publicKey, 'Ed25519', false, ['verify']);
+  if (!(await crypto.subtle.verify('Ed25519', publicKey, signature, encoder.encode(recoveryDomain + text))))
+    throw new Error('Chữ ký vừa tạo không kiểm lại được. Không phát hành.');
+  return { wire: 'HAKRA1.' + toBase64Url(encoder.encode(text)) + '.' + toBase64Url(signature), payload };
+}
 function parseRequest(wire) {
   if (!wire.startsWith('HAK4.') || wire.length > 1024) throw new Error('Dán mã yêu cầu HAK4 trên máy cần cài.');
   const request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(wire.slice(5))));
   if (!/^com\.hakgroup\.[a-z0-9][a-z0-9.-]{0,63}$/.test(request?.product))
     throw new Error('Mã ứng dụng không thuộc HAK.');
+  if (!approvedProducts.has(request.product))
+    throw new Error('Ứng dụng ' + request.product + ' chưa nằm trong danh mục được cấp phép. Không ký.');
+  // Yêu cầu kích hoạt HAK4 không có trường khôi phục; khôi phục dùng định dạng HAKR1 riêng.
+  if (['purpose', 'id', 'scope', 'createdAt'].some((field) => request[field] !== undefined))
+    throw new Error('Yêu cầu HAK4 có trường lạ. Khôi phục mật khẩu phải dùng mã HAKR1. Không ký.');
   fromBase64Url(request.machine, 16);
   fromBase64Url(request.nonce, 16);
   fromBase64Url(request.key, 32);
@@ -275,10 +394,16 @@ $('requestCode').addEventListener('input', () => {
   const summary = $('requestSummary');
   let needsProfile = true;
   try {
-    const request = parseRequest($('requestCode').value.replace(/\s+/g, ''));
-    summary.textContent = 'Ứng dụng ' + request.product + ' · Máy ' + request.machine;
+    const text = $('requestCode').value.replace(/\s+/g, '');
+    if (text.startsWith('HAKR1.')) {
+      summary.textContent = 'Đây là yêu cầu khôi phục quản trị: dùng mục "Khôi phục quản trị" bên dưới, không dùng ô này.';
+      needsProfile = false;
+    } else {
+      const request = parseRequest(text);
+      summary.textContent = 'Ứng dụng ' + request.product + ' · Máy ' + request.machine;
+    }
     summary.hidden = false;
-    needsProfile = true; // mọi app HAK đều nhận thông tin công ty trong .haksetup
+    if (!text.startsWith('HAKR1.')) needsProfile = true; // mọi app HAK đều nhận thông tin công ty trong .haksetup
   } catch {
     summary.hidden = true;
   }
@@ -320,6 +445,14 @@ function download(filename, value) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function downloadText(filename, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function report(status, text, error = false) {
   status.textContent = text;
   status.classList.toggle('error', error);
@@ -331,7 +464,7 @@ function normalizeMst(value) {
   const match = /^(\d{10})(?:-?(\d{3}))?$/.exec(String(value || '').replace(/[\s.]/g, ''));
   return match ? match[1] + (match[2] ? '-' + match[2] : '') : null;
 }
-const identityLabels = { TenCty: 'Tên công ty', DiaChi: 'Địa chỉ công ty', MST: 'Mã số thuế', SDT: 'Số điện thoại', NhaMay: 'Nhà máy' };
+const identityLabels = { TenCty: 'Tên công ty', DiaChi: 'Địa chỉ công ty', MST: 'Mã số thuế', SDT: 'Số điện thoại' };   // Nhà máy: tùy chọn với mọi app
 const reportingLabels = { DiaChiThuMua: 'Địa chỉ thu mua' };
 /** App cần mã HS trong giấy phép (BKLS xuất khẩu / báo cáo): bắt buộc nhập đủ 10 số. */
 const hsProducts = new Set([reportingProduct, 'com.hakgroup.xuathang']);
@@ -340,6 +473,7 @@ function requireCompanyDetails(company, full, needsHs) {
   for (const [field, label] of Object.entries({ ...identityLabels, ...(full ? reportingLabels : {}), ...(needsHs ? { MaHS: 'Mã HS' } : {}) })) {
     if (!String(company[field] ?? '').trim()) throw new Error('Nhập ' + label + '.');
   }
+  if ((company.SDT.match(/\d/g) || []).length < 8) throw new Error('Số điện thoại không hợp lệ: nhập ít nhất 8 chữ số (ví dụ 0255 3 888 888).');
   const mst = normalizeMst(company.MST);
   if (!mst) throw new Error('Mã số thuế không đúng định dạng: nhập 10 số (0401447476), 10 số-3 số cho chi nhánh (0401447476-001) hoặc 13 số liền (0401447476001).');
   company.MST = mst;
@@ -512,6 +646,18 @@ try {
   report($('issueStatus'), 'Chưa đọc được danh sách công ty đã lưu trong trình duyệt.', true);
 }
 
+function readLedger() {
+  try {
+    const entries = JSON.parse(localStorage.getItem(ledgerKey) || '[]');
+    return Array.isArray(entries) ? entries : [];
+  } catch { return []; }
+}
+function recordIssue(entry) {
+  const entries = readLedger();
+  entries.push(entry);
+  localStorage.setItem(ledgerKey, JSON.stringify(entries.slice(-1000)));
+}
+$('exportLedger').addEventListener('click', () => download('HAK-SoPhatHanh.json', { format: ledgerKey, entries: readLedger() }));
 $('issueForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const status = $('issueStatus');
@@ -522,6 +668,7 @@ $('issueForm').addEventListener('submit', async (event) => {
   try {
     if (!crypto.subtle) throw new Error('Mở công cụ bằng Chrome hoặc Edge đã cập nhật.');
     const wire = $('requestCode').value.replace(/\s+/g, '');
+    if (wire.startsWith('HAKR1.')) throw new Error('Yêu cầu khôi phục quản trị phải xử lý ở mục "Khôi phục quản trị" (có xác minh người yêu cầu). Không ký ở đây.');
     const request = parseRequest(wire);
     const issuedAt = Math.floor(Date.now() / 1000);
     const expiresAt = Math.floor(Date.parse($('expiry').value + 'T23:59:59+07:00') / 1000);
@@ -534,14 +681,66 @@ $('issueForm').addEventListener('submit', async (event) => {
     if (encoder.encode(JSON.stringify(kit)).length > 32768)
       throw new Error('File cài đặt vượt quá 32 KB. Hãy rút gọn thông tin trước khi tạo lại.');
     const response = await crypto.subtle.sign('Ed25519', key, encoder.encode('hak-unlock-v4\n' + wire));
+    recordIssue({ at: new Date().toISOString(), product: request.product, purpose: 'ACTIVATION',
+      id: request.nonce, scope: '', company: company.TenCty, mst: company.MST, expiresAt });
     $('replyCode').value = 'HAKA4.' + toBase64Url(response);
     $('replyPanel').hidden = false;
     download('HAK-CaiDat.haksetup', kit);
-    report(status, 'Gửi mã trả lời và file HAK-CaiDat.haksetup cho người cài.');
+    const expiryText = new Date(expiresAt * 1000).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    report(status, 'Đã cấp cho ' + company.TenCty + ' (MST ' + company.MST + '), hết hạn ' + expiryText + '. Gửi mã trả lời và file HAK-CaiDat.haksetup cho người cài.');
   } catch (error) {
     report(status, error.message, true);
   } finally {
     buttons.forEach((button) => { button.disabled = false; });
+  }
+});
+// ---- Khôi phục quản trị (Recovery V1.0) ----
+function recoverySummaryText(request) {
+  const scope = request.scope;
+  return 'Đặt lại mật khẩu quản trị (' + scope.kind + ') · tài khoản ' + scope.accountId + ' · công ty ' + scope.companyId + ' · MST ' + scope.mst +
+    ' · Máy ' + request.machine + ' · mã ' + request.requestId;
+}
+$('recoveryRequest').addEventListener('input', () => {
+  const summary = $('recoverySummary');
+  try {
+    summary.textContent = recoverySummaryText(parseRecoveryRequest($('recoveryRequest').value.replace(/\s+/g, '')).request);
+    summary.hidden = false;
+  } catch { summary.hidden = true; }
+});
+$('recoveryForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = $('recoveryStatus');
+  const button = $('recoveryIssue');
+  button.disabled = true;
+  $('recoveryReplyPanel').hidden = true;
+  $('recoveryReply').value = '';
+  try {
+    if (!crypto.subtle) throw new Error('Mở công cụ bằng Chrome hoặc Edge đã cập nhật.');
+    const parsed = parseRecoveryRequest($('recoveryRequest').value.replace(/\s+/g, ''));
+    const reason = $('recoveryReason').value.trim(), channel = $('recoveryChannel').value;
+    if (!$('recoveryVerified').checked || !channel || !reason) throw new Error('Chưa xác nhận đã xác minh người yêu cầu: chọn kênh, nhập lý do và đánh dấu xác nhận. Không ký.');
+    const id = parsed.request.requestId;
+    if (readLedger().some((entry) => entry.id === id)) throw new Error('Mã yêu cầu khôi phục này đã được cấp một lần. Người dùng cần tạo yêu cầu mới.');
+    issuerKey = undefined; // khôi phục luôn bắt nhập lại mật khẩu khóa (xác thực lại người ký)
+    showVault();
+    const recoveryKey = await unlockIssuer();
+    issuerKey = undefined;
+    showVault();
+    const now = Math.floor(Date.now() / 1000);
+    const { wire, payload } = await createRecoveryGrant(parsed, recoveryKey, now);
+    // Ghi sổ bền TRƯỚC khi trả mã: ghi hỏng ⇒ không phát hành. Sổ không chứa mật khẩu, khóa riêng hay mã phản hồi.
+    recordIssue({ at: new Date().toISOString(), product: parsed.request.product, purpose: recoveryPurpose, id, responseId: payload.responseId,
+      kind: parsed.request.scope.kind, scope: parsed.request.scope.accountId, company: parsed.request.scope.companyId, mst: parsed.request.scope.mst,
+      reason, channel, expiresAt: payload.expiresAt });
+    if (!readLedger().some((entry) => entry.responseId === payload.responseId)) throw new Error('Không ghi được sổ phát hành nên không phát hành. Không ký.');
+    $('recoveryReply').value = wire;
+    $('recoveryReplyPanel').hidden = false;
+    downloadText('HAK-PhucHoi.hakra1', wire);
+    report(status, 'Đã cấp phản hồi khôi phục cho ' + recoverySummaryText(parsed.request) + '. Hiệu lực 15 phút, dùng một lần. Gửi mã phản hồi hoặc tệp HAK-PhucHoi.hakra1 cho người dùng.');
+  } catch (error) {
+    report(status, error.message, true);
+  } finally {
+    button.disabled = false;
   }
 });
 $('copyReply').addEventListener('click', async () => {

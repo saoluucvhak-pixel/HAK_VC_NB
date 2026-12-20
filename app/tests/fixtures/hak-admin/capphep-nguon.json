@@ -1,0 +1,8 @@
+{
+  "ghiChu": "Bản sao ghim của công cụ cấp phép gốc, dùng cho kiểm thử liên thông. Không sửa tại đây: sửa ở repo gốc rồi chép lại nguyên tệp và cập nhật sha256.",
+  "repoGoc": "saoluucvhak-pixel/HAK_BAOCAONGAY",
+  "tepGoc": "desktop-app/licensing/HAK-CapPhep-MoiApp.html",
+  "layTu": "HAK_BAOCAONGAY main sau PR #70 (20/12/2026), danh mục có com.hakgroup.dgvc",
+  "banSao": "tests/fixtures/hak-admin/HAK-CapPhep.html",
+  "sha256": "1f5c6f34b7179a26f6c9b06aee999ec84f1b3cdc3db624ce445275cab34e209b"
+}

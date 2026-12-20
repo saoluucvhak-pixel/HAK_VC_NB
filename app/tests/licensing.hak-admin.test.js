@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Tương thích với HTML quản trị CapPhep THẬT của HAK (tests/fixtures/hak-admin/HAK-CapPhep.html, giữ nguyên bản HAK gửi), chạy trong Chromium.
+ * Tương thích với HTML quản trị CapPhep THẬT của HAK (tests/fixtures/hak-admin/HAK-CapPhep.html, bản sao ghim nguyên văn của bản gốc trong HAK_BAOCAONGAY), chạy trong Chromium.
  * Khóa thử tạo ngay trong HTML — KHÔNG phải khóa HAK thật (khóa riêng chỉ có ở máy quản trị HAK).
  */
 const test = require('node:test');
@@ -74,11 +74,14 @@ test('HTML CapPhep: mã số thuế dạng 10 số, 10 số-3 số và 13 số l
   assert.deepEqual(keys, { '0401447476': '0401447476', '0401447476-001': '0401447476001', '0401447476001': '0401447476001' });
 });
 
-test('HTML CapPhep: thiếu MST / MST sai / thiếu địa chỉ, điện thoại, nhà máy → HTML chặn, không có file', { skip }, async (t) => {
+test('HTML CapPhep: thiếu MST / MST sai / thiếu địa chỉ, điện thoại → HTML chặn, không có file; Nhà máy tùy chọn', { skip }, async (t) => {
   const { page, mk } = await openAdmin(t); const { request } = mk().begin();
   const base = { ...L.COMPANIES.DH, NhaMay: 'DH' };
-  for (const [name, patch, re] of [['MST trống', { MST: '' }, /Mã số thuế/], ['MST sai', { MST: '123' }, /không đúng định dạng/], ['thiếu địa chỉ', { DiaChi: '' }, /Địa chỉ công ty/], ['thiếu SĐT', { SDT: '' }, /Số điện thoại/], ['thiếu nhà máy', { NhaMay: '' }, /Nhà máy/]]) {
+  for (const [name, patch, re] of [['MST trống', { MST: '' }, /Mã số thuế/], ['MST sai', { MST: '123' }, /không đúng định dạng/], ['thiếu địa chỉ', { DiaChi: '' }, /Địa chỉ công ty/], ['thiếu SĐT', { SDT: '' }, /Số điện thoại/]]) {
     await fill(page, { ...base, ...patch });
     assert.equal(await issue(page, request), null, `${name} phải bị HTML chặn`); assert.match(await page.textContent('#issueStatus'), re, name);
   }
+  // Công cụ gốc trong HAK_BAOCAONGAY: Nhà máy tùy chọn với mọi app (app DGVC không bắt buộc Nhà máy).
+  await fill(page, { ...base, NhaMay: '' });
+  assert.notEqual(await issue(page, request), null, 'thiếu Nhà máy vẫn phải cấp được');
 });
