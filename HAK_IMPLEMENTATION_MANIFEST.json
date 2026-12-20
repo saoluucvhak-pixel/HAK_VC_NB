@@ -36,7 +36,7 @@
     "stack": "Electron + Node.js + SQLite (node:sqlite) / JsonStore",
     "versions": {
       "node": "22+",
-      "electron": "45.7.0"
+      "electron": "45.8.2"
     },
     "platforms": [
       "Windows x64 (NSIS)",
