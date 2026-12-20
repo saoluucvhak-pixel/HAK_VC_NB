@@ -14,7 +14,7 @@ Mã app cố định, không đổi qua các phiên bản (đổi mã = mọi gi
 
 Tải trọng cấu hình của file `.haksetup` cho DGVC là thông tin công ty do HTML quản trị CapPhep nhập: `TenCty`, `MST`, `DiaChi`, `SDT`, `NhaMay` (`TenCty` và `MST` bắt buộc với DGVC; MST 10 số, 10 số-3 số hoặc 13 số). File cấu hình `{}` hoặc thiếu MST bị DGVC từ chối kèm thông báo yêu cầu cấp lại.
 
-**HTML quản trị đang dùng** (`HAK-CapPhep-MoiApp…html`, bản sao nguyên vẹn ở `app/tests/fixtures/hak-admin/HAK-CapPhep.html`) đã gửi thông tin công ty cho mọi app, bắt buộc tên, địa chỉ, MST (đúng định dạng), điện thoại, nhà máy — **không cần sửa gì thêm**. `tests/licensing.hak-admin.test.js` chạy chính HTML này trong Chromium (khóa thử) rồi để DGVC xác minh.
+**HTML quản trị đang dùng** là bản gốc `desktop-app/licensing/HAK-CapPhep-MoiApp.html` trong HAK_BAOCAONGAY (bản sao ghim nguyên vẹn ở `app/tests/fixtures/hak-admin/HAK-CapPhep.html`, nguồn và SHA-256 trong `capphep-nguon.json` cạnh đó, `tests/capphep-nguon.test.js` kiểm). Công cụ gửi thông tin công ty cho các app trong danh mục được cấp phép (có `com.hakgroup.dgvc`), bắt buộc tên, địa chỉ, MST (đúng định dạng), điện thoại; nhà máy tùy chọn — **không cần sửa gì thêm**. `tests/licensing.hak-admin.test.js` chạy chính HTML này trong Chromium (khóa thử) rồi để DGVC xác minh.
 
 ### Trường nào lấy từ giấy phép, trường nào sửa tay
 
