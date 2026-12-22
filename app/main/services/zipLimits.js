@@ -35,17 +35,19 @@ function countActualBytes(zip, { max = ZIP_LIMITS.INFLATED, code = 'VALIDATION_F
   return { get total() { return total; } };
 }
 
+function assertZipSize(size, { code = 'VALIDATION_FAILED', what = 'File nén', action = 'mở' } = {}) {
+  if (size > ZIP_LIMITS.BYTES) throw new AppError(code, `${what} quá lớn (${Math.ceil(size / MB)} MB > ${ZIP_LIMITS.BYTES / MB} MB) — không ${action}`);
+}
+
 /** Kiểm dung lượng file, số entry và tổng khai báo — gọi TRƯỚC mọi thao tác giải nén. */
-function assertZipFile(file, zip, { code = 'VALIDATION_FAILED', what = 'File nén', action = 'mở' } = {}) {
-  if (file) {
-    const size = fs.statSync(file).size;
-    if (size > ZIP_LIMITS.BYTES) throw new AppError(code, `${what} quá lớn (${Math.ceil(size / MB)} MB > ${ZIP_LIMITS.BYTES / MB} MB) — không ${action}`);
-  }
+function assertZipFile(file, zip, options = {}) {
+  if (file) assertZipSize(fs.statSync(file).size, options);
   if (!zip) return;
+  const { code = 'VALIDATION_FAILED', what = 'File nén', action = 'mở' } = options;
   const entries = zip.getEntries();
   if (entries.length > ZIP_LIMITS.ENTRIES) throw new AppError(code, `${what} có ${entries.length} mục > ${ZIP_LIMITS.ENTRIES.toLocaleString('vi-VN')} — không ${action}`);
   let total = 0; for (const e of entries) total += Number(e.header.size) || 0;
   if (total > ZIP_LIMITS.INFLATED) throw new AppError(code, `${what} giải nén vượt ${ZIP_LIMITS.INFLATED / MB / 1024} GB (${Math.ceil(total / MB)} MB) — không ${action}`);
 }
 
-module.exports = { ZIP_LIMITS, countActualBytes, assertZipFile };
+module.exports = { ZIP_LIMITS, countActualBytes, assertZipFile, assertZipSize };

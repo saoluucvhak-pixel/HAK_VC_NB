@@ -104,18 +104,22 @@ function toTime(v) {
  * AUTO: dạng `d,ddd` (1–3 chữ số + phẩy + đúng 3 chữ số, vd "17,470") đọc được 2 cách khác nhau 1.000 lần
  * (17,47 kiểu VN hoặc 17.470 kiểu Anh) → KHÔNG đoán: trả { ambiguous: [kiểuVN, kiểuAnh] } để nơi gọi báo lỗi buộc người dùng chọn kiểu số.
  */
-function toNumber(v, style = 'AUTO') {
+const numberVn = /^[+-]?(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?|,\d+)$/;
+const numberEn = /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/;
+const groupedSpaces = /^[+-]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/;
+function toNumber(v, style = 'AUTO', { ambiguousDot = false } = {}) {
   if (v === null || v === undefined || v === '') return { value: '' };
   if (typeof v === 'number') return Number.isFinite(v) ? { value: v } : { error: 'số không hợp lệ' };
-  let s = String(v).trim().replace(/\s/g, '');
-  if (style === 'VN') s = s.replace(/\./g, '').replace(',', '.');
-  else if (style === 'EN') s = s.replace(/,/g, '');
-  else if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');   // 17.470 hoặc 1.234,5 (kiểu VN); nhóm đầu không bắt đầu bằng 0 — "0.500" là 0,5 chứ không phải 500
-  else if (/^-?\d{1,3},\d{3}$/.test(s)) return { ambiguous: [Number(s.replace(',', '.')), Number(s.replace(',', ''))] }; // "17,470": 17,47 hay 17.470?
-  else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');                               // 5088,35
-  else s = s.replace(/,/g, '');                                                          // 1,234,567 (kiểu Anh, nhiều nhóm)
-  const n = Number(s);
-  return Number.isFinite(n) && s !== '' ? { value: n } : { error: `số không đọc được "${v}"` };
+  let s = String(v).trim();
+  if (groupedSpaces.test(s)) s = s.replace(/[ \u00a0\u202f]/g, '');
+  const vn = style !== 'EN' && numberVn.test(s) ? Number(s.replace(/\./g, '').replace(',', '.')) : undefined;
+  const en = style !== 'VN' && numberEn.test(s) ? Number(s.replace(/,/g, '')) : undefined;
+  if (Number.isFinite(vn) && Number.isFinite(en) && vn !== en) {
+    if (ambiguousDot || s.includes(',')) return { ambiguous: [vn, en] };
+    if (/^[+-]?0\d*\.\d+$/.test(s)) return { value: en }; // nhóm nghìn không bắt đầu bằng 0 trong AUTO
+  }
+  const n = vn ?? en;
+  return Number.isFinite(n) ? { value: n } : { error: `số không đọc được "${v}"` };
 }
 function toText(v) {
   if (v === null || v === undefined) return '';
