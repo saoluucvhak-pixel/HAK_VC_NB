@@ -2,6 +2,13 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## [1.14.5] — Sửa nhập Excel, lưu trữ năm và cập nhật Windows
+
+- Luồng Excel tự nhận diện và mẫu đã lưu dùng chung quy tắc đọc số. Chuỗi sai nhóm chữ số hoặc dạng số mũ trong ô văn bản bị chặn trước khi ghi phiếu.
+- Lưu trữ năm kiểm số mục, dung lượng nén và dung lượng giải nén trước khi công bố ZIP và chuyển dữ liệu khỏi kho đang dùng.
+- Trình tải bộ cài trả lỗi khi ổ đĩa đầy, dọn tệp tải dở và cho phép thử lại.
+- Bộ cài dùng Electron 45.8.2 đã ghim. Bài nghiệm thu Windows lấy Stable 1.14.4 làm nguồn cài đè, tự cập nhật và rollback.
+
 ## [1.14.4] — 16/12/2026 — cột "Ngày nạp" theo giờ Việt Nam
 - Màn hình thuê vận chuyển: cột "Ngày nạp" của đợt nạp hiện theo ngày Việt Nam (`window.HAKVN.vnDate`), không còn cắt chuỗi giờ UTC của `createdAt`. Đợt nạp từ 0h đến 7h sáng không còn hiện ngày hôm trước; khớp ngày trong cảnh báo "File này đã nạp ở đợt…".
 - Test mới `ui.subcontract-ngay-nap.test.js` (TZ=UTC, nạp lúc 0h30 ngày 15/12/2026 giờ Việt Nam phải hiện 15/12/2026).

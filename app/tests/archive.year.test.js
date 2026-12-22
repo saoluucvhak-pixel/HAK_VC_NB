@@ -145,4 +145,26 @@ test('Máy mới thiếu thư mục lưu trữ → báo rõ; nạp lại từ fi
   store.close();
 });
 
+test('Lưu trữ năm: ZIP vượt trần thì giữ nguyên dữ liệu và không công bố tệp', async (t) => {
+  const { ZIP_LIMITS } = require('../main/services/zipLimits');
+  const { store, dir } = await install('DH');
+  t.after(() => { store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const tickets = store.all('PHIEU_CAN').length;
+  const ar = new ArchiveService(store);
+  const original = { ...ZIP_LIMITS };
+  try {
+    for (const limit of ['BYTES', 'ENTRIES', 'INFLATED']) {
+      ZIP_LIMITS[limit] = 1; // dùng fixture nhỏ để thử đủ ba nhánh giới hạn
+      await assert.rejects(ar.archive({ year: 2026, reason: 'test', user: ADMIN }), { code: 'VALIDATION_FAILED' });
+      assert.equal(store.all('PHIEU_CAN').length, tickets);
+      assert.equal(store.archives[2026], undefined);
+      assert.equal(fs.existsSync(path.join(dir, 'archive', '2026')), false);
+      assert.equal(fs.existsSync(path.join(dir, 'archive', '2026.tmp')), false);
+      const target = path.join(dir, 'backups', 'archive');
+      assert.deepEqual(fs.existsSync(target) ? fs.readdirSync(target) : [], []);
+      ZIP_LIMITS[limit] = original[limit];
+    }
+  } finally { Object.assign(ZIP_LIMITS, original); }
+});
+
 void ExcelJS;

@@ -39,6 +39,9 @@ async function run() {
 
   const candidate = path.resolve(process.argv[2]);
   const previous = path.resolve(process.argv[3]);
+  const previousVersion = process.argv[4];
+  assert.match(previousVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(path.basename(previous), `DGVC-Setup-${previousVersion}.exe`);
   const version = require('../package.json').version;
   const setupName = `DGVC-Setup-${version}.exe`;
   assert.equal(path.basename(candidate), setupName);
@@ -88,7 +91,7 @@ async function run() {
       uncache(asar);
       return JSON.parse(extractFile(asar, 'package.json').toString('utf8')).version;
     };
-    assert.equal(currentVersion(), '1.13.1');
+    assert.equal(currentVersion(), previousVersion);
     const previousAsar = digest(asar);
 
     const { store, dir, periods, contractId } = await install('DH', { kind: 'sqlite' });
@@ -168,7 +171,7 @@ async function run() {
 
     app = await electron.launch({ executablePath: executable, args: ['--no-sandbox'], env });
     await app.firstWindow({ timeout: 30000 });
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), previousVersion);
     const parentPid = app.process().pid;
     const launcher = path.join(temp, 'launch.cjs');
     const updateModule = require.resolve('../main/electron/selfUpdate');
@@ -185,17 +188,24 @@ async function run() {
     assert.equal(currentVersion(), version);
     await until(() => localPids().length > 0, 'Bộ cài chưa mở lại DGVC');
     await stopRelaunched();
+    app = await electron.launch({ executablePath: executable, args: ['--no-sandbox'], env });
+    await app.firstWindow({ timeout: 30000 });
+    const installed = await app.evaluate(({ app }) => ({ version: app.getVersion(), electron: process.versions.electron }));
+    assert.deepEqual(installed, { version, electron: require('../package.json').devDependencies.electron });
+    await app.close();
+    app = undefined;
     assert.equal(financialHash(), before);
     console.log('WINDOWS AUTO-UPDATE OK: verified EXE, waited for DGVC exit, installed and relaunched');
+    console.log(`WINDOWS ELECTRON OK: ${installed.electron}`);
 
     // Mô phỏng chương trình cài dở trong chính thư mục thử; dữ liệu SQLite nằm ngoài thư mục cài.
     fs.renameSync(asar, path.join(temp, 'incomplete-update.asar'));
     installVersion(previous);
-    assert.equal(currentVersion(), '1.13.1');
+    assert.equal(currentVersion(), previousVersion);
     assert.equal(digest(asar), previousAsar, 'Cài lại bản Stable phục hồi đúng ASAR cũ');
     app = await electron.launch({ executablePath: executable, args: ['--no-sandbox'], env });
     await app.firstWindow({ timeout: 30000 });
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), '1.13.1');
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), previousVersion);
     await app.close();
     app = undefined;
     assert.equal(financialHash(), before);

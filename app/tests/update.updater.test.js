@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Readable } = require('node:stream');
+const { Readable, Writable } = require('node:stream');
 const U = require('../main/update/updater');
 
 const BODY = Buffer.from('bo-cai-gia-lap'.repeat(100));
@@ -47,6 +47,51 @@ test('tải bộ cài: đúng SHA-256 → có file; sai hash / sai kích thướ
   await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl: redir }), /không được phép/);
   assert.deepEqual(fs.readdirSync(dir), [], 'không để lại file hỏng');
   await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl: net({ [shaUrl]: { text: `${SHA}  khac.exe` }, [setupUrl]: { bytes: BODY } }) }), /SHA-256 của bản phát hành không hợp lệ/);
+});
+
+test('Tải bản cập nhật: ENOSPC khi đang chờ ghi trả lỗi, dọn tệp tạm và có thể tải lại', { timeout: 3000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-update-full-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rel = U.parseRelease(release());
+  const fetchImpl = net({ [rel.sha256Url]: { text: SHA + '  ' + rel.setup.name }, [rel.setup.url]: { bytes: BODY } });
+  const writer = t.mock.method(fs, 'createWriteStream', (file) => {
+    fs.writeFileSync(file, 'partial');
+    return new Writable({
+      highWaterMark: 1,
+      write(chunk, encoding, callback) {
+        setImmediate(() => callback(Object.assign(new Error('Hết dung lượng'), { code: 'ENOSPC' })));
+      },
+    });
+  });
+  await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl }), { code: 'ENOSPC' });
+  assert.deepEqual(fs.readdirSync(dir), []);
+  writer.mock.restore();
+  assert.deepEqual(fs.readFileSync(await U.downloadUpdate(rel, dir, { fetchImpl })), BODY);
+});
+
+test('Tải bản cập nhật: chờ đóng tệp mở chậm trước khi dọn nếu dữ liệu vượt kích thước', { timeout: 3000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-update-late-open-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rel = U.parseRelease(release());
+  const createWriteStream = fs.createWriteStream;
+  let closed = false;
+  t.mock.method(fs, 'createWriteStream', (filename) => {
+    const out = createWriteStream(filename, {
+      fs: {
+        ...fs,
+        open(file, flags, mode, callback) { setTimeout(() => fs.open(file, flags, mode, callback), 100); },
+      },
+    });
+    out.on('close', () => { closed = true; });
+    return out;
+  });
+  const fetchImpl = net({
+    [rel.sha256Url]: { text: SHA + '  ' + rel.setup.name },
+    [rel.setup.url]: { bytes: Buffer.concat([BODY, Buffer.from('x')]) },
+  });
+  await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl }), /lớn hơn/);
+  assert.equal(closed, true);
+  assert.deepEqual(fs.readdirSync(dir), []);
 });
 
 test('Pre-release 1.13.0 không được tự đề xuất cho máy 1.12.0 (kênh Stable chỉ đọc /releases/latest)', async () => {

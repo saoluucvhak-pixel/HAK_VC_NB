@@ -15,7 +15,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { assertSafeEntries } = require('./backupManifest');
-const { assertZipFile, countActualBytes } = require('./zipLimits');
+const { assertZipFile, assertZipSize, countActualBytes } = require('./zipLimits');
+const { atomicWriteFileSync } = require('../util/safeFile');
 const { AppError } = require('../../shared/errors');
 const { vnToday } = require('../util/vnDate');
 const { sha256, writeAtomic } = require('../repo/Journal');
@@ -116,38 +117,48 @@ class ArchiveService {
     const safety = this.backup ? await this.backup.backup({ kind: 'safety', note: `truoc-luu-tru-${Y}`, user }) : null;
     await s.queue;
     const { ids } = this._plan(Y);
-    // 1. ghi thư mục lưu trữ (tạm → đổi tên): xong hết mới bỏ khỏi kho đang dùng
+    // Dựng thư mục và kiểm ZIP với cùng giới hạn của luồng nạp trước khi công bố.
     const dir = this._dir(Y); const tmp = `${dir}.tmp`;
-    fs.rmSync(tmp, { recursive: true, force: true });
-    if (fs.existsSync(dir)) fs.renameSync(dir, `${dir}.old-${Date.now()}`);
-    const files = {}; const contracts = {}; const plates = new Set(); let minYear = Y;
-    for (const t of ARCH_TABLES) {
-      const def = SCHEMA.tables[t]; const rows = s.all(t).filter((r) => ids[t].has(r[def.pk]));
-      const groups = new Map();
-      for (const r of rows) {
-        const k = def.partition ? partitionKey(def, r) : null; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
-        if (r.contract_id) contracts[r.contract_id] = (contracts[r.contract_id] || 0) + 1;
-        if (t === 'PHIEU_CAN' || t === 'GIAO_NHAN_DAU') { if (r.plate_no) plates.add(r.plate_no); const y = yearOf(t === 'PHIEU_CAN' ? r.weigh1_date : r.receive_date); if (y && y < minYear) minYear = y; }
-      }
-      for (const [key, list] of groups) {
-        const data = encodeTable(t, key, list); const rel = relOf(t, key);
-        writeAtomic(path.join(tmp, rel), data); files[rel] = { sha256: sha256(data), rows: list.length };
-      }
-    }
-    const counts = pv.counts;
-    const am = { app: 'DGVC', kind: 'ARCHIVE', year: Y, minYear, unitCode: s.unitCode, installId: s.installId, schemaVersion: SCHEMA.schemaVersion,
-      createdAt: new Date().toISOString(), createdBy: user.username, reason, counts, periodIds: [...ids.KY_TINH], contracts, plates: [...plates].sort(), files };
-    const amBuf = Buffer.from(JSON.stringify(am, null, 1));
-    writeAtomic(path.join(tmp, 'archive-manifest.json'), amBuf);
-    fs.renameSync(tmp, dir);
-    // 2. file zip lưu trữ (giữ lâu dài, chép ra USB / Drive)
     const zipName = `DGVC_${s.unitCode}_LUU_TRU_DEN_HET_NAM_${Y}.zip`;
-    const zdir = path.join(s.root, 'backups', 'archive'); fs.mkdirSync(zdir, { recursive: true });
-    const zip = new AdmZip(); zip.addLocalFolder(dir); const zbuf = zip.toBuffer(); const zfile = path.join(zdir, zipName);
-    fs.writeFileSync(`${zfile}.part`, zbuf); fs.renameSync(`${zfile}.part`, zfile);
+    const zfile = path.join(s.root, 'backups', 'archive', zipName);
+    const counts = pv.counts;
+    const files = {}; const contracts = {}; const plates = new Set(); let minYear = Y;
+    let am; let amBuf; let sizeBytes;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    try {
+      for (const t of ARCH_TABLES) {
+        const def = SCHEMA.tables[t]; const rows = s.all(t).filter((r) => ids[t].has(r[def.pk]));
+        const groups = new Map();
+        for (const r of rows) {
+          const k = def.partition ? partitionKey(def, r) : null; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
+          if (r.contract_id) contracts[r.contract_id] = (contracts[r.contract_id] || 0) + 1;
+          if (t === 'PHIEU_CAN' || t === 'GIAO_NHAN_DAU') { if (r.plate_no) plates.add(r.plate_no); const y = yearOf(t === 'PHIEU_CAN' ? r.weigh1_date : r.receive_date); if (y && y < minYear) minYear = y; }
+        }
+        for (const [key, list] of groups) {
+          const data = encodeTable(t, key, list); const rel = relOf(t, key);
+          writeAtomic(path.join(tmp, rel), data); files[rel] = { sha256: sha256(data), rows: list.length };
+        }
+      }
+      am = { app: 'DGVC', kind: 'ARCHIVE', year: Y, minYear, unitCode: s.unitCode, installId: s.installId, schemaVersion: SCHEMA.schemaVersion,
+        createdAt: new Date().toISOString(), createdBy: user.username, reason, counts, periodIds: [...ids.KY_TINH], contracts, plates: [...plates].sort(), files };
+      amBuf = Buffer.from(JSON.stringify(am, null, 1));
+      writeAtomic(path.join(tmp, 'archive-manifest.json'), amBuf);
+      const zip = new AdmZip();
+      zip.addLocalFolder(tmp);
+      const limits = { what: 'File lưu trữ', action: 'tạo' };
+      assertZipFile(null, zip, limits);
+      const zbuf = zip.toBuffer();
+      assertZipSize(zbuf.length, limits);
+      sizeBytes = zbuf.length;
+      atomicWriteFileSync(zfile, zbuf);
+      if (fs.existsSync(dir)) fs.renameSync(dir, `${dir}.old-${Date.now()}`);
+      fs.renameSync(tmp, dir);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
     const mirrored = this.backup ? this.backup._mirror(zfile) : null;
     // 3. bỏ khỏi kho đang dùng + ghi manifest.archives (1 giao dịch)
-    const entry = { year: Y, minYear, archivedAt: am.createdAt, by: user.username, reason, counts, manifestSha256: sha256(amBuf), zip: zipName, sizeBytes: zbuf.length,
+    const entry = { year: Y, minYear, archivedAt: am.createdAt, by: user.username, reason, counts, manifestSha256: sha256(amBuf), zip: zipName, sizeBytes,
       periodIds: am.periodIds, contracts, plates: am.plates };
     await s.transaction((tx) => {
       tx.allowArchived = true;
@@ -155,7 +166,7 @@ class ArchiveService {
       tx.setManifest('archives', { ...s.archives, [Y]: entry });
       tx.audit('ARCHIVE_YEAR', 'DATA', String(Y), null, { counts, zip: zipName }, { reason });
     }, { user: user.username });
-    return { year: Y, counts, zip: zfile, sizeBytes: zbuf.length, mirrored, safetyBackup: safety && safety.file, warnings: [] };
+    return { year: Y, counts, zip: zfile, sizeBytes, mirrored, safetyBackup: safety && safety.file, warnings: [] };
   }
 
   _readArchive(y, dir = this._dir(y)) {

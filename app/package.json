@@ -1,7 +1,7 @@
 {
   "name": "dgvc",
   "productName": "Đơn giá vận chuyển dăm",
-  "version": "1.14.4",
+  "version": "1.14.5",
   "private": true,
   "description": "Phần mềm desktop tính đơn giá vận chuyển dăm — thay thế Excel + Power Query (HAK Group)",
   "main": "main/electron/main.js",
@@ -94,8 +94,10 @@
     "glob": "^14.0.8",
     "cross-spawn": "^7.1.2",
     "tar": "^8.1.5",
+    "plist": "5.0.1",
     "app-builder-lib": {
-      "minimatch": "^11.0.11"
+      "minimatch": "^11.0.11",
+      "semver@^7": "7.8.6"
     },
     "@electron/universal": {
       "minimatch": "^11.0.11"

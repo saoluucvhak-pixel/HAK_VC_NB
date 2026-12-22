@@ -9,7 +9,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { finished } = require('node:stream/promises');
+const { pipeline } = require('node:stream/promises');
 
 const REPO = 'saoluucvhak-pixel/HAK_VC_NB';
 const API_HOSTS = new Set(['api.github.com']);
@@ -75,22 +75,30 @@ async function downloadUpdate(release, dir, { fetchImpl = globalThis.fetch, onPr
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, release.setup.name); const tmp = `${file}.part`;
   const hash = crypto.createHash('sha256'); let size = 0;
-  const out = fs.createWriteStream(tmp); let outErr = null; out.on('error', (e) => { outErr = e; });
+  const out = fs.createWriteStream(tmp);
+  const closed = new Promise((resolve) => out.once('close', resolve));
   try {
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > release.setup.size || size > MAX_SETUP_BYTES) throw new Error('Bộ cài tải về lớn hơn khai báo.');
-      if (outErr) throw outErr;
-      hash.update(chunk); if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      if (onProgress) onProgress(size, release.setup.size);
-    }
-    out.end();
-    await finished(out);
+    await pipeline(res.body, async function* (source) {
+      for await (const chunk of source) {
+        size += chunk.length;
+        if (size > release.setup.size || size > MAX_SETUP_BYTES) throw new Error('Bộ cài tải về lớn hơn khai báo.');
+        hash.update(chunk);
+        yield chunk;
+        if (onProgress) onProgress(size, release.setup.size);
+      }
+    }, out);
+    await closed;
     if (size !== release.setup.size) throw new Error('Bộ cài tải về thiếu dữ liệu.');
     if (hash.digest('hex') !== expected) throw new Error('SHA-256 của bộ cài tải về không khớp — không cài.');
     fs.renameSync(tmp, file);
     return file;
-  } catch (e) { await new Promise((r) => { if (out.closed) r(); else { out.once('close', r); out.destroy(); } }); try { fs.rmSync(tmp, { force: true }); } catch { /* đã xóa */ } throw e; }
+  } catch (error) {
+    // Khi nguồn lỗi sớm, tệp tạm vẫn có thể đang được mở ở luồng ghi.
+    out.destroy();
+    await closed;
+    try { fs.rmSync(tmp, { force: true }); } catch { /* giữ lỗi tải gốc */ }
+    throw error;
+  }
 }
 
 module.exports = { compareVersions, parseRelease, checkForUpdate, downloadUpdate, parseSha256, REPO, MAX_SETUP_BYTES };
