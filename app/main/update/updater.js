@@ -75,6 +75,8 @@ async function downloadUpdate(release, dir, { fetchImpl = globalThis.fetch, onPr
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, release.setup.name); const tmp = `${file}.part`;
   const hash = crypto.createHash('sha256'); let size = 0;
+  const out = fs.createWriteStream(tmp);
+  const closed = new Promise((resolve) => out.once('close', resolve));
   try {
     await pipeline(res.body, async function* (source) {
       for await (const chunk of source) {
@@ -84,12 +86,16 @@ async function downloadUpdate(release, dir, { fetchImpl = globalThis.fetch, onPr
         yield chunk;
         if (onProgress) onProgress(size, release.setup.size);
       }
-    }, fs.createWriteStream(tmp));
+    }, out);
+    await closed;
     if (size !== release.setup.size) throw new Error('Bộ cài tải về thiếu dữ liệu.');
     if (hash.digest('hex') !== expected) throw new Error('SHA-256 của bộ cài tải về không khớp — không cài.');
     fs.renameSync(tmp, file);
     return file;
   } catch (error) {
+    // Khi nguồn lỗi sớm, tệp tạm vẫn có thể đang được mở ở luồng ghi.
+    out.destroy();
+    await closed;
     try { fs.rmSync(tmp, { force: true }); } catch { /* giữ lỗi tải gốc */ }
     throw error;
   }

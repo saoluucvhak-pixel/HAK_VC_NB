@@ -69,6 +69,31 @@ test('Tải bản cập nhật: ENOSPC khi đang chờ ghi trả lỗi, dọn t�
   assert.deepEqual(fs.readFileSync(await U.downloadUpdate(rel, dir, { fetchImpl })), BODY);
 });
 
+test('Tải bản cập nhật: chờ đóng tệp mở chậm trước khi dọn nếu dữ liệu vượt kích thước', { timeout: 3000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-update-late-open-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rel = U.parseRelease(release());
+  const createWriteStream = fs.createWriteStream;
+  let closed = false;
+  t.mock.method(fs, 'createWriteStream', (filename) => {
+    const out = createWriteStream(filename, {
+      fs: {
+        ...fs,
+        open(file, flags, mode, callback) { setTimeout(() => fs.open(file, flags, mode, callback), 100); },
+      },
+    });
+    out.on('close', () => { closed = true; });
+    return out;
+  });
+  const fetchImpl = net({
+    [rel.sha256Url]: { text: SHA + '  ' + rel.setup.name },
+    [rel.setup.url]: { bytes: Buffer.concat([BODY, Buffer.from('x')]) },
+  });
+  await assert.rejects(U.downloadUpdate(rel, dir, { fetchImpl }), /lớn hơn/);
+  assert.equal(closed, true);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
 test('Pre-release 1.13.0 không được tự đề xuất cho máy 1.12.0 (kênh Stable chỉ đọc /releases/latest)', async () => {
   const api = 'https://api.github.com/repos/saoluucvhak-pixel/HAK_VC_NB/releases/latest';
   const mk = (ver, over = {}) => release({ tag_name: `v${ver}`, assets: [
