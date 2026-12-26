@@ -6,7 +6,7 @@
  * LƯU Ý THỨ TỰ PHÉP TÍNH: giữ đúng thứ tự như Power Query (vd Cự ly chuyến × Số chuyến × Định mức,
  * rồi (CL × Đơn giá dầu) / Tổng tấn) để kết quả số thực trùng khớp tuyệt đối với Excel.
  */
-const { roundDigits, int64PQ } = require('./rounding');
+const { roundDigits, roundProduct, int64PQ } = require('./rounding');
 
 // ───────────────────────────── Tầng A — Đơn giá hợp đồng (QR_DATA (2)) ─────────────────────────────
 
@@ -203,7 +203,8 @@ function calculateInvoiceVat(totalAmount, vatRate, cfg) {
 
 function calculateConfirmationLine({ kg, unitPrice, vatRate }, cfg) {
   const ton = kg / 1000;
-  const amount = roundDigits(ton * unitPrice, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+  // Nhân chính xác KG × Đơn giá rồi mới ÷ 1000 và làm tròn — tính Tấn × Đơn giá bằng số thực lệch 1 đ ở điểm giữa (vd 10.014 kg × 47.250)
+  const amount = roundProduct([Number(kg), Number(unitPrice)], cfg.roundMoneyDigits, cfg.roundMoneyMode, -3);
   const vat = roundDigits(amount * vatRate, cfg.roundMoneyDigits, cfg.roundMoneyMode);
   return { ton, amount, vat, amountInclVat: amount + vat };
 }
@@ -211,7 +212,7 @@ function calculateConfirmationLine({ kg, unitPrice, vatRate }, cfg) {
 /** Dòng BKVC cho tuyến M3: số lượng tính cước = m³ quy đổi từ danh sách xe; Thành tiền = ROUND(m³ × Đơn giá, 0). */
 function calculateConfirmationLineM3({ m3, unitPrice, vatRate }, cfg) {
   const ton = roundDigits(m3, 2);
-  const amount = roundDigits(ton * unitPrice, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+  const amount = roundProduct([ton, Number(unitPrice)], cfg.roundMoneyDigits, cfg.roundMoneyMode); // nhân chính xác, không qua số thực
   const vat = roundDigits(amount * vatRate, cfg.roundMoneyDigits, cfg.roundMoneyMode);
   return { ton, amount, vat, amountInclVat: amount + vat };
 }

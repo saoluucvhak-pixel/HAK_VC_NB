@@ -27,10 +27,10 @@ function toDecimal(x) {
   return { neg, coef: BigInt(s), exp };
 }
 
-function roundDigits(x, digits = 0, mode = 'HALF_EVEN') {
+/** Làm tròn số thập phân chính xác |d| = coef × 10^exp (dấu d.neg) đến digits chữ số, theo mode. */
+function roundDecimal({ neg, coef, exp }, digits, mode) {
   if (!Number.isInteger(digits)) throw new TypeError('digits phải là số nguyên');
   if (!MODES.has(mode)) throw new RangeError(`Chế độ làm tròn không hỗ trợ: ${mode}`);
-  const { neg, coef, exp } = toDecimal(x);
   if (coef === 0n) return 0;
   const shift = exp + digits;            // x × 10^digits = coef × 10^shift
   let q;
@@ -49,9 +49,30 @@ function roundDigits(x, digits = 0, mode = 'HALF_EVEN') {
   return neg ? -v : v;
 }
 
+function roundDigits(x, digits = 0, mode = 'HALF_EVEN') {
+  if (!Number.isInteger(digits)) throw new TypeError('digits phải là số nguyên');
+  if (!MODES.has(mode)) throw new RangeError(`Chế độ làm tròn không hỗ trợ: ${mode}`);
+  return roundDecimal(toDecimal(x), digits, mode);
+}
+
+/**
+ * Làm tròn TÍCH các thừa số × 10^scaleExp, nhân CHÍNH XÁC trên số thập phân (BigInt) rồi mới làm tròn — như ROUND của Excel / MISA.
+ * Nhân bằng số thực trước rồi mới làm tròn thì lệch 1 đ ở điểm giữa: 10.014 kg ÷ 1000 × 47.250 = 473161,49999999994 → 473.161 (đúng 473.162).
+ * Vd tiền = roundProduct([kg, đơn giá đ/tấn], 0, 'HALF_UP', -3)  ≡  ROUND(kg ÷ 1000 × đơn giá, 0) chính xác.
+ */
+function roundProduct(factors, digits = 0, mode = 'HALF_EVEN', scaleExp = 0) {
+  if (!Number.isInteger(scaleExp)) throw new TypeError('scaleExp phải là số nguyên');
+  let neg = false; let coef = 1n; let exp = scaleExp;
+  for (const f of factors) {
+    const d = toDecimal(f);
+    neg = neg !== d.neg; coef *= d.coef; exp += d.exp;
+  }
+  return roundDecimal({ neg, coef, exp }, digits, mode);
+}
+
 /** Mô phỏng ép kiểu Int64.Type của Power Query (Int64.From, mặc định HALF_EVEN). */
 function int64PQ(x) {
   return roundDigits(x, 0, 'HALF_EVEN');
 }
 
-module.exports = { roundDigits, int64PQ, toDecimal };
+module.exports = { roundDigits, roundProduct, int64PQ, toDecimal };
