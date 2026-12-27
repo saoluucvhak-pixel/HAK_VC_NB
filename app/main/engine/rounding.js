@@ -30,7 +30,11 @@ function toDecimal(x) {
 function roundDigits(x, digits = 0, mode = 'HALF_EVEN') {
   if (!Number.isInteger(digits)) throw new TypeError('digits phải là số nguyên');
   if (!MODES.has(mode)) throw new RangeError(`Chế độ làm tròn không hỗ trợ: ${mode}`);
-  const { neg, coef, exp } = toDecimal(x);
+  return roundDecimal(toDecimal(x), digits, mode);
+}
+
+/** Làm tròn { neg, coef, exp }; x = coef × 10^exp là giá trị thập phân chính xác. */
+function roundDecimal({ neg, coef, exp }, digits, mode) {
   if (coef === 0n) return 0;
   const shift = exp + digits;            // x × 10^digits = coef × 10^shift
   let q;
@@ -54,4 +58,15 @@ function int64PQ(x) {
   return roundDigits(x, 0, 'HALF_EVEN');
 }
 
-module.exports = { roundDigits, int64PQ, toDecimal };
+/**
+ * Làm tròn(a × b × 10^shift10) với TÍCH CHÍNH XÁC trên số thập phân, không nhân số thực trước rồi mới làm tròn.
+ * Vd 16.130 kg × 30.050 đ/tấn: số thực ra 484.706,49999999994 → 484.706; đúng là 484.706,5 → 484.707 (HALF_UP).
+ */
+function roundProduct(a, b, { digits = 0, mode = 'HALF_EVEN', shift10 = 0 } = {}) {
+  if (!Number.isInteger(digits) || !Number.isInteger(shift10)) throw new TypeError('digits, shift10 phải là số nguyên');
+  if (!MODES.has(mode)) throw new RangeError(`Chế độ làm tròn không hỗ trợ: ${mode}`);
+  const x = toDecimal(a), y = toDecimal(b);
+  return roundDecimal({ neg: x.neg !== y.neg, coef: x.coef * y.coef, exp: x.exp + y.exp + shift10 }, digits, mode);
+}
+
+module.exports = { roundDigits, roundProduct, int64PQ, toDecimal };

@@ -2,6 +2,11 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## Chưa phát hành
+
+- Thành tiền, VAT, tiền thuê và tiền dầu nhân chính xác trên số thập phân rồi mới làm tròn. Trước đây kết quả rơi đúng nửa đồng có thể thiếu 1 đồng: 16.130 kg × 30.050 ra 484.706, đúng là 484.707. Kỳ đã lưu giữ nguyên số cho đến khi tính lại.
+- Test mới `rounding.product.test.js`.
+
 ## [1.14.5] — Sửa nhập Excel, lưu trữ năm và cập nhật Windows
 
 - Luồng Excel tự nhận diện và mẫu đã lưu dùng chung quy tắc đọc số. Chuỗi sai nhóm chữ số hoặc dạng số mũ trong ô văn bản bị chặn trước khi ghi phiếu.
