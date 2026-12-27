@@ -126,6 +126,15 @@ jobs:
           if ($actual -ne $expected) { throw 'SHA-256 bộ cài Stable 1.14.4 không khớp' }
           "DGVC_PRODUCTION_PREVIOUS_STABLE_1144=$reference" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "Nguồn nâng cấp v1.14.4 (c39cd3267545515db81ccdae3e596513d340e24d), SHA-256 $actual" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Tải và xác minh bộ cài Stable 1.14.5
+        run: |
+          $reference = Join-Path $env:RUNNER_TEMP 'DGVC-Setup-1.14.5.exe'
+          Invoke-WebRequest -Uri 'https://github.com/saoluucvhak-pixel/HAK_VC_NB/releases/download/v1.14.5/DGVC-Setup-1.14.5.exe' -OutFile $reference
+          $expected = '79f08137bb82c3684d7948d046cbb8f3a79b8d8068ce7960cd0e2341d36c8447'
+          $actual = (Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw 'SHA-256 bộ cài Stable 1.14.5 không khớp' }
+          "DGVC_PRODUCTION_PREVIOUS_STABLE_1145=$reference" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "Nguồn nâng cấp v1.14.5 (c2f5e32025d7e22823a42c6da3e7a7c6aaaf2c6d), SHA-256 $actual" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Phiên bản
         run: |
           $v = (Get-Content package.json | ConvertFrom-Json).version
@@ -193,9 +202,13 @@ jobs:
         run: |
           ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1144" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.14.4') -PreviousVersion 1.14.4 -ProductionCheck -Isolated
           if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.14.4 thất bại' }
+      - name: Kiểm cài đè bộ cài Stable 1.14.5 trên Windows
+        run: |
+          ./tests/windows-installer.ps1 -Installer "dist/DGVC-Setup-$env:VERSION.exe" -PreviousInstaller "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1145" -TestRoot (Join-Path $env:RUNNER_TEMP 'DGVC production candidate 1.14.5') -PreviousVersion 1.14.5 -ProductionCheck -Isolated
+          if ($LASTEXITCODE -ne 0) { throw 'Nâng cấp 1.14.5 thất bại' }
       - name: Tự cập nhật và phục hồi bản Stable trên Windows cô lập
         timeout-minutes: 12
-        run: node tests/windows-update-rollback.js "dist/DGVC-Setup-$env:VERSION.exe" "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1144" 1.14.4
+        run: node tests/windows-update-rollback.js "dist/DGVC-Setup-$env:VERSION.exe" "$env:DGVC_PRODUCTION_PREVIOUS_STABLE_1145" 1.14.5
       - name: SHA-256 + BUILD_INFO + kích thước
         run: |
           $f = "dist\DGVC-Setup-$env:VERSION.exe"
@@ -215,9 +228,9 @@ jobs:
             installerSha256 = $h
             installerBytes = (Get-Item $f).Length
             appAsarSha256 = $asarHash
-            previousStableVersion = '1.14.4'
-            previousStableTag = 'v1.14.4'
-            previousStableSha256 = 'b5fcefdcc49732ba79ff17176af4a05abb145378f488b340f893737d34c58960'
+            previousStableVersion = '1.14.5'
+            previousStableTag = 'v1.14.5'
+            previousStableSha256 = '79f08137bb82c3684d7948d046cbb8f3a79b8d8068ce7960cd0e2341d36c8447'
             baselineVersion = '1.12.0'
             baselineTag = 'v1.12.0'
             baselineSha256 = '918c6cb01c04b4cfaa969efaf3b31fa5725374d4186ef4ec5e9a1b6f6ff708e6'
