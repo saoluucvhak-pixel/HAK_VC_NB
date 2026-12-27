@@ -2,10 +2,11 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
-## Chưa phát hành
+## [1.14.6] — 27/12/2026 — nhân chính xác trước khi làm tròn tiền
 
 - Thành tiền, VAT, tiền thuê và tiền dầu nhân chính xác trên số thập phân rồi mới làm tròn. Trước đây kết quả rơi đúng nửa đồng có thể thiếu 1 đồng: 16.130 kg × 30.050 ra 484.706, đúng là 484.707. Kỳ đã lưu giữ nguyên số cho đến khi tính lại.
 - Test mới `rounding.product.test.js`.
+- Bài nghiệm thu Windows lấy Stable 1.14.5 làm nguồn cài đè, tự cập nhật và rollback; vẫn kiểm cài đè từ 1.14.4 trở về trước.
 
 ## [1.14.5] — Sửa nhập Excel, lưu trữ năm và cập nhật Windows
 

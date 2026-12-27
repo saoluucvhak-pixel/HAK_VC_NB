@@ -10,7 +10,7 @@ Unicode true
 
 !define APPNAME "Đơn giá vận chuyển dăm"
 !define APPKEY  "DGVC"
-!define VERSION "1.14.5"
+!define VERSION "1.14.6"
 !define SRC     "..\dist\win-unpacked"
 
 Name "${APPNAME}"
