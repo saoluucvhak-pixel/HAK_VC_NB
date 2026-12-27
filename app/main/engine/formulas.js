@@ -6,7 +6,7 @@
  * LƯU Ý THỨ TỰ PHÉP TÍNH: giữ đúng thứ tự như Power Query (vd Cự ly chuyến × Số chuyến × Định mức,
  * rồi (CL × Đơn giá dầu) / Tổng tấn) để kết quả số thực trùng khớp tuyệt đối với Excel.
  */
-const { roundDigits, int64PQ } = require('./rounding');
+const { roundDigits, roundProduct, int64PQ } = require('./rounding');
 
 // ───────────────────────────── Tầng A — Đơn giá hợp đồng (QR_DATA (2)) ─────────────────────────────
 
@@ -198,21 +198,21 @@ function calculateTransportPrice({ contractPrice, fuelAdjustPrice }, cfg) {
 /** §5.2 Một dòng BKVC: Tấn = KG/1000; Thành tiền = ROUND(Tấn × Đơn giá, 0); VAT = ROUND(Thành tiền × VAT%, 0) (đã chốt: làm tròn đến đồng). */
 /** VAT của hóa đơn = làm tròn(tổng tiền hàng × thuế suất) — cách phần mềm hóa đơn điện tử (MISA meInvoice) tính. */
 function calculateInvoiceVat(totalAmount, vatRate, cfg) {
-  return roundDigits(totalAmount * vatRate, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+  return roundProduct(totalAmount, vatRate, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode });
 }
 
 function calculateConfirmationLine({ kg, unitPrice, vatRate }, cfg) {
   const ton = kg / 1000;
-  const amount = roundDigits(ton * unitPrice, cfg.roundMoneyDigits, cfg.roundMoneyMode);
-  const vat = roundDigits(amount * vatRate, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+  const amount = roundProduct(kg, unitPrice, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode, shift10: -3 }); // kg ÷ 1000 × đơn giá
+  const vat = roundProduct(amount, vatRate, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode });
   return { ton, amount, vat, amountInclVat: amount + vat };
 }
 
 /** Dòng BKVC cho tuyến M3: số lượng tính cước = m³ quy đổi từ danh sách xe; Thành tiền = ROUND(m³ × Đơn giá, 0). */
 function calculateConfirmationLineM3({ m3, unitPrice, vatRate }, cfg) {
   const ton = roundDigits(m3, 2);
-  const amount = roundDigits(ton * unitPrice, cfg.roundMoneyDigits, cfg.roundMoneyMode);
-  const vat = roundDigits(amount * vatRate, cfg.roundMoneyDigits, cfg.roundMoneyMode);
+  const amount = roundProduct(ton, unitPrice, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode });
+  const vat = roundProduct(amount, vatRate, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode });
   return { ton, amount, vat, amountInclVat: amount + vat };
 }
 
