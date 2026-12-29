@@ -288,7 +288,7 @@ class ReportService {
         const price = offset && !(x.f.fuel_price_excl_vat > 0) ? Math.round(posAvg) : x.f.fuel_price_excl_vat;
         const when = x.r.receive_date < p.date_from ? 'Nhận trước kỳ' : x.r.receive_date > p.date_to ? 'Nhận sau kỳ' : '';
         return { seq: i + 1, receiptId: x.r.receipt_id, date: x.r.receive_date, plateNo: x.r.plate_no || x.r.fuel_vehicle_code, routeCode: x.r.route_code,
-          uom: 'Lít', qty, price, amount: Math.round(qty * price), offset,
+          uom: 'Lít', qty, price, amount: E.roundProduct(Number(qty) || 0, Number(price) || 0, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode }), offset, // nhân chính xác rồi làm tròn (như BKVC, PR #108)
           note: [offset ? (x.f.fuel_price_excl_vat > 0 ? 'Bù trừ' : 'Bù trừ (giá BQ)') : '', when, x.r.fuel_depot ? `Kho: ${x.r.fuel_depot}` : ''].filter(Boolean).join(' · ') };
       });
       const byPlate = [...rows.reduce((m, r) => { const o = m.get(r.plateNo) || { plateNo: r.plateNo, times: 0, qty: 0, amount: 0 }; o.times++; o.qty += r.qty; o.amount += r.amount; m.set(r.plateNo, o); return m; }, new Map()).values()]

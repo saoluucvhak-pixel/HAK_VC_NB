@@ -385,17 +385,17 @@ class CatalogService {
   /** Thống kê CHỈ ĐỌC giao nhận dầu của hợp đồng theo tuyến (bỏ dòng đã xóa). Không có thao tác ghi — dầu nhập ở màn Giao nhận dầu. */
   contractFuelStats({ contractId }) {
     this._needContract(contractId);
-    const by = new Map();
+    const by = new Map(); const cfg = this._cfg();
     for (const f of this.store.find('GIAO_NHAN_DAU', (x) => x.contract_id === contractId && !x.is_deleted)) {
       const g = by.get(f.route_code) || { routeCode: f.route_code, receipts: 0, liters: 0, amount: 0, firstDate: '', lastDate: '' };
-      const q = Number(f.qty_liter) || 0; g.receipts += 1; g.liters += q; g.amount += q * (Number(f.fuel_price_excl_vat) || 0);
+      const q = Number(f.qty_liter) || 0; g.receipts += 1; g.liters += q; g.amount += E.roundProduct(q, Number(f.fuel_price_excl_vat) || 0, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode }); // cộng tiền đã làm tròn từng dòng (như biên bản dầu)
       if (!g.firstDate || f.receive_date < g.firstDate) g.firstDate = f.receive_date;
       if (!g.lastDate || f.receive_date > g.lastDate) g.lastDate = f.receive_date;
       by.set(f.route_code, g);
     }
     const items = [...by.values()].sort((a, b) => a.routeCode.localeCompare(b.routeCode, 'vi', { numeric: true })).map((g) => {
       const r = this.store.get('TUYEN_VC', g.routeCode);
-      const liters = Math.round(g.liters * 1000) / 1000; const amount = Math.round(g.amount);
+      const liters = Math.round(g.liters * 1000) / 1000; const amount = g.amount;
       return { ...g, routeName: r ? r.route_name : '', liters, amount, avgFuelPrice: liters ? Math.round(g.amount / g.liters) : 0 };
     });
     const totals = items.reduce((t, x) => ({ receipts: t.receipts + x.receipts, liters: t.liters + x.liters, amount: t.amount + x.amount }), { receipts: 0, liters: 0, amount: 0 });
