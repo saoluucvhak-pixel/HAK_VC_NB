@@ -332,7 +332,7 @@ class ReportService {
         tripPrice: a.tripPrice, fuelNormLPerKm: a.fuelNormLPerKm, fuelPerTrip: a.fuelPerTrip, fuelPriceCatalog: a.fuelPriceCatalog, fuelCostPerTrip: a.fuelCostPerTrip,
         fuelCostRatio: a.fuelCostRatio, priceNoDiesel: a.priceNoDiesel, contractPrice: a.contractPrice,
         priceId: pr.price_id, effectiveFrom: pr.effective_from, source: own ? 'Giá riêng hợp đồng' : 'Giá chung', unitVc: r.catalog_unit_code || '',
-        priceMethod: a.priceMethod, fixed: a.priceMethod === 'CO_DINH', basisM3: !!a.basisM3, lineUom: a.uom });
+        priceMethod: a.priceMethod, fixed: a.priceMethod === 'CO_DINH', basisM3: !!a.basisM3, lineUom: a.uom, manualContractPrice: !!a.isManualContractPrice });
     }
     const signers = contract ? E.resolveSigners(contract, s.all('DON_VI'), cfg) : null;
     const company = s.get('DON_VI', contract ? contract.carrier_unit_code : s.unitCode) || {};
