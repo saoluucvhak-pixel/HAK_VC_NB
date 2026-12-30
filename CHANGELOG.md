@@ -2,6 +2,12 @@
 
 Tất cả thay đổi đáng chú ý của dự án được ghi nhận tại đây. Phiên bản production baseline là **1.12.0**.
 
+## Chưa phát hành
+
+- File Excel "Căn cứ giá hợp đồng": tuyến có đơn giá HĐ nhập tay (màn Mã đơn giá) ghi thẳng số vào ô ĐƠN GIÁ HĐ, kèm ghi chú "đơn giá HĐ nhập tay"; trước đây ô là công thức ROUND nên Excel tính lại ra giá khác app/PDF. Dòng tự tính giữ công thức, nhưng khi ROUND_PRICE_MODE = HALF_EVEN (mặc định) công thức làm tròn ngân hàng như app (112.500 → 112.000; ROUND của Excel ra 113.000).
+- Tiền dầu nhân chính xác rồi mới làm tròn (cùng hàm `roundProduct` của bản 1.14.6) ở Biên bản giao nhận dầu, Bảng kê giao nhận dầu và thống kê dầu của hợp đồng: 16,13 lít × 30.050 ra 484.707 (trước là 484.706), dòng bù trừ −12,3 lít × 18.455 ra −226.997 như ROUND của Excel (trước là −226.996). Thống kê dầu hợp đồng cộng tiền đã làm tròn từng dòng.
+- Test mới trong `fuel.offset.test.js` và `catalog.test.js`.
+
 ## [1.14.6] — 27/12/2026 — nhân chính xác trước khi làm tròn tiền
 
 - Thành tiền, VAT, tiền thuê và tiền dầu nhân chính xác trên số thập phân rồi mới làm tròn. Trước đây kết quả rơi đúng nửa đồng có thể thiếu 1 đồng: 16.130 kg × 30.050 ra 484.706, đúng là 484.707. Kỳ đã lưu giữ nguyên số cho đến khi tính lại.

@@ -155,14 +155,14 @@ module.exports = ({ AppError, BKCT_COLUMNS, E, dmy, fmtVn, inRange }) => ({
 
   /** Bảng kê GIAO NHẬN DẦU theo khoảng ngày (ngày nhận) — tải Excel. */
   fuelList({ dateFrom = '', dateTo = '', contractId = '', plateNo = '', giverUnitCode = '' } = {}) {
-    const s = this.store;
+    const s = this.store; const cfg = E.buildConfig(s.all('CONFIG'));
     const used = new Map(s.find('FUEL_DETAIL', (d) => d.is_current && d.usage_state !== 'RELEASED').map((d) => [d.receipt_id, s.get('KY_TINH', d.period_id)]));
     const rows = s.find('GIAO_NHAN_DAU', (r) => !r.is_deleted && inRange(r.receive_date, dateFrom, dateTo) && (!contractId || r.contract_id === contractId)
       && (!plateNo || r.plate_no === plateNo) && (!giverUnitCode || r.giver_unit_code === giverUnitCode))
       .sort((a, b) => a.receive_date.localeCompare(b.receive_date) || (a.plate_no || '').localeCompare(b.plate_no || '') || a.receipt_id.localeCompare(b.receipt_id))
       .map((r, i) => { const p = used.get(r.receipt_id); const c = s.get('HOP_DONG', r.contract_id);
         return { stt: i + 1, receive_date: r.receive_date, contract: c ? c.contract_code : r.contract_id, route_code: r.route_code, plate_no: r.plate_no || r.fuel_vehicle_code,
-          uom: 'Lít', qty_liter: r.qty_liter, fuel_price_excl_vat: r.fuel_price_excl_vat, amount: Math.round(r.qty_liter * r.fuel_price_excl_vat), purchase_date: r.purchase_date,
+          uom: 'Lít', qty_liter: r.qty_liter, fuel_price_excl_vat: r.fuel_price_excl_vat, amount: E.roundProduct(Number(r.qty_liter) || 0, Number(r.fuel_price_excl_vat) || 0, { digits: cfg.roundMoneyDigits, mode: cfg.roundMoneyMode }), purchase_date: r.purchase_date,
           giver: r.giver_unit_code, depot: r.fuel_depot || '', period_code: p && p.status !== 'HUY' ? p.period_code : '', note: [r.qty_liter < 0 ? 'Bù trừ' : '', /W_POSSIBLE_DUPLICATE/.test(r.validation_flags || '') && !r.flags_ack ? 'Nghi trùng' : ''].filter(Boolean).join(' · ') }; });
     const cols = [['STT', 'stt', 'int'], ['Ngày nhận', 'receive_date', 'date'], ['Hợp đồng', 'contract', 'text'], ['Mã tuyến', 'route_code', 'text'], ['Biển số xe', 'plate_no', 'text'],
       ['ĐVT', 'uom', 'text'], ['Số lượng (lít)', 'qty_liter', 'dec2'], ['Đơn giá chưa VAT (đ/lít)', 'fuel_price_excl_vat', 'money'], ['Thành tiền chưa VAT (đ)', 'amount', 'money'],

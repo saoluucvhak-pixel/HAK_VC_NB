@@ -162,6 +162,33 @@ test('Đơn giá tham khảo: không dùng tính, có số thì bắt buộc ghi
   store.close();
 });
 
+test('Căn cứ giá hợp đồng (Excel): đơn giá HĐ nhập tay ghi thẳng số (không bị công thức ghi đè); công thức làm tròn khớp chế độ của app', async () => {
+  const { store } = await install('HAKQN', { withData: false });
+  const rs = new ReportService(store); const cs = new CatalogService(store);
+  // VC.007 giá riêng HĐ: công thức ra 120.000 (test trên) — nhập tay 125.000
+  const v = await cs.createPriceVersion({ record: { routeCode: 'VC.007', contractId: 'HD-HAKQN-QS', effectiveFrom: '2026-10-01', newPrice: 170000, fuelPriceExclVat: 15500, fuelNormLPerKm: 0.4, avgLoadTon: 18, contractPrice: 125000 }, user: KETOAN });
+  await cs.activatePrice({ priceId: v.record.price_id, rowVersion: v.record.row_version, user: KETOAN });
+  const c = rs.contractBasis({ contractId: 'HD-HAKQN-QS', asOf: '2026-10-05' });
+  const r7 = c.rows.find((r) => r.routeCode === 'VC.007');
+  assert.deepEqual([r7.contractPrice, r7.manualContractPrice], [125000, true]);
+  const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-tay-')), 'cc.xlsx');
+  await rs.export({ report: 'CONTRACT_BASIS', format: 'XLSX', params: { contractId: 'HD-HAKQN-QS', asOf: '2026-10-05' }, targetPath: f });
+  const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  const rows = {}; wb.getWorksheet('CAN_CU_GIA_HD').eachRow((row) => { rows[row.getCell(2).value] = row; });
+  assert.equal(rows['VC.007'].getCell(15).value, 125000, 'ô (10) là số nhập tay, không phải công thức');
+  assert.match(String(rows['VC.007'].getCell(16).value), /đơn giá HĐ nhập tay/);
+  assert.ok(rows['VC.002'].getCell(15).value.formula.startsWith('IF(ABS('), 'dòng tự tính vẫn là công thức');
+  // chế độ HALF_UP → ROUND của Excel như cũ
+  const xlsx = require('../main/reports/xlsxExport');
+  assert.equal(xlsx.roundFormula('N9', -3, 'HALF_UP'), 'ROUND(N9,-3)');
+  // mô phỏng công thức HALF_EVEN ở các điểm giữa: khớp roundDigits của app (112.500 → 112.000; ROUND của Excel ra 113.000)
+  const ROUND = (x, d) => Math.sign(x) * Math.floor(Math.abs(x) * 10 ** d + 0.5) / 10 ** d; const TRUNC = Math.trunc; const ABS = Math.abs; const IF = (k, a, b) => (k ? a : b);
+  const sim = new Function('ROUND', 'TRUNC', 'ABS', 'IF', 'N', `return ${xlsx.roundFormula('N', -3, 'HALF_EVEN').replace('=0.5', '===0.5')};`).bind(null, ROUND, TRUNC, ABS, IF); // công thức do app tự sinh, không có dữ liệu ngoài
+  for (const N of [112500, 113500, -112500, 64111.44, 115499.99, 500, 1500]) assert.equal(sim(N), E.roundDigits(N, -3, 'HALF_EVEN') || 0, `N=${N}`);
+  store.close();
+});
+
 test('Căn cứ tính giá ký hợp đồng = đúng QR_DATA (2) của Power Query cho 12 tuyến; giá riêng hợp đồng thay giá chung; xuất Excel có công thức', async () => {
   const { store } = await install('HAKQN', { withData: false });
   const rs = new ReportService(store);
@@ -187,7 +214,9 @@ test('Căn cứ tính giá ký hợp đồng = đúng QR_DATA (2) của Power Qu
   const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
   const ws = wb.getWorksheet('CAN_CU_GIA_HD'); let found = null;
   ws.eachRow((row) => { if (row.getCell(2).value === 'VC.007') found = row; });
-  assert.equal(found.getCell(15).value.formula, `ROUND(N${found.number},-3)`); assert.equal(found.getCell(15).value.result, 115000);
+  // ROUND_PRICE_MODE mặc định HALF_EVEN → công thức làm tròn ngân hàng (ROUND của Excel làm tròn nửa xa số 0, lệch app ở điểm 500)
+  const n7 = found.number;
+  assert.equal(found.getCell(15).value.formula, `IF(ABS(N${n7}/1000-TRUNC(N${n7}/1000))=0.5,2*ROUND(N${n7}/1000/2,0)*1000,ROUND(N${n7},-3))`); assert.equal(found.getCell(15).value.result, 115000);
   assert.ok(!wb.getWorksheet('POWER_QUERY'), 'không còn sheet diễn giải Power Query');
   store.close();
 });

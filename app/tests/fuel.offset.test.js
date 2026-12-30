@@ -14,6 +14,7 @@ const ExcelJS = require('exceljs');
 const { install, KETOAN, rid } = require('./install');
 const { ImportService } = require('../main/import/ImportService');
 const { ReportService } = require('../main/reports/ReportService');
+const { CatalogService } = require('../main/services/CatalogService');
 
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'dgvc-offset-'));
 const W = { dateFrom: '2026-09-18', dateTo: '2026-09-23', routeCode: 'VC.007' };
@@ -92,5 +93,27 @@ test('Tuyến chỉ có dòng bù trừ không giá → lỗi rõ ràng; có gi�
   await load(imp, contractId, await fuelFile('chi_am_gia.xlsx', [['22/09/2026', 'VC.007', 'DH_92H00192', 'LÍT', -10, 31000, '', 'HAKQN']]));
   pv = await periods.preview({ contractId, ...W, excludeReceiptIds: all });
   assert.equal(pv.results[0].fuelPrice, 31000); assert.equal(pv.results[0].actualFuelLiter, -60);
+  store.close();
+});
+
+test('Tiền dầu nhân chính xác rồi làm tròn (như BKVC, PR #108): biên bản giao nhận dầu, bảng kê dầu, thống kê dầu hợp đồng không thiếu 1 đồng ở điểm nửa đồng', async () => {
+  const { store, periods, contractId, imp, ex } = await setup();
+  // 16,13 × 30.050 = 484.706,5 (số thực ra 484.706,49999999994) → 484.707; −12,3 × 18.455 = −226.996,5 → −226.997 (nửa xa số 0 như ROUND của Excel)
+  await load(imp, contractId, await fuelFile('nua_dong.xlsx', [['21/09/2026', 'VC.007', 'DH_92H00192', 'LÍT', 16.13, 30050, '', 'HAKQN'], ['22/09/2026', 'VC.007', 'DH_92H00192', 'LÍT', -12.3, 18455, '', 'HAKQN']]));
+  assert.equal(Math.round(16.13 * 30050), 484706, 'dữ liệu phải chạm lỗi cũ'); assert.equal(Math.round(-12.3 * 18455), -226996);
+  const k = await periods.calculate({ contractId, ...W, excludeReceiptIds: ex, reportDate: '2026-09-25', clientRequestId: rid(), user: KETOAN });
+  const rs = new ReportService(store);
+  const doc = rs.fuelHandover({ periodId: k.period.period_id }).docs[0];
+  assert.equal(doc.rows.find((x) => x.qty === 16.13).amount, 484707);
+  assert.equal(doc.rows.find((x) => x.qty === -12.3).amount, -226997);
+  assert.equal(doc.totals.amount, doc.rows.reduce((a, x) => a + x.amount, 0));
+  const fl = rs.fuelList({ dateFrom: '2026-09-21', dateTo: '2026-09-22' }).rows;
+  assert.equal(fl.find((x) => x.qty_liter === 16.13).amount, 484707);
+  assert.equal(fl.find((x) => x.qty_liter === -12.3).amount, -226997);
+  // thống kê dầu hợp đồng = Σ tiền đã làm tròn từng dòng (đối chứng bằng số nguyên, không dùng hàm của app)
+  const dec = (x) => { const [i, f = ''] = String(x).split('.'); return [BigInt(i + f), f.length]; }; // số thập phân ngắn nhất → (số nguyên, số chữ số lẻ)
+  const exact = (q, p) => { const [a, m] = dec(q), [b, n] = dec(p); const v = a * b, d = 10n ** BigInt(m + n), av = v < 0n ? -v : v, r = (2n * av + d) / (2n * d); return Number(v < 0n ? -r : r); };
+  const want = store.find('GIAO_NHAN_DAU', (x) => x.contract_id === contractId && !x.is_deleted && x.route_code === 'VC.007').reduce((a, x) => a + exact(Number(x.qty_liter) || 0, Number(x.fuel_price_excl_vat) || 0), 0);
+  assert.equal(new CatalogService(store).contractFuelStats({ contractId }).items.find((x) => x.routeCode === 'VC.007').amount, want);
   store.close();
 });

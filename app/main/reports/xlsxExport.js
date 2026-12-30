@@ -429,6 +429,18 @@ async function writeFuelHandover(d, file) {
 const fmtNum = (x, d) => { const dd = d === undefined ? (Number.isInteger(x) ? 0 : 2) : d; const [i, f] = Math.abs(x).toFixed(dd).split('.'); return (x < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? `,${f}` : ''); };
 
 /**
+ * Công thức Excel làm tròn `ref` đến `dig` chữ số theo đúng chế độ của app (rounding.js): HALF_UP = ROUND của Excel;
+ * HALF_EVEN (mặc định ROUND_PRICE_MODE) = đúng điểm giữa thì về số chẵn — ROUND của Excel luôn làm tròn xa số 0 (112.500 → 113.000, app ra 112.000).
+ */
+function roundFormula(ref, dig, mode) {
+  if (mode !== 'HALF_EVEN') return `ROUND(${ref},${dig})`;
+  const k = 10 ** Math.abs(dig);
+  const [up, down] = dig < 0 ? [`/${k}`, `*${k}`] : dig > 0 ? [`*${k}`, `/${k}`] : ['', ''];
+  const x = `${ref}${up}`;
+  return `IF(ABS(${x}-TRUNC(${x}))=0.5,2*ROUND(${x}/2,0)${down},ROUND(${ref},${dig}))`;
+}
+
+/**
  * Căn cứ giá hợp đồng (Excel): cột nhập (xanh) + cột tính bằng CÔNG THỨC EXCEL → sửa đơn giá cước / KL / định mức / giá dầu
  * ngay trong file để thử phương án ký hợp đồng.
  */
@@ -465,7 +477,11 @@ async function writeContractBasis(d, file) {
     f(12, `K${r}*J${r}`, x.fuelCostPerTrip, '#,##0');
     f(13, `IF(H${r}=0,0,L${r}/H${r})`, x.fuelCostRatio, '0.00%');
     f(14, x.uom === 'M3' && !x.basisM3 ? `(H${r}-L${r})/${kl}` : `(H${r}-L${r})/G${r}`, x.priceNoDiesel, '#,##0.00');
-    f(15, `ROUND(N${r},${dig})`, x.contractPrice, '#,##0', { bold: true, size: 11, fill: FINAL_FILL });
+    if (x.manualContractPrice) {
+      // đơn giá HĐ nhập tay (Mã đơn giá): app/PDF dùng giá này → ghi thẳng số, không để công thức ghi đè khi Excel tính lại
+      cell(r, 15, x.contractPrice, { border: true, size: 11, bold: true, h: 'right', fill: FINAL_FILL }); ws.getCell(r, 15).numFmt = '#,##0';
+      ws.getCell(r, 16).value = `${ws.getCell(r, 16).value} · đơn giá HĐ nhập tay`;
+    } else f(15, roundFormula(`N${r}`, dig, d.rounding.mode), x.contractPrice, '#,##0', { bold: true, size: 11, fill: FINAL_FILL });
     ws.getCell(r, 6).numFmt = '#,##0'; ws.getCell(r, 7).numFmt = x.uom === 'M3' ? '#,##0.00' : '#,##0'; ws.getCell(r, 9).numFmt = '0.0'; ws.getCell(r, 11).numFmt = '#,##0'; ws.getCell(r, 4).numFmt = '#,##0';
     r++;
   }
@@ -594,4 +610,4 @@ async function writeReconciliationStatement(d, file) {
   await wb.xlsx.writeFile(file);
 }
 
-module.exports = { writeBkvc, writeTable, writeTableStream, writeSheets, writeSignBlock, writeMisa, writePricingSheet, writeFuelHandover, writeContractBasis, writeReconciliationStatement, MISA_TEMPLATE };
+module.exports = { writeBkvc, writeTable, writeTableStream, writeSheets, writeSignBlock, writeMisa, writePricingSheet, writeFuelHandover, writeContractBasis, roundFormula, writeReconciliationStatement, MISA_TEMPLATE };
